@@ -1,6 +1,9 @@
 import type {
   Assertion,
+  AssertionResult,
   Extract as ExtractRule,
+  PollOptions,
+  PollRecord,
   RequestSpec,
   RunStepResponse,
   WorkflowStep,
@@ -9,6 +12,7 @@ import { evaluateAssertions } from '../assertions.ts';
 import { runExtracts } from '../extracts.ts';
 import { parseJsonBody } from '../jsonpath.ts';
 import { type Identity, newStep } from '../new-step.ts';
+import { type PollResult, pollRequest } from '../poll.ts';
 import { type RequestRunner, responseView, type SentRequest } from '../request-runner.ts';
 import type { RunContext } from '../run-context.ts';
 import type { StepHandler, StepIo, StepOutcome } from '../step-registry.ts';
@@ -23,6 +27,7 @@ export type ApiCall = {
   request: RequestSpec;
   assertions: Assertion[];
   extracts: ExtractRule[];
+  poll?: PollOptions | null;
 };
 
 function storedResponse(sent: SentRequest): RunStepResponse | null {
@@ -36,7 +41,46 @@ function storedResponse(sent: SentRequest): RunStepResponse | null {
   return { ...cut, sizeBytes: res.body.length };
 }
 
-// One request with its assertions and extracts: an API step, or a test case's only step.
+const mmss = (ms: number) =>
+  `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+// What a poll adds to the step: one assertion for its verdict, and the error when it ended badly.
+function pollVerdict(poll: PollResult): { assertion: AssertionResult; error: string | null } {
+  const took = `${poll.attempts} attempt${poll.attempts === 1 ? '' : 's'} (${mmss(poll.elapsedMs)})`;
+  const detail = poll.detail ? { detail: poll.detail } : {};
+  switch (poll.outcome) {
+    case 'met':
+      return { assertion: { name: `Poll until: met after ${took}`, passed: true }, error: null };
+    case 'failWhen':
+      return {
+        assertion: {
+          name: `Poll until: a stop condition matched after ${took}`,
+          passed: false,
+          ...detail,
+        },
+        error: `Poll until stopped early after ${took}: ${poll.detail}.`,
+      };
+    case 'timeout':
+      return {
+        assertion: { name: `Poll until: not met after ${took}`, passed: false, ...detail },
+        error: `Poll until wasn't met after ${took}${poll.detail ? `: ${poll.detail}` : ''}.`,
+      };
+    case 'stopped':
+      return {
+        assertion: { name: `Poll until: stopped after ${took}`, passed: false },
+        error: `Poll until was cancelled after ${took}.`,
+      };
+  }
+}
+
+const pollRecord = (poll: PollResult): PollRecord => ({
+  outcome: poll.outcome,
+  attempts: poll.attempts,
+  log: poll.log,
+});
+
+// One request with its assertions and extracts: an API step, or a test case's only step. With
+// poll options it repeats until they say stop; the assertions and extracts use the last response.
 export async function runApiStep(
   who: Identity,
   call: ApiCall,
@@ -45,35 +89,58 @@ export async function runApiStep(
   index: number,
   runner: RequestRunner,
 ): Promise<StepOutcome> {
-  const sent = await runner.send({
-    spec: call.request,
-    apiId: call.apiId,
-    env: ctx.env,
-    extraVars: ctx.vars,
-    secretVars: ctx.secretNames,
-    signal: io.signal,
-  });
-  ctx.known.absorb(sent.known);
+  const sendOnce = async () => {
+    const one = await runner.send({
+      spec: call.request,
+      apiId: call.apiId,
+      env: ctx.env,
+      extraVars: ctx.vars,
+      secretVars: ctx.secretNames,
+      signal: io.signal,
+    });
+    ctx.known.absorb(one.known);
+    return one;
+  };
+  const poll = call.poll ? await pollRequest(sendOnce, call.poll, io) : null;
+  const sent = poll ? poll.last : await sendOnce();
+  if (!sent) {
+    return {
+      step: newStep(index, who, 'error', {
+        error: 'Cancelled.',
+        ...(poll ? { poll: pollRecord(poll) } : {}),
+      }),
+      extracted: {},
+    };
+  }
+
   const body = sent.response ? sent.response.body.toString('utf8') : null;
   const assertions = evaluateAssertions(
     sent.response && body !== null ? { status: sent.response.status, body } : null,
     call.assertions,
   );
+  const verdict = poll ? pollVerdict(poll) : null;
+  if (verdict) assertions.push(verdict.assertion);
   const extracts =
     body !== null && call.extracts.length > 0
       ? runExtracts(parseJsonBody(body), call.extracts)
       : { values: {}, warnings: [] };
-  const status = sent.error ? 'error' : assertions.some((a) => !a.passed) ? 'failed' : 'passed';
+  const status =
+    sent.error || poll?.outcome === 'stopped'
+      ? 'error'
+      : assertions.some((a) => !a.passed)
+        ? 'failed'
+        : 'passed';
   return {
     step: newStep(index, who, status, {
-      durationMs: sent.durationMs,
+      durationMs: poll ? poll.elapsedMs : sent.durationMs,
       request: sent.request,
       response: storedResponse(sent),
       assertions,
       extracted: extracts.values,
       warnings: [...sent.warnings, ...extracts.warnings],
-      error: sent.error,
+      error: sent.error ?? verdict?.error ?? null,
       curl: sent.curl,
+      poll: poll ? pollRecord(poll) : null,
     }),
     extracted: extracts.values,
   };
