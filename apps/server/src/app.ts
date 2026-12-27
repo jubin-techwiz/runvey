@@ -16,6 +16,7 @@ import { securityHeaders } from './middleware/security-headers.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
 import { authRouter } from './routes/auth.ts';
+import { catalogRouter } from './routes/catalog.ts';
 import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
@@ -79,8 +80,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', env.RUNVEY_TRUST_PROXY);
   app.use(securityHeaders);
-  // Pasted definitions may be up to 30 MB (MAX_SPEC_BYTES) plus JSON escaping; every other body 1 MB.
-  app.use('/api/imports', express.json({ limit: '32mb' }));
+  // Pasted definitions (import, re-import) may be up to 30 MB (MAX_SPEC_BYTES) plus JSON escaping; every other body 1 MB.
+  app.use(['/api/imports', '/api/sources/:id/reimport/preview'], express.json({ limit: '32mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use(
     pinoHttp({
@@ -120,6 +121,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(workspacesRouter({ db: opts.db.db, env, audit }));
   api.use(environmentsRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
   api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
+  api.use(catalogRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);

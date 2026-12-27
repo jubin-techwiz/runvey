@@ -1,15 +1,24 @@
 import { z } from 'zod';
 import {
+  ApiDefinition,
+  ApiList,
+  ApiQuery,
   DiscoverRequest,
   DiscoverResponse,
   ImportRequest,
   ImportResult,
+  ReimportApplyRequest,
+  ReimportPreview,
+  ReimportPreviewRequest,
   SourceList,
+  TagList,
+  UpdateApiRequest,
 } from './apis.ts';
 import { OkResponse } from './auth.ts';
 import { errorResponse, json, jsonBody, type Paths } from './openapi-helpers.ts';
 
 const tags = ['Imports'];
+const catalogTags = ['Catalog'];
 const id = z.object({ id: z.string() });
 
 export const apisPaths: Paths = {
@@ -67,6 +76,60 @@ export const apisPaths: Paths = {
       summary: 'Delete a source and its endpoints',
       requestParams: { path: id },
       responses: { '200': json(OkResponse, 'Deleted'), default: errorResponse },
+    },
+  },
+  '/api/sources/{id}/reimport/preview': {
+    post: {
+      tags,
+      summary: 'Compare a new version of a source with what is stored',
+      description:
+        'Saves nothing. The answer lists added, removed, changed and edited endpoints, graded breaking, non-breaking or info, and a previewId to apply within 15 minutes.',
+      requestParams: { path: id },
+      requestBody: jsonBody(ReimportPreviewRequest),
+      responses: { '200': json(ReimportPreview, 'The comparison'), default: errorResponse },
+    },
+  },
+  '/api/sources/{id}/reimport/apply': {
+    post: {
+      tags,
+      summary: 'Apply a comparison',
+      description: 'Each preview applies once. Endpoints keep their ids.',
+      requestParams: { path: id },
+      requestBody: jsonBody(ReimportApplyRequest),
+      responses: { '200': json(ImportResult, 'Re-imported'), default: errorResponse },
+    },
+  },
+  '/api/apis': {
+    get: {
+      tags: catalogTags,
+      summary: "Search the workspace's endpoints",
+      description: 'q matches path, summary and operationId, ignoring case.',
+      requestParams: { query: ApiQuery },
+      responses: { '200': json(ApiList, 'A page of endpoints'), default: errorResponse },
+    },
+  },
+  '/api/apis/tags': {
+    get: {
+      tags: catalogTags,
+      summary: 'Tags, with how many endpoints carry each',
+      requestParams: { query: z.object({ sourceId: z.string().optional() }) },
+      responses: { '200': json(TagList, 'Tags'), default: errorResponse },
+    },
+  },
+  '/api/apis/{id}': {
+    get: {
+      tags: catalogTags,
+      summary: 'One endpoint',
+      requestParams: { path: id },
+      responses: { '200': json(ApiDefinition, 'The endpoint'), default: errorResponse },
+    },
+    patch: {
+      tags: catalogTags,
+      summary: 'Change an endpoint',
+      description: 'A change marks the endpoint edited, so a re-import asks before replacing it.',
+      requestParams: { path: id },
+      requestBody: jsonBody(UpdateApiRequest),
+      responses: { '200': json(ApiDefinition, 'Updated'), default: errorResponse },
     },
   },
 };

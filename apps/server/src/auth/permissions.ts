@@ -64,6 +64,12 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'POST /imports/upload': 'write',
   'GET /sources': 'read',
   'DELETE /sources/:id': 'write',
+  'POST /sources/:id/reimport/preview': 'write',
+  'POST /sources/:id/reimport/apply': 'write',
+  'GET /apis': 'read',
+  'GET /apis/tags': 'read',
+  'GET /apis/:id': 'read',
+  'PATCH /apis/:id': 'write',
   // Choosing which environment you work against is yours to do, even as a viewer.
   'GET /preferences/environment': 'read',
   'PUT /preferences/environment': 'read',
