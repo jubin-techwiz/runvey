@@ -650,3 +650,71 @@ describe('changes', () => {
     });
   });
 });
+
+describe('tests using an API', () => {
+  const usedBy = {
+    id: 't1',
+    kind: 'test-case',
+    name: 'List orders works',
+    tags: [],
+    detail: 'GET /orders',
+    apiId: 'a1',
+    lastRun: { id: 'r1', status: 'passed', finishedAt: '2026-12-27T10:00:00.000Z' },
+    updatedAt: '2026-12-27T10:00:00.000Z',
+  };
+
+  it('tests using an API are listed', async () => {
+    const api = apiServer({
+      'GET /api/tests': (call) => ({
+        body: call.path.includes('apiId=a1')
+          ? { tests: [usedBy], total: 1 }
+          : { tests: [], total: 0 },
+      }),
+      'POST /api/runs': () => ({ status: 202, body: { runId: 'r2' } }),
+    });
+    await renderApp('/apis/s1?tab=tests&endpoint=a1');
+    const list = await within(main()).findByRole('table', { name: 'Tests using GET /orders' });
+    expect(within(list).getByRole('link', { name: 'List orders works' })).toHaveAttribute(
+      'href',
+      '/tests/t1?kind=test-case',
+    );
+    expect(within(list).getByText('Passed')).toBeInTheDocument();
+    const u = userEvent.setup();
+    await u.click(within(list).getByRole('button', { name: 'Run List orders works' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.method === 'POST' && c.path === '/api/runs')?.body).toEqual({
+        target: { kind: 'test-case', id: 't1' },
+      }),
+    );
+    // another endpoint with none
+    await u.selectOptions(within(main()).getByRole('combobox', { name: 'Endpoint' }), 'a2');
+    expect(await within(main()).findByText('No tests use POST /orders yet.')).toBeInTheDocument();
+  });
+
+  it('create test from the inspector opens it', async () => {
+    const api = apiServer({
+      'POST /api/tests/from-apis': () => ({ status: 201, body: { tests: [usedBy] } }),
+      'GET /api/test-cases/t1': () => ({
+        body: {
+          id: 't1',
+          name: 'List orders works',
+          description: '',
+          tags: [],
+          apiId: 'a1',
+          environmentId: null,
+          request: { method: 'GET', url: '/orders', pathParams: {}, query: {}, headers: {} },
+          assertions: [],
+          createdAt: '2026-12-27T10:00:00.000Z',
+          updatedAt: '2026-12-27T10:00:00.000Z',
+        },
+      }),
+    });
+    const { router } = await renderApp('/apis/s1?endpoint=a1');
+    await userEvent
+      .setup()
+      .click(await within(main()).findByRole('button', { name: 'Create test' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tests/t1'));
+    expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({ apiIds: ['a1'] });
+    expect((await notice()).textContent).toBe('Created a test from GET /orders');
+  });
+});

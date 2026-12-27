@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Play, X } from 'lucide-react';
+import { ListChecks, Play, X } from 'lucide-react';
 import { apiQuery, useCurrentWorkspaceId } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
@@ -19,12 +19,15 @@ export function EndpointInspector({
   label,
   onClose,
   onTry,
+  onCreateTest,
 }: {
   id: string;
   label: string;
   onClose: () => void;
   // Left out for viewers, who cannot send requests.
   onTry?: (() => void) | undefined;
+  // Left out for viewers, who cannot create tests.
+  onCreateTest?: (() => void) | undefined;
 }) {
   const workspaceId = useCurrentWorkspaceId();
   const endpoint = useQuery(apiQuery(workspaceId, id));
@@ -119,6 +122,12 @@ export function EndpointInspector({
               <Button onClick={onTry}>
                 <Play aria-hidden="true" />
                 Try this endpoint
+              </Button>
+            ) : null}
+            {onCreateTest ? (
+              <Button variant="outline" onClick={onCreateTest}>
+                <ListChecks aria-hidden="true" />
+                Create test
               </Button>
             ) : null}
             <ComingSoonAction label="Generate tests" />
