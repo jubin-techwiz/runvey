@@ -53,7 +53,8 @@ function hiddenWithoutValue(label: string, name: string): HttpError {
 }
 
 // Replaces every MASK in incoming with the stored value of the same variable. A literal MASK is
-// never saved as a value.
+// never saved as a value. A hidden value stays hidden: turning "secret" off without entering the
+// value again would otherwise let anyone who can edit read it back.
 export function restoreVariables(
   incoming: readonly Variable[],
   stored: readonly Variable[],
@@ -63,7 +64,7 @@ export function restoreVariables(
     if (v.value !== MASK) return v;
     const before = byName.get(v.name);
     if (!before) throw hiddenWithoutValue('Variable', v.name);
-    return { ...v, value: before.value };
+    return { ...v, value: before.value, secret: v.secret || before.secret };
   });
 }
 

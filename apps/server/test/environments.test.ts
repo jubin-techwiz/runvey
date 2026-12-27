@@ -131,6 +131,31 @@ describe('environments', () => {
     ]);
   });
 
+  it('unmarking a hidden secret does not reveal it', async () => {
+    const created = await create(owner, {
+      name: 'Plain names',
+      variables: [{ name: 'tenantCode', value: 'tc-hidden-0003', secret: true }],
+    }).expect(201);
+    const id = created.body.id as string;
+    expect(created.body.variables).toEqual([{ name: 'tenantCode', value: '***', secret: true }]);
+    // Send the masked secret back with the secret flag turned off.
+    await owner
+      .patch(`/api/environments/${id}`)
+      .send({ variables: [{ name: 'tenantCode', value: '***', secret: false }] })
+      .expect(200);
+    const read = await owner.get(`/api/environments/${id}`).expect(200);
+    expect(read.body.variables).toEqual([{ name: 'tenantCode', value: '***', secret: true }]);
+    expect(JSON.stringify(read.body)).not.toContain('tc-hidden-0003');
+    // Entering the value again is how a secret stops being one.
+    await owner
+      .patch(`/api/environments/${id}`)
+      .send({ variables: [{ name: 'tenantCode', value: 'tc-plain-0004', secret: false }] })
+      .expect(200);
+    expect((await owner.get(`/api/environments/${id}`).expect(200)).body.variables).toEqual([
+      { name: 'tenantCode', value: 'tc-plain-0004', secret: false },
+    ]);
+  });
+
   it('duplicate name is 409 "An environment with this name already exists."', async () => {
     await create(owner).expect(201);
     const res = await create(owner, { ...staging, name: ' staging ' }).expect(409);
