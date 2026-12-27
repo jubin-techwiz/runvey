@@ -3,8 +3,10 @@ import { z } from 'zod';
 export const ErrorCode = z.enum([
   'NOT_FOUND',
   'VALIDATION_FAILED',
+  'INVALID_DEFINITION',
   'PAYLOAD_TOO_LARGE',
   'BLOCKED_DESTINATION',
+  'FETCH_FAILED',
   'UNAUTHENTICATED',
   'FORBIDDEN',
   'ORIGIN_MISMATCH',

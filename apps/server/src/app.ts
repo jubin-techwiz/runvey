@@ -8,7 +8,7 @@ import { authenticate, originCheck } from './auth/middleware.ts';
 import { authorize, type Level } from './auth/permissions.ts';
 import { SessionService } from './auth/sessions.ts';
 import type { SetupCode } from './auth/setup.ts';
-import type { Env } from './config/env.ts';
+import { type Env, netPolicyFrom } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
@@ -18,10 +18,12 @@ import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
 import { authRouter } from './routes/auth.ts';
 import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
+import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
+import { createNetGuard } from './security/net-guard.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 export type CreateAppOptions = {
@@ -71,11 +73,14 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
 
   const sessions = opts.sessions ?? sessionServiceFor(env, opts.db);
   const audit = opts.audit ?? logAuditSink(logger);
+  const guard = createNetGuard(netPolicyFrom(env));
 
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.RUNVEY_TRUST_PROXY);
   app.use(securityHeaders);
+  // Pasted definitions may be up to 30 MB (MAX_SPEC_BYTES) plus JSON escaping; every other body 1 MB.
+  app.use('/api/imports', express.json({ limit: '32mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use(
     pinoHttp({
@@ -114,6 +119,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   );
   api.use(workspacesRouter({ db: opts.db.db, env, audit }));
   api.use(environmentsRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
+  api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);

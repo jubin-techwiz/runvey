@@ -1,4 +1,21 @@
 export {
+  ApiParameter,
+  ApiRequestBody,
+  ApiResponse,
+  ApiSource,
+  DetectedAuth,
+  DiscoverRequest,
+  DiscoverResponse,
+  HttpMethod,
+  ImportRequest,
+  ImportResult,
+  ParamLocation,
+  SourceList,
+  SourceOrigin,
+  SourceType,
+  SpecGroup,
+} from './apis.ts';
+export {
   AcceptInvitationRequest,
   AuthState,
   AuthUser,

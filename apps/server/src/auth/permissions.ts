@@ -59,6 +59,11 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /environments/:id': 'read',
   'PATCH /environments/:id': 'write',
   'DELETE /environments/:id': 'write',
+  'POST /imports/discover': 'write',
+  'POST /imports': 'write',
+  'POST /imports/upload': 'write',
+  'GET /sources': 'read',
+  'DELETE /sources/:id': 'write',
   // Choosing which environment you work against is yours to do, even as a viewer.
   'GET /preferences/environment': 'read',
   'PUT /preferences/environment': 'read',
@@ -128,7 +133,7 @@ export function listRoutes(router: unknown): Array<{ method: string; path: strin
       continue;
     }
     const nested = stackOf(layer.handle);
-    if (nested && nested.some((l) => l.route || stackOf(l.handle))) {
+    if (nested?.some((l) => l.route || stackOf(l.handle))) {
       if (!layer.slash)
         throw new Error('Mount API routers without a path: routes carry their full path');
       out.push(...listRoutes(layer.handle));

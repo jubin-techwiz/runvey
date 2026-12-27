@@ -1,4 +1,5 @@
 import { createDocument } from 'zod-openapi';
+import { apisPaths } from './apis-paths.ts';
 import { authPaths } from './auth-paths.ts';
 import { environmentsPaths } from './environments-paths.ts';
 import { HealthResponse, ReadyResponse } from './health.ts';
@@ -15,6 +16,7 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...authPaths,
       ...workspacesPaths,
       ...environmentsPaths,
+      ...apisPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',
