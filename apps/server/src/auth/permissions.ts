@@ -95,6 +95,9 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'POST /runs/:id/cancel': 'write',
   'DELETE /runs/:id': 'write',
   'GET /workspaces/:workspaceId/runs/:runId/events': 'read',
+  'GET /home': 'read',
+  // Your own last visit, even as a viewer.
+  'POST /home/seen': 'read',
   // Choosing which environment you work against is yours to do, even as a viewer.
   'GET /preferences/environment': 'read',
   'PUT /preferences/environment': 'read',

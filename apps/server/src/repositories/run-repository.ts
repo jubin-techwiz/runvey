@@ -17,6 +17,17 @@ export type RunPatch = Partial<
 >;
 export type RunWithSteps = RunRow & { steps: unknown[]; children: RunRow[] };
 
+export type DayTotals = {
+  day: string;
+  runs: number;
+  passed: number;
+  failed: number;
+  totalMs: number;
+};
+export type SlowStep = { method: string; url: string; maxMs: number };
+
+const FINISHED = sql.raw(`('passed', 'failed', 'error', 'cancelled')`);
+
 export const INTERRUPTED_MESSAGE = 'Runvey restarted during this run.';
 
 const columns = {
@@ -128,6 +139,84 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize);
     return { rows: rows.map(RunRepository.flat), total };
+  }
+
+  // Finished top-level runs per local day (tz: minutes east of UTC) since `from`. Failed counts
+  // error too.
+  async dailyTotals(from: Date, tz: number): Promise<DayTotals[]> {
+    const rows = await rowsOf<{
+      day: string;
+      runs: string | number;
+      passed: string | number;
+      failed: string | number;
+      total_ms: string | number | null;
+    }>(
+      this.db,
+      sql`select to_char((finished_at at time zone 'UTC') + make_interval(mins => ${tz}), 'YYYY-MM-DD') as day,
+          count(*) as runs,
+          count(*) filter (where status = 'passed') as passed,
+          count(*) filter (where status in ('failed', 'error')) as failed,
+          coalesce(sum(duration_ms), 0) as total_ms
+        from ${runs}
+        where workspace_id = ${this.workspaceId()} and parent_run_id is null
+          and status in ${FINISHED} and finished_at >= ${from.toISOString()}::timestamptz
+        group by 1`,
+    );
+    return rows.map((r) => ({
+      day: r.day,
+      runs: Number(r.runs),
+      passed: Number(r.passed),
+      failed: Number(r.failed),
+      totalMs: Number(r.total_ms ?? 0),
+    }));
+  }
+
+  // When the oldest finished top-level run kept here finished.
+  async oldestFinishedAt(): Promise<Date | null> {
+    const [row] = await rowsOf<{ at: Date | string | null }>(
+      this.db,
+      sql`select min(finished_at) as at from ${runs}
+        where workspace_id = ${this.workspaceId()} and parent_run_id is null and status in ${FINISHED}`,
+    );
+    return row?.at ? new Date(row.at) : null;
+  }
+
+  // Failed or errored top-level runs that finished after `since`, newest first.
+  async failuresSince(since: Date, limit: number): Promise<RunRow[]> {
+    const rows = await this.select()
+      .where(
+        this.scope(
+          isNull(runs.parentRunId),
+          inArray(runs.status, ['failed', 'error']),
+          sql`${runs.finishedAt} > ${since.toISOString()}::timestamptz`,
+        ),
+      )
+      .orderBy(desc(runs.finishedAt), desc(runs.id))
+      .limit(limit);
+    return rows.map(RunRepository.flat);
+  }
+
+  // The longest response per method and URL among request steps (nested ones included) of
+  // top-level runs finished since `from`. A polled step counts its whole poll. Only these fields
+  // leave the database, never the stored bodies.
+  async slowestSteps(from: Date, limit: number): Promise<SlowStep[]> {
+    const rows = await rowsOf<{ method: string; url: string; max_ms: string | number }>(
+      this.db,
+      sql`select s->'request'->>'method' as method, s->'request'->>'url' as url,
+          max(case when jsonb_typeof(s->'poll') = 'object' then (s->>'durationMs')::int
+                   else (s->'response'->>'durationMs')::int end) as max_ms
+        from ${runSteps} rs
+        join ${runs} r on r.id = rs.run_id
+        cross join lateral jsonb_path_query(rs.data, 'strict $.** ? (@.type == "api" || @.type == "request")') as s
+        where rs.workspace_id = ${this.workspaceId()} and r.parent_run_id is null
+          and r.finished_at >= ${from.toISOString()}::timestamptz
+          and jsonb_typeof(s->'request') = 'object'
+          and (jsonb_typeof(s->'response') = 'object' or jsonb_typeof(s->'poll') = 'object')
+        group by 1, 2
+        order by 3 desc nulls last
+        limit ${limit}`,
+    );
+    return rows.map((r) => ({ method: r.method, url: r.url, maxMs: Number(r.max_ms) }));
   }
 
   // Deletes the oldest finished top-level runs beyond `limit` (their member runs and steps go with

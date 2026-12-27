@@ -21,6 +21,7 @@ import { authRouter } from './routes/auth.ts';
 import { catalogRouter } from './routes/catalog.ts';
 import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
+import { homeRouter } from './routes/home.ts';
 import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
@@ -164,6 +165,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(
     runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
   );
+  api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);

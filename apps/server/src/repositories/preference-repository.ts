@@ -34,4 +34,24 @@ export class PreferenceRepository extends WorkspaceRepository<typeof userPrefere
         set: { selectedEnvironmentId: environmentId, updatedAt: new Date() },
       });
   }
+
+  async homeSeenAt(userId: string): Promise<Date | null> {
+    const rows = await this.db
+      .select({ at: userPreferences.homeSeenAt })
+      .from(userPreferences)
+      .where(this.scope(eq(userPreferences.userId, userId)))
+      .limit(1);
+    return rows[0]?.at ?? null;
+  }
+
+  async markHomeSeen(userId: string): Promise<void> {
+    const now = new Date();
+    await this.db
+      .insert(userPreferences)
+      .values({ id: crypto.randomUUID(), workspaceId: this.workspaceId(), userId, homeSeenAt: now })
+      .onConflictDoUpdate({
+        target: [userPreferences.userId, userPreferences.workspaceId],
+        set: { homeSeenAt: now, updatedAt: now },
+      });
+  }
 }

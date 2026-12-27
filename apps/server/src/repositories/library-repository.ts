@@ -1,7 +1,7 @@
 import type { RunStatus, TestKind, TestListQuery } from '@runvey/contracts';
 import { type SQL, sql } from 'drizzle-orm';
 import { type Db, rowsOf } from '../db/client.ts';
-import { runs, suites, testCases, workflows } from '../db/schema/index.ts';
+import { apiDefinitions, runs, suites, testCases, workflows } from '../db/schema/index.ts';
 import { likeContains } from '../util/text.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
@@ -148,5 +148,25 @@ export class LibraryRepository extends WorkspaceRepository<typeof testCases> {
       out.set(r.api_id, list);
     }
     return out;
+  }
+
+  // What the workspace has yet: Home's getting-started checklist.
+  async checklist(): Promise<{ hasApi: boolean; hasTest: boolean; hasRun: boolean }> {
+    const ws = this.workspaceId();
+    const any = (
+      table:
+        | typeof apiDefinitions
+        | typeof testCases
+        | typeof workflows
+        | typeof suites
+        | typeof runs,
+    ) => sql`exists (select 1 from ${table} where workspace_id = ${ws})`;
+    const [row] = await rowsOf<{ has_api: boolean; has_test: boolean; has_run: boolean }>(
+      this.db,
+      sql`select ${any(apiDefinitions)} as has_api,
+        (${any(testCases)} or ${any(workflows)} or ${any(suites)}) as has_test,
+        ${any(runs)} as has_run`,
+    );
+    return { hasApi: !!row?.has_api, hasTest: !!row?.has_test, hasRun: !!row?.has_run };
   }
 }
