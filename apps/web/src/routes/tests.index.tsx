@@ -1,20 +1,32 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { ListChecks, Plus } from 'lucide-react';
-import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
-import { EmptyState } from '@/components/EmptyState.tsx';
-import { PageHeader } from '@/components/PageHeader.tsx';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { getCurrentWorkspace } from '@/api/client.ts';
+import { testsQuery } from '@/api/queries.ts';
+import { isTestKind } from '@/tests/kind.ts';
+import { TestsList, type TestsSearch, testFilters } from '@/tests/TestsList.tsx';
 
-export const Route = createFileRoute('/tests/')({ component: TestsPage });
+// Filters live in the URL, so a filtered list can be shared and survives a reload.
+export const Route = createFileRoute('/tests/')({
+  validateSearch: (search: Record<string, unknown>): TestsSearch => {
+    const page = Number(search.page);
+    return {
+      ...(isTestKind(search.kind) ? { kind: search.kind } : {}),
+      ...(typeof search.q === 'string' && search.q ? { q: search.q } : {}),
+      ...(Number.isInteger(page) && page > 1 ? { page } : {}),
+    };
+  },
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, deps }) =>
+    context.queryClient.prefetchQuery(testsQuery(getCurrentWorkspace(), testFilters(deps))),
+  component: TestsPage,
+});
 
 function TestsPage() {
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   return (
-    <>
-      <PageHeader title="Tests" actions={<ComingSoonAction label="New test" icon={Plus} />} />
-      <EmptyState
-        icon={ListChecks}
-        title="No tests yet"
-        body="Create a test from an API, record one in the browser, or describe it to AI."
-      />
-    </>
+    <TestsList
+      search={search}
+      onSearch={(next) => void navigate({ search: next, replace: true })}
+    />
   );
 }

@@ -36,7 +36,8 @@ export function testsRouter(deps: {
     res.status(201).json(await s.fromApis(apiIds, userOf(res)));
   });
   router.post('/tests/bulk-delete', async (req, res) => {
-    res.json(await s.bulkDelete(parseBody(BulkDeleteTestsRequest, req.body).ids));
+    const { ids, dryRun } = parseBody(BulkDeleteTestsRequest, req.body);
+    res.json(await s.bulkDelete(ids, dryRun));
   });
   router.post('/tests/:id/duplicate', async (req, res) => {
     res.status(201).json(await s.duplicate(idOf(req), userOf(res)));

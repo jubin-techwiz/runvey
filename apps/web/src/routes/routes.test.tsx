@@ -31,7 +31,7 @@ const PAGES = [
     path: '/tests',
     title: 'Tests',
     empty: 'No tests yet',
-    body: 'Create a test from an API, record one in the browser, or describe it to AI.',
+    body: 'Create one from an API you imported.',
   },
   {
     path: '/apis',
@@ -101,8 +101,8 @@ describe('routes', () => {
   });
 
   it('disabled actions explain themselves', async () => {
-    await renderApp('/tests');
-    const button = within(main()).getByRole('button', { name: 'New test' });
+    await renderApp('/automation');
+    const button = within(main()).getByRole('button', { name: 'New schedule' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     await userEvent.tab();
     while (document.activeElement !== button) await userEvent.tab();

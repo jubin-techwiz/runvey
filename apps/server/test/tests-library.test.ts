@@ -166,6 +166,34 @@ describe('test library', () => {
     await owner.get(`/api/test-cases/${tc.body.id}`).expect(404);
   });
 
+  it('a bulk delete dry run names who uses the tests and deletes nothing', async () => {
+    const inner = (await owner.post('/api/workflows').send({ name: 'Pay' }).expect(201)).body;
+    const outer = (
+      await owner
+        .post('/api/workflows')
+        .send({
+          name: 'Checkout',
+          steps: [{ id: 's1', name: 'Pay', type: 'workflow', workflowId: inner.id }],
+        })
+        .expect(201)
+    ).body;
+    const preview = await owner
+      .post('/api/tests/bulk-delete')
+      .send({ ids: [inner.id], dryRun: true })
+      .expect(200);
+    expect(preview.body).toEqual({
+      deleted: 0,
+      usedBy: [{ id: outer.id, name: 'Checkout', kind: 'workflow' }],
+    });
+    await owner.get(`/api/workflows/${inner.id}`).expect(200);
+    // selecting the user too means nobody is left to warn about
+    const both = await owner
+      .post('/api/tests/bulk-delete')
+      .send({ ids: [inner.id, outer.id], dryRun: true })
+      .expect(200);
+    expect(both.body).toEqual({ deleted: 0, usedBy: [] });
+  });
+
   it('deleting a nested workflow reports who uses it', async () => {
     const inner = (await owner.post('/api/workflows').send({ name: 'Pay' }).expect(201)).body;
     const outer = (

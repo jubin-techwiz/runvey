@@ -140,6 +140,9 @@ export const Run = RunSummary.extend({
 }).meta({ id: 'Run' });
 export type Run = z.infer<typeof Run>;
 
+// The 409 message when a request or run targets a protected environment without confirming.
+export const PRODUCTION_CONFIRM = 'This is a production environment. Confirm to send the request.';
+
 export const StartRunRequest = z
   .object({
     target: z.object({ kind: TestKind, id: Id }),

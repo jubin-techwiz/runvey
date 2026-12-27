@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Braces, ListChecks, Sparkles } from 'lucide-react';
-import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { PageHeader } from '@/components/PageHeader.tsx';
 import { Button } from '@/ui/button.tsx';
@@ -23,7 +22,12 @@ function HomePage() {
                 Import API
               </Link>
             </Button>
-            <ComingSoonAction label="New test" icon={ListChecks} />
+            <Button asChild variant="outline">
+              <Link to="/tests">
+                <ListChecks aria-hidden="true" />
+                New test
+              </Link>
+            </Button>
           </>
         }
       />

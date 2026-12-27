@@ -50,7 +50,9 @@ describe('run schemas', () => {
         nextInMs: 5000,
       }).success,
     ).toBe(true);
-    expect(RunEvent.safeParse({ type: 'step-skip', path: [4], name: 'Pay' }).success).toBe(true);
+    expect(
+      RunEvent.safeParse({ type: 'step-skip', path: [4], name: 'Pay', disabled: false }).success,
+    ).toBe(true);
     // a progress event without its fields is not a skip
     expect(RunEvent.safeParse({ type: 'step-progress', path: [3], name: 'Pay' }).success).toBe(
       false,

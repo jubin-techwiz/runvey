@@ -276,7 +276,7 @@ export class TestLibraryService {
     return { ok: true, usedBy };
   }
 
-  async bulkDelete(ids: string[]): Promise<BulkDeletedTests> {
+  async bulkDelete(ids: string[], dryRun = false): Promise<BulkDeletedTests> {
     const unique = [...new Set(ids)];
     const gone = new Set(unique);
     let deleted = 0;
@@ -285,7 +285,7 @@ export class TestLibraryService {
       const found = await this.find(id);
       if (!found) continue;
       for (const u of await this.usedBy(found.kind, id)) if (!gone.has(u.id)) usedBy.set(u.id, u);
-      if (await this.repoFor(found.kind).delete(id)) deleted++;
+      if (!dryRun && (await this.repoFor(found.kind).delete(id))) deleted++;
     }
     return { deleted, usedBy: [...usedBy.values()] };
   }

@@ -1,0 +1,67 @@
+import type { TestKind } from '@runvey/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { ChevronRight, FileQuestion } from 'lucide-react';
+import { isApiError } from '@/api/client.ts';
+import { testQuery, useCurrentWorkspaceId } from '@/api/queries.ts';
+import { formErrorMessage } from '@/auth/form-errors.ts';
+import { EmptyState } from '@/components/EmptyState.tsx';
+import { ErrorState } from '@/components/ErrorState.tsx';
+import { useDocumentTitle } from '@/lib/document-title.ts';
+import { isTestKind, kindLabel } from '@/tests/kind.ts';
+import { Button } from '@/ui/button.tsx';
+import { Skeleton } from '@/ui/skeleton.tsx';
+
+type TestSearch = { kind: TestKind };
+
+// One test of any kind. The kind is in the URL because each kind has its own API path.
+export const Route = createFileRoute('/tests/$testId')({
+  validateSearch: (search: Record<string, unknown>): TestSearch => ({
+    kind: isTestKind(search.kind) ? search.kind : 'test-case',
+  }),
+  component: TestPage,
+});
+
+function TestPage() {
+  const { testId } = Route.useParams();
+  const { kind } = Route.useSearch();
+  const workspaceId = useCurrentWorkspaceId();
+  const test = useQuery(testQuery(workspaceId, kind, testId));
+  useDocumentTitle(test.data?.name ?? kindLabel(kind));
+
+  if (test.isPending) return <Skeleton className="mx-6 my-5 h-48" />;
+  if (test.isError) {
+    if (isApiError(test.error) && test.error.status === 404)
+      return (
+        <EmptyState
+          icon={FileQuestion}
+          title="Test not found"
+          body="It may have been deleted, or it belongs to another workspace."
+          action={
+            <Button asChild>
+              <Link to="/tests">Go to Tests</Link>
+            </Button>
+          }
+        />
+      );
+    return (
+      <ErrorState
+        title="Couldn't load this test"
+        body={formErrorMessage(test.error)}
+        onRetry={() => void test.refetch()}
+      />
+    );
+  }
+  return (
+    <header className="border-b border-border px-6 py-4">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-text">
+        <Link to="/tests" className="hover:underline">
+          Tests
+        </Link>
+        <ChevronRight aria-hidden="true" className="size-3" />
+        <span>{kindLabel(kind)}</span>
+      </nav>
+      <h1 className="mt-1 text-lg font-semibold">{test.data.name}</h1>
+    </header>
+  );
+}

@@ -27,6 +27,7 @@ import { Route as SettingsMembersRouteImport } from './routes/settings.members'
 import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
 import { Route as SettingsWorkspaceRouteImport } from './routes/settings.workspace'
 import { Route as TestsIndexRouteImport } from './routes/tests.index'
+import { Route as TestsTestIdRouteImport } from './routes/tests.$testId'
 import { Route as ToolsToolIdRouteImport } from './routes/tools.$toolId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -119,6 +120,11 @@ const TestsIndexRoute = TestsIndexRouteImport.update({
   path: '/tests/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TestsTestIdRoute = TestsTestIdRouteImport.update({
+  id: '/tests/$testId',
+  path: '/tests/$testId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ToolsToolIdRoute = ToolsToolIdRouteImport.update({
   id: '/tools/$toolId',
   path: '/tools/$toolId',
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/settings/members': typeof SettingsMembersRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/settings/workspace': typeof SettingsWorkspaceRoute
+  '/tests/$testId': typeof TestsTestIdRoute
   '/tools/$toolId': typeof ToolsToolIdRoute
   '/apis/': typeof ApisIndexRoute
   '/automation/': typeof AutomationIndexRoute
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/settings/members': typeof SettingsMembersRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/settings/workspace': typeof SettingsWorkspaceRoute
+  '/tests/$testId': typeof TestsTestIdRoute
   '/tools/$toolId': typeof ToolsToolIdRoute
   '/apis': typeof ApisIndexRoute
   '/automation': typeof AutomationIndexRoute
@@ -180,6 +188,7 @@ export interface FileRoutesById {
   '/settings/members': typeof SettingsMembersRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/settings/workspace': typeof SettingsWorkspaceRoute
+  '/tests/$testId': typeof TestsTestIdRoute
   '/tools/$toolId': typeof ToolsToolIdRoute
   '/apis/': typeof ApisIndexRoute
   '/automation/': typeof AutomationIndexRoute
@@ -203,6 +212,7 @@ export interface FileRouteTypes {
     | '/settings/members'
     | '/settings/profile'
     | '/settings/workspace'
+    | '/tests/$testId'
     | '/tools/$toolId'
     | '/apis/'
     | '/automation/'
@@ -223,6 +233,7 @@ export interface FileRouteTypes {
     | '/settings/members'
     | '/settings/profile'
     | '/settings/workspace'
+    | '/tests/$testId'
     | '/tools/$toolId'
     | '/apis'
     | '/automation'
@@ -244,6 +255,7 @@ export interface FileRouteTypes {
     | '/settings/members'
     | '/settings/profile'
     | '/settings/workspace'
+    | '/tests/$testId'
     | '/tools/$toolId'
     | '/apis/'
     | '/automation/'
@@ -261,6 +273,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   ApisApiIdRoute: typeof ApisApiIdRoute
   ApisImportRoute: typeof ApisImportRoute
+  TestsTestIdRoute: typeof TestsTestIdRoute
   ToolsToolIdRoute: typeof ToolsToolIdRoute
   ApisIndexRoute: typeof ApisIndexRoute
   AutomationIndexRoute: typeof AutomationIndexRoute
@@ -397,6 +410,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TestsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tests/$testId': {
+      id: '/tests/$testId'
+      path: '/tests/$testId'
+      fullPath: '/tests/$testId'
+      preLoaderRoute: typeof TestsTestIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tools/$toolId': {
       id: '/tools/$toolId'
       path: '/tools/$toolId'
@@ -437,6 +457,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   ApisApiIdRoute: ApisApiIdRoute,
   ApisImportRoute: ApisImportRoute,
+  TestsTestIdRoute: TestsTestIdRoute,
   ToolsToolIdRoute: ToolsToolIdRoute,
   ApisIndexRoute: ApisIndexRoute,
   AutomationIndexRoute: AutomationIndexRoute,

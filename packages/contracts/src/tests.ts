@@ -338,7 +338,11 @@ export const DeletedTest = z
 export type DeletedTest = z.infer<typeof DeletedTest>;
 
 export const BulkDeleteTestsRequest = z
-  .object({ ids: z.array(Id).min(1).max(500) })
+  .object({
+    ids: z.array(Id).min(1).max(500),
+    // Reports who uses the selection without deleting it, so the UI can warn first.
+    dryRun: z.boolean().default(false),
+  })
   .meta({ id: 'BulkDeleteTestsRequest' });
 export type BulkDeleteTestsRequest = z.infer<typeof BulkDeleteTestsRequest>;
 

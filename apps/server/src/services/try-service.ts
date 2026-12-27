@@ -1,4 +1,4 @@
-import type { TryRequest, TryResponse } from '@runvey/contracts';
+import { PRODUCTION_CONFIRM, type TryRequest, type TryResponse } from '@runvey/contracts';
 import type { Db } from '../db/client.ts';
 import { conflict, notFound } from '../errors.ts';
 import { RequestRunner } from '../execution/request-runner.ts';
@@ -8,7 +8,7 @@ import type { Keyring } from '../security/encryption.ts';
 import type { NetGuard } from '../security/net-guard.ts';
 import type { EnvironmentService } from './environment-service.ts';
 
-export const PRODUCTION_CONFIRM = 'This is a production environment. Confirm to send the request.';
+export { PRODUCTION_CONFIRM };
 
 // One request from the playground: which environment, the production check, then the shared
 // request pipeline (RequestRunner). Every secret that was used is masked out of what comes back.
