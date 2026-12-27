@@ -1,0 +1,252 @@
+import { z } from 'zod';
+import { HttpMethod } from './apis.ts';
+import { RunStatus, StepStatus, TestKind } from './kinds.ts';
+import { AssertionResult } from './tests.ts';
+
+const Id = z.string().min(1).max(64);
+
+export const RunKind = TestKind;
+export type RunKind = TestKind;
+
+export const StepType = z
+  .enum(['request', 'api', 'transform', 'workflow', 'browser'])
+  .meta({ id: 'StepType' });
+export type StepType = z.infer<typeof StepType>;
+
+export const RunStepRequest = z
+  .object({
+    method: HttpMethod,
+    url: z.string(),
+    headers: z.record(z.string(), z.string()),
+    body: z.string().optional(),
+  })
+  .meta({ id: 'RunStepRequest' });
+export type RunStepRequest = z.infer<typeof RunStepRequest>;
+
+export const RunStepResponse = z
+  .object({
+    status: z.number().int(),
+    statusText: z.string(),
+    headers: z.record(z.string(), z.string()),
+    body: z.string(),
+    bodyEncoding: z.enum(['text', 'base64']),
+    sizeBytes: z.number().int().nonnegative(),
+    // The stored body was cut (at 1 MiB, or at the response limit).
+    truncated: z.boolean(),
+    durationMs: z.number().int().nonnegative(),
+  })
+  .meta({ id: 'RunStepResponse' });
+export type RunStepResponse = z.infer<typeof RunStepResponse>;
+
+export const PollRecord = z
+  .object({
+    outcome: z.enum(['met', 'timeout', 'failWhen', 'stopped']),
+    attempts: z.number().int().nonnegative(),
+    // The first 10 and the last 40 attempts.
+    log: z.array(
+      z.object({
+        attempt: z.number().int(),
+        status: z.number().int().nullable(),
+        elapsedMs: z.number().int(),
+      }),
+    ),
+  })
+  .meta({ id: 'PollRecord' });
+export type PollRecord = z.infer<typeof PollRecord>;
+
+// One step of a run, masked before it is stored or streamed.
+export interface RunStep {
+  index: number;
+  stepId: string | null;
+  name: string;
+  type: StepType;
+  status: StepStatus;
+  durationMs: number;
+  request: RunStepRequest | null;
+  response: RunStepResponse | null;
+  assertions: AssertionResult[];
+  extracted: Record<string, string>;
+  warnings: string[];
+  error: string | null;
+  curl: string | null;
+  poll: PollRecord | null;
+  children: RunStep[];
+}
+
+export const RunStep: z.ZodType<RunStep> = z
+  .object({
+    index: z.number().int().nonnegative(),
+    stepId: z.string().nullable(),
+    name: z.string(),
+    type: StepType,
+    status: StepStatus,
+    durationMs: z.number().int().nonnegative(),
+    request: RunStepRequest.nullable(),
+    response: RunStepResponse.nullable(),
+    assertions: z.array(AssertionResult),
+    extracted: z.record(z.string(), z.string()),
+    warnings: z.array(z.string()),
+    error: z.string().nullable(),
+    curl: z.string().nullable(),
+    poll: PollRecord.nullable(),
+    // The steps of a nested workflow.
+    get children() {
+      return z.array(RunStep);
+    },
+  })
+  .meta({ id: 'RunStep' });
+
+export const RunEnvironmentRef = z
+  .object({ id: z.string(), name: z.string(), protected: z.boolean() })
+  .meta({ id: 'RunEnvironmentRef' });
+
+export const RunSummary = z
+  .object({
+    id: z.string(),
+    kind: RunKind,
+    refId: z.string(),
+    refName: z.string(),
+    runNumber: z.number().int().positive(),
+    status: RunStatus,
+    trigger: z.enum(['manual']),
+    environment: RunEnvironmentRef.nullable(),
+    environmentSource: z.enum(['explicit', 'item', 'selected', 'none']),
+    startedAt: z.iso.datetime().nullable(),
+    finishedAt: z.iso.datetime().nullable(),
+    durationMs: z.number().int().nonnegative().nullable(),
+    counts: z.object({
+      total: z.number().int().nonnegative(),
+      passed: z.number().int().nonnegative(),
+      failed: z.number().int().nonnegative(),
+      skipped: z.number().int().nonnegative(),
+    }),
+    failure: z
+      .object({ stepIndex: z.number().int(), stepName: z.string(), message: z.string().max(300) })
+      .nullable(),
+    parentRunId: z.string().nullable(),
+    startedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'RunSummary' });
+export type RunSummary = z.infer<typeof RunSummary>;
+
+export const Run = RunSummary.extend({
+  steps: z.array(RunStep),
+  // A suite's member runs, in order.
+  children: z.array(RunSummary),
+}).meta({ id: 'Run' });
+export type Run = z.infer<typeof Run>;
+
+export const StartRunRequest = z
+  .object({
+    target: z.object({ kind: TestKind, id: Id }),
+    // This environment, none (null), or the test's own then your selected one (omitted).
+    environmentId: Id.nullable().optional(),
+    variables: z
+      .record(z.string().min(1).max(128), z.string().max(10_000))
+      .refine((m) => Object.keys(m).length <= 100, 'Use at most 100 variables')
+      .optional(),
+    // Required to run against a protected (production) environment.
+    confirmProduction: z.boolean().optional(),
+  })
+  .meta({ id: 'StartRunRequest' });
+export type StartRunRequest = z.infer<typeof StartRunRequest>;
+
+export const StartedRun = z.object({ runId: z.string() }).meta({ id: 'StartedRun' });
+export type StartedRun = z.infer<typeof StartedRun>;
+
+// [index] for a top-level step, [index, childIndex] inside a nested workflow.
+const Path = z.array(z.number().int().nonnegative()).min(1).max(51);
+
+export const RunEvent = z
+  .discriminatedUnion('type', [
+    z.object({ type: z.literal('run-start'), run: RunSummary }),
+    z.object({
+      type: z.literal('step-start'),
+      path: Path,
+      name: z.string(),
+      total: z.number().int(),
+    }),
+    z.object({
+      type: z.literal('step-progress'),
+      path: Path,
+      attempt: z.number().int(),
+      elapsedMs: z.number().int(),
+      lastStatus: z.number().int().nullable(),
+      nextInMs: z.number().int().nullable(),
+    }),
+    z.object({ type: z.literal('step-complete'), path: Path, step: RunStep }),
+    z.object({ type: z.literal('step-skip'), path: Path, name: z.string() }),
+    z.object({ type: z.literal('child-start'), run: RunSummary }),
+    z.object({ type: z.literal('child-complete'), run: RunSummary }),
+    z.object({ type: z.literal('run-complete'), run: RunSummary }),
+  ])
+  .meta({ id: 'RunEvent' });
+export type RunEvent = z.infer<typeof RunEvent>;
+
+const StatusList = z
+  .string()
+  .max(200)
+  .transform((s) => s.split(',').filter(Boolean))
+  .pipe(z.array(RunStatus));
+
+export const RunListQuery = z
+  .object({
+    kind: TestKind.optional(),
+    // Comma-separated, e.g. failed,error.
+    status: StatusList.optional(),
+    environmentId: Id.optional(),
+    refId: Id.optional(),
+    q: z.string().trim().max(200).optional(),
+    page: z.coerce.number().int().min(1).max(100_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    sort: z.enum(['when', 'name', 'status', 'duration']).default('when'),
+    order: z.enum(['asc', 'desc']).default('desc'),
+  })
+  .meta({ id: 'RunListQuery' });
+export type RunListQuery = z.infer<typeof RunListQuery>;
+
+export const RunList = z
+  .object({ runs: z.array(RunSummary), total: z.number().int().nonnegative() })
+  .meta({ id: 'RunList' });
+export type RunList = z.infer<typeof RunList>;
+
+export const HomeQuery = z
+  .object({
+    // The browser's -getTimezoneOffset(), in minutes east of UTC.
+    tz: z.coerce.number().int().min(-840).max(840).default(0),
+  })
+  .meta({ id: 'HomeQuery' });
+export type HomeQuery = z.infer<typeof HomeQuery>;
+
+const Totals = z.object({
+  runs: z.number().int().nonnegative(),
+  passed: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  passPercent: z.number().min(0).max(100).nullable(),
+  avgDurationMs: z.number().int().nonnegative().nullable(),
+});
+
+export const HomeSummary = z
+  .object({
+    // Your last visit, or 24 hours ago.
+    since: z.iso.datetime(),
+    newFailures: z.array(RunSummary).max(10),
+    totals: Totals,
+    // The 14 days before; null when the history limit may have cut them.
+    previous: Totals.nullable(),
+    trend: z.array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        passed: z.number().int().nonnegative(),
+        failed: z.number().int().nonnegative(),
+      }),
+    ),
+    recent: z.array(RunSummary).max(10),
+    slowestEndpoints: z
+      .array(z.object({ method: z.string(), path: z.string(), maxMs: z.number().int() }))
+      .max(5),
+    checklist: z.object({ hasApi: z.boolean(), hasTest: z.boolean(), hasRun: z.boolean() }),
+  })
+  .meta({ id: 'HomeSummary' });
+export type HomeSummary = z.infer<typeof HomeSummary>;

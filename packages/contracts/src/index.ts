@@ -65,11 +65,59 @@ export {
   SelectedEnvironment,
   UpdateEnvironmentRequest,
   Variable,
+  VariableName,
 } from './environments.ts';
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
 export { HealthResponse, ReadyResponse } from './health.ts';
+export { RunStatus, StepStatus, TestKind } from './kinds.ts';
 export { buildOpenApiDocument, type OpenApiDocument } from './openapi.ts';
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, passwordProblem } from './password-rules.ts';
+export {
+  HomeQuery,
+  HomeSummary,
+  PollRecord,
+  Run,
+  RunEnvironmentRef,
+  RunEvent,
+  RunKind,
+  RunList,
+  RunListQuery,
+  RunStep,
+  RunStepRequest,
+  RunStepResponse,
+  RunSummary,
+  StartedRun,
+  StartRunRequest,
+  StepType,
+} from './runs.ts';
+export {
+  Assertion,
+  AssertionResult,
+  BulkDeletedTests,
+  BulkDeleteTestsRequest,
+  CreatedTests,
+  CreateSuiteRequest,
+  CreateTestCaseRequest,
+  CreateTestsFromApisRequest,
+  CreateWorkflowRequest,
+  DeletedTest,
+  Extract,
+  PollOptions,
+  RequestSpec,
+  Suite,
+  SuiteMember,
+  TestCase,
+  TestList,
+  TestListQuery,
+  TestSummary,
+  TransformOperation,
+  UpdateSuiteRequest,
+  UpdateTestCaseRequest,
+  UpdateWorkflowRequest,
+  UsedBy,
+  Workflow,
+  WorkflowStep,
+} from './tests.ts';
 export {
   AddMemberRequest,
   CreateInvitationRequest,

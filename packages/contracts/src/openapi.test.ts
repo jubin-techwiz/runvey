@@ -18,6 +18,49 @@ describe('openapi document', () => {
     expect(doc.components?.schemas?.AuthState).toBeDefined();
   });
 
+  it('every M2 path is in the OpenAPI document', () => {
+    const p = doc.paths ?? {};
+    const expected: [string, 'get' | 'post' | 'patch' | 'delete'][] = [
+      ['/api/tests', 'get'],
+      ['/api/tests/from-apis', 'post'],
+      ['/api/tests/{id}/duplicate', 'post'],
+      ['/api/tests/bulk-delete', 'post'],
+      ['/api/test-cases', 'post'],
+      ['/api/test-cases/{id}', 'get'],
+      ['/api/test-cases/{id}', 'patch'],
+      ['/api/test-cases/{id}', 'delete'],
+      ['/api/workflows', 'post'],
+      ['/api/workflows/{id}', 'get'],
+      ['/api/workflows/{id}', 'patch'],
+      ['/api/workflows/{id}', 'delete'],
+      ['/api/suites', 'post'],
+      ['/api/suites/{id}', 'get'],
+      ['/api/suites/{id}', 'patch'],
+      ['/api/suites/{id}', 'delete'],
+      ['/api/runs', 'post'],
+      ['/api/runs', 'get'],
+      ['/api/runs/{id}', 'get'],
+      ['/api/runs/{id}', 'delete'],
+      ['/api/runs/{id}/cancel', 'post'],
+      ['/api/workspaces/{workspaceId}/runs/{runId}/events', 'get'],
+      ['/api/home', 'get'],
+      ['/api/home/seen', 'post'],
+    ];
+    const missing = expected.filter(([path, method]) => !p[path]?.[method]).map((e) => e.join(' '));
+    expect(missing).toEqual([]);
+    for (const s of [
+      'TestCase',
+      'Workflow',
+      'Suite',
+      'Run',
+      'RunSummary',
+      'RunEvent',
+      'HomeSummary',
+    ]) {
+      expect(doc.components?.schemas?.[s], s).toBeDefined();
+    }
+  });
+
   it('health path documented', () => {
     expect(doc.paths?.['/api/health']?.get?.responses?.['200']).toBeDefined();
   });

@@ -5,15 +5,17 @@ export const MASKED_VALUE = '***';
 
 const MAX_VALUE = 65_536;
 
+export const VariableName = z
+  .string()
+  .trim()
+  .regex(
+    /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/,
+    'Start with a letter or _, then letters, digits, _ . or -',
+  );
+
 export const Variable = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .regex(
-        /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/,
-        'Start with a letter or _, then letters, digits, _ . or -',
-      ),
+    name: VariableName,
     value: z.string().max(MAX_VALUE),
     // Hidden after saving: shown as *** and sent only to the environment's own hosts.
     secret: z.boolean().default(false),
