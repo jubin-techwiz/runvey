@@ -22,6 +22,7 @@ import { ResponseTooLargeError } from '../security/guarded-http.ts';
 import type { NetGuard } from '../security/net-guard.ts';
 import { keyed, summarizeChanges } from './api-change.ts';
 import { parseImport } from './import-service.ts';
+import { endpointUsage } from './test-library-service.ts';
 
 export const PREVIEW_TTL_MS = 15 * 60_000;
 // Previews hold a parsed definition in memory; keep only the most recent ones.
@@ -119,7 +120,11 @@ export class ReimportService {
       throw new InvalidDefinitionError(`This is ${kind}, but this source is ${KIND[source.type]}.`);
     }
     const stored = await this.definitions.listBySource(sourceId);
-    const changes = summarizeChanges(stored, parsed.definitions);
+    const usage = await endpointUsage(
+      this.db,
+      stored.map((d) => d.id),
+    );
+    const changes = summarizeChanges(stored, parsed.definitions, usage);
     const expiresAt = Date.now() + PREVIEW_TTL_MS;
     const previewId = this.previews.put({
       workspaceId: requireWorkspace().workspaceId,

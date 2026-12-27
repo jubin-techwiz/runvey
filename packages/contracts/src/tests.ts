@@ -330,6 +330,7 @@ export type CreatedTests = z.infer<typeof CreatedTests>;
 
 // Who still refers to a deleted test or workflow; their steps fail at run time.
 export const UsedBy = z.array(z.object({ id: z.string(), name: z.string(), kind: TestKind }));
+export type UsedBy = z.infer<typeof UsedBy>;
 
 export const DeletedTest = z
   .object({ ok: z.literal(true), usedBy: UsedBy })

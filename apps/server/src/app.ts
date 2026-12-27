@@ -22,14 +22,17 @@ import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
+import { testsRouter } from './routes/tests.ts';
 import { tryRouter } from './routes/try.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
 import { createNetGuard } from './security/net-guard.ts';
+import { TestLibraryService } from './services/test-library-service.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 // The routes mounted with a larger body parser after authorization (prefixes, as Express matches).
-const LARGE_BODY_PATH = /^\/api\/(imports|try|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
+const LARGE_BODY_PATH =
+  /^\/api\/(imports|try|test-cases|workflows|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
 
 export type CreateAppOptions = {
   db: DbHandle;
@@ -119,6 +122,9 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(['/imports', '/sources/:id/reimport/preview'], express.json({ limit: '32mb' }));
   // A Try request body may be up to 10 MB.
   api.use('/try', express.json({ limit: '11mb' }));
+  // A test case's request body may be up to 10 MB; a workflow holds several requests.
+  api.use('/test-cases', express.json({ limit: '11mb' }));
+  api.use('/workflows', express.json({ limit: '32mb' }));
   api.use(
     authRouter({
       db: opts.db.db,
@@ -134,6 +140,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(catalogRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
+  const library = new TestLibraryService(opts.db.db, opts.keyring);
+  api.use(testsRouter({ db: opts.db.db, keyring: opts.keyring, library }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);

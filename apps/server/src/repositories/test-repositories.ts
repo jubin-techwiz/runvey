@@ -6,6 +6,11 @@ import { type NewRow, WorkspaceRepository, type WorkspaceTable } from './workspa
 
 type EditableTable = WorkspaceTable & { name: PgColumn; updatedAt: PgColumn; createdBy: PgColumn };
 type Managed = 'id' | 'workspaceId' | 'createdBy' | 'createdAt' | 'updatedAt';
+// Only the fields given change; a field left undefined keeps its value.
+export type Patch<V> = { [K in keyof V]?: V[K] | undefined };
+
+const withoutUndefined = <V extends object>(v: V) =>
+  Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined));
 
 // Create, list and change with optimistic concurrency, shared by test cases, workflows and suites.
 abstract class EditableRepository<T extends EditableTable, V> extends WorkspaceRepository<T> {
@@ -36,12 +41,12 @@ abstract class EditableRepository<T extends EditableTable, V> extends WorkspaceR
   // Undefined when the row doesn't exist or, given `expectedUpdatedAt`, was changed since.
   change(
     id: string,
-    patch: Partial<V>,
+    patch: Patch<V>,
     expectedUpdatedAt?: Date,
   ): Promise<InferSelectModel<T> | undefined> {
     return this.update(
       id,
-      { ...patch, updatedAt: new Date() } as never,
+      { ...withoutUndefined(patch), updatedAt: new Date() } as never,
       // The API shows times to the millisecond; Postgres keeps microseconds.
       expectedUpdatedAt
         ? sql`date_trunc('milliseconds', ${this.table.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamptz`
