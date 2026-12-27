@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import { api, isApiError } from '@/api/client.ts';
 import { environmentsQuery, selectedEnvironmentQuery } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
-import { FormAlert, FormField } from '@/components/FormField.tsx';
+import { CheckboxField, FormAlert, FormField } from '@/components/FormField.tsx';
 import { toast } from '@/components/Toaster.tsx';
 import {
   AlertDialog,
@@ -218,19 +218,12 @@ export function EnvironmentForm({
             >
               <Textarea rows={3} className="font-mono" {...register('trustedHosts')} />
             </FormField>
-            <label className="flex items-start gap-3">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 accent-primary"
-                {...register('allowInsecureTls')}
-              />
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium text-text">Skip TLS certificate checks</span>
-                <span className="text-sm text-muted-text">
-                  Only for internal APIs with self-signed certificates.
-                </span>
-              </span>
-            </label>
+            <CheckboxField
+              id="env-insecure-tls"
+              label="Skip TLS certificate checks"
+              note="Only for internal APIs with self-signed certificates."
+              {...register('allowInsecureTls')}
+            />
           </div>
         </div>
       </fieldset>

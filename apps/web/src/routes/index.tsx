@@ -1,8 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { Braces, ListChecks, Sparkles } from 'lucide-react';
 import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { PageHeader } from '@/components/PageHeader.tsx';
+import { Button } from '@/ui/button.tsx';
 
 export const Route = createFileRoute('/')({ component: HomePage });
 
@@ -16,7 +17,12 @@ function HomePage() {
         body="Import an API, create your first test and run it. Your failures and recent work will appear here."
         action={
           <>
-            <ComingSoonAction label="Import API" icon={Braces} />
+            <Button asChild>
+              <Link to="/apis/import">
+                <Braces aria-hidden="true" />
+                Import API
+              </Link>
+            </Button>
             <ComingSoonAction label="New test" icon={ListChecks} />
           </>
         }

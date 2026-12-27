@@ -1,4 +1,4 @@
-import { cloneElement, type ReactElement, useId } from 'react';
+import { type ComponentProps, cloneElement, type ReactElement, useId } from 'react';
 import { Label } from '@/ui/label.tsx';
 
 type ControlProps = {
@@ -56,5 +56,33 @@ export function FormAlert({ message }: { message: string | null }) {
     >
       {message}
     </p>
+  );
+}
+
+// A checkbox with its label and a longer note; the note is its description, not its name.
+export function CheckboxField({
+  id,
+  label,
+  note,
+  ...input
+}: { id: string; label: string; note: string } & Omit<ComponentProps<'input'>, 'type' | 'id'>) {
+  return (
+    <div className="flex items-start gap-3">
+      <input
+        id={id}
+        type="checkbox"
+        aria-describedby={`${id}-note`}
+        className="mt-0.5 size-4 accent-primary"
+        {...input}
+      />
+      <div className="grid gap-0.5">
+        <label htmlFor={id} className="text-sm font-medium text-text">
+          {label}
+        </label>
+        <p id={`${id}-note`} className="text-sm text-muted-text">
+          {note}
+        </p>
+      </div>
+    </div>
   );
 }

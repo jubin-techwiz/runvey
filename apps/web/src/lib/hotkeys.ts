@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { isMac } from './platform.ts';
 
-export type HotkeyCombo = 'mod+k' | 'mod+j' | 'shift+/' | `g ${string}`;
+// Single letters (j, k) are for lists on the page; `g x` sequences go to sections.
+export type HotkeyCombo = 'mod+k' | 'mod+j' | 'shift+/' | 'j' | 'k' | `g ${string}`;
 
 const SEQUENCE_WINDOW_MS = 1000;
 let lastG = 0;
@@ -20,6 +21,7 @@ function matches(combo: HotkeyCombo, e: KeyboardEvent): boolean {
   }
   if (combo === 'shift+/') return e.key === '?' || (e.shiftKey && e.key === '/');
   if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (combo === 'j' || combo === 'k') return key === combo && !e.shiftKey;
   const letter = combo.slice(2).toLowerCase();
   const now = Date.now();
   if (key === 'g') {

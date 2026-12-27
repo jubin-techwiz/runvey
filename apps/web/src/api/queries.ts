@@ -1,4 +1,5 @@
 import {
+  ApiDefinition,
   ApiList,
   type ApiQuery,
   AuthState,
@@ -88,6 +89,13 @@ export const apisQuery = (workspaceId: string | null, filters: ApiFilters = {}) 
     queryKey: ['apis', workspaceId, filters],
     queryFn: ({ signal }) =>
       api('GET', '/apis', { schema: ApiList, query: filters, workspaceId, signal }),
+  });
+
+export const apiQuery = (workspaceId: string | null, id: string) =>
+  queryOptions({
+    queryKey: ['api', workspaceId, id],
+    queryFn: ({ signal }) =>
+      api('GET', `/apis/${encodeURIComponent(id)}`, { schema: ApiDefinition, workspaceId, signal }),
   });
 
 export const apiTagsQuery = (workspaceId: string | null, sourceId?: string) =>

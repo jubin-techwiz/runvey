@@ -15,6 +15,8 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as ApisIndexRouteImport } from './routes/apis.index'
+import { Route as ApisApiIdRouteImport } from './routes/apis.$apiId'
+import { Route as ApisImportRouteImport } from './routes/apis.import'
 import { Route as AutomationIndexRouteImport } from './routes/automation.index'
 import { Route as HelpIndexRouteImport } from './routes/help.index'
 import { Route as RunsIndexRouteImport } from './routes/runs.index'
@@ -55,6 +57,16 @@ const SetupRoute = SetupRouteImport.update({
 const ApisIndexRoute = ApisIndexRouteImport.update({
   id: '/apis/',
   path: '/apis/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApisApiIdRoute = ApisApiIdRouteImport.update({
+  id: '/apis/$apiId',
+  path: '/apis/$apiId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApisImportRoute = ApisImportRouteImport.update({
+  id: '/apis/import',
+  path: '/apis/import',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AutomationIndexRoute = AutomationIndexRouteImport.update({
@@ -119,6 +131,8 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/settings': typeof SettingsRouteWithChildren
   '/setup': typeof SetupRoute
+  '/apis/$apiId': typeof ApisApiIdRoute
+  '/apis/import': typeof ApisImportRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/environments': typeof SettingsEnvironmentsRoute
   '/settings/members': typeof SettingsMembersRoute
@@ -137,6 +151,8 @@ export interface FileRoutesByTo {
   '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
+  '/apis/$apiId': typeof ApisApiIdRoute
+  '/apis/import': typeof ApisImportRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/environments': typeof SettingsEnvironmentsRoute
   '/settings/members': typeof SettingsMembersRoute
@@ -157,6 +173,8 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/settings': typeof SettingsRouteWithChildren
   '/setup': typeof SetupRoute
+  '/apis/$apiId': typeof ApisApiIdRoute
+  '/apis/import': typeof ApisImportRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/environments': typeof SettingsEnvironmentsRoute
   '/settings/members': typeof SettingsMembersRoute
@@ -178,6 +196,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/settings'
     | '/setup'
+    | '/apis/$apiId'
+    | '/apis/import'
     | '/settings/about'
     | '/settings/environments'
     | '/settings/members'
@@ -196,6 +216,8 @@ export interface FileRouteTypes {
     | '/accept-invite'
     | '/login'
     | '/setup'
+    | '/apis/$apiId'
+    | '/apis/import'
     | '/settings/about'
     | '/settings/environments'
     | '/settings/members'
@@ -215,6 +237,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/settings'
     | '/setup'
+    | '/apis/$apiId'
+    | '/apis/import'
     | '/settings/about'
     | '/settings/environments'
     | '/settings/members'
@@ -235,6 +259,8 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   SettingsRoute: typeof SettingsRouteWithChildren
   SetupRoute: typeof SetupRoute
+  ApisApiIdRoute: typeof ApisApiIdRoute
+  ApisImportRoute: typeof ApisImportRoute
   ToolsToolIdRoute: typeof ToolsToolIdRoute
   ApisIndexRoute: typeof ApisIndexRoute
   AutomationIndexRoute: typeof AutomationIndexRoute
@@ -285,6 +311,20 @@ declare module '@tanstack/react-router' {
       path: '/apis'
       fullPath: '/apis/'
       preLoaderRoute: typeof ApisIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apis/$apiId': {
+      id: '/apis/$apiId'
+      path: '/apis/$apiId'
+      fullPath: '/apis/$apiId'
+      preLoaderRoute: typeof ApisApiIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apis/import': {
+      id: '/apis/import'
+      path: '/apis/import'
+      fullPath: '/apis/import'
+      preLoaderRoute: typeof ApisImportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/automation/': {
@@ -395,6 +435,8 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   SettingsRoute: SettingsRouteWithChildren,
   SetupRoute: SetupRoute,
+  ApisApiIdRoute: ApisApiIdRoute,
+  ApisImportRoute: ApisImportRoute,
   ToolsToolIdRoute: ToolsToolIdRoute,
   ApisIndexRoute: ApisIndexRoute,
   AutomationIndexRoute: AutomationIndexRoute,

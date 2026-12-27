@@ -4,7 +4,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { AppRoot } from '@/AppRoot.tsx';
@@ -87,6 +87,13 @@ describe('routes', () => {
     expect(screen.getAllByRole('navigation', { name: 'Main' }).length).toBeGreaterThan(0);
   });
 
+  it('home links to the import dialog', async () => {
+    const { router } = await renderApp('/');
+    await userEvent.click(within(main()).getByRole('link', { name: 'Import API' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/apis/import'));
+    expect(await screen.findByRole('dialog', { name: 'Import API' })).toBeInTheDocument();
+  });
+
   it('unknown path shows not found', async () => {
     await renderApp('/nothing');
     expect(within(main()).getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
@@ -94,8 +101,8 @@ describe('routes', () => {
   });
 
   it('disabled actions explain themselves', async () => {
-    await renderApp('/apis');
-    const button = within(main()).getByRole('button', { name: 'Import API' });
+    await renderApp('/tests');
+    const button = within(main()).getByRole('button', { name: 'New test' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     await userEvent.tab();
     while (document.activeElement !== button) await userEvent.tab();
