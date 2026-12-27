@@ -4,7 +4,11 @@ import { instanceMeta } from '../db/schema/index.ts';
 
 // Instance-wide facts (not workspace data): one value per key.
 export class InstanceMetaRepository {
-  constructor(private readonly db: Db) {}
+  private readonly db: Db;
+
+  constructor(db: Db) {
+    this.db = db;
+  }
 
   async get(key: string): Promise<string | undefined> {
     const rows = await this.db

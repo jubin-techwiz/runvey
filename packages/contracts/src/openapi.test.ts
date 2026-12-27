@@ -11,6 +11,13 @@ describe('openapi document', () => {
     expect(doc.info.title).toBe('Runvey API');
   });
 
+  it('sign-in paths documented', () => {
+    expect(doc.paths?.['/api/auth/login']?.post?.requestBody).toBeDefined();
+    expect(doc.paths?.['/api/auth/sessions/{id}']?.delete).toBeDefined();
+    expect(doc.paths?.['/api/invitations/accept']?.post?.responses?.['201']).toBeDefined();
+    expect(doc.components?.schemas?.AuthState).toBeDefined();
+  });
+
   it('health path documented', () => {
     expect(doc.paths?.['/api/health']?.get?.responses?.['200']).toBeDefined();
   });

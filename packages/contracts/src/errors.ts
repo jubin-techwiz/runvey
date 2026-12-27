@@ -5,7 +5,13 @@ export const ErrorCode = z.enum([
   'VALIDATION_FAILED',
   'PAYLOAD_TOO_LARGE',
   'BLOCKED_DESTINATION',
+  'UNAUTHENTICATED',
   'FORBIDDEN',
+  'ORIGIN_MISMATCH',
+  'CONFLICT',
+  'GONE',
+  'RATE_LIMITED',
+  'UNAVAILABLE',
   'INTERNAL',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;

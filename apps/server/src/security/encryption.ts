@@ -51,10 +51,13 @@ function toKey(hex: string, label: string): Key {
 }
 
 export class Keyring {
-  private constructor(
-    private readonly current: Key,
-    private readonly previous: Key[],
-  ) {}
+  private readonly current: Key;
+  private readonly previous: Key[];
+
+  private constructor(current: Key, previous: Key[]) {
+    this.current = current;
+    this.previous = previous;
+  }
 
   static fromHex(
     currentHex: string,

@@ -14,10 +14,13 @@ export type RowPatch<T extends WorkspaceTable> = Partial<
 // The only way to read or write workspace-owned rows. Every query is filtered by the workspace in
 // the request context, so a missing context throws and another workspace's ids simply aren't found.
 export abstract class WorkspaceRepository<T extends WorkspaceTable> {
-  constructor(
-    protected readonly db: Db,
-    protected readonly table: T,
-  ) {}
+  protected readonly db: Db;
+  protected readonly table: T;
+
+  constructor(db: Db, table: T) {
+    this.db = db;
+    this.table = table;
+  }
 
   protected workspaceId(): string {
     return requireWorkspace(this.constructor.name).workspaceId;

@@ -1,11 +1,7 @@
 import { createDocument } from 'zod-openapi';
-import { ErrorEnvelope } from './errors.ts';
+import { authPaths } from './auth-paths.ts';
 import { HealthResponse, ReadyResponse } from './health.ts';
-
-const errorResponse = {
-  description: 'Error',
-  content: { 'application/json': { schema: ErrorEnvelope } },
-};
+import { errorResponse } from './openapi-helpers.ts';
 
 export type OpenApiDocument = ReturnType<typeof createDocument>;
 
@@ -14,6 +10,7 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
     openapi: '3.1.0',
     info: { title: 'Runvey API', version: opts.version },
     paths: {
+      ...authPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',

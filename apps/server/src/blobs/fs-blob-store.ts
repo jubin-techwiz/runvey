@@ -9,7 +9,11 @@ import type { BlobStore } from './blob-store.ts';
 
 // Blobs as files under one directory (a volume in production).
 export class FsBlobStore implements BlobStore {
-  constructor(private readonly root: string) {}
+  private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
 
   private pathFor(key: string): string {
     const parts = key.split('/');

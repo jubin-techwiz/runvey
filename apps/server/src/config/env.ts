@@ -16,6 +16,17 @@ const flag = (fallback: 'true' | 'false') =>
     .default(fallback)
     .transform((v) => v === 'true');
 
+// Express's "trust proxy": false, true, a hop count, or a comma-separated list of addresses/subnets.
+const TrustProxy = z
+  .string()
+  .default('false')
+  .transform((v): boolean | number | string => {
+    const value = v.trim();
+    if (value === 'true' || value === 'false') return value === 'true';
+    if (/^\d+$/.test(value)) return Number(value);
+    return value;
+  });
+
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   LOG_LEVEL: LogLevel.default('info'),
@@ -58,6 +69,14 @@ const EnvSchema = z.object({
         .map((k) => k.trim())
         .filter(Boolean),
     ),
+  // Sign-in. Cookies are Secure on HTTPS requests ("auto"), always ("true") or never ("false").
+  RUNVEY_SECURE_COOKIES: z.enum(['auto', 'true', 'false']).default('auto'),
+  // Set when Runvey runs behind a reverse proxy, so client addresses and https are read correctly.
+  RUNVEY_TRUST_PROXY: TrustProxy,
+  // The address people open Runvey at, e.g. https://runvey.example.com. Trusted as a request origin.
+  RUNVEY_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
+  RUNVEY_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(43_200).default(720),
+  RUNVEY_SESSION_MAX_DAYS: z.coerce.number().int().min(1).max(365).default(7),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

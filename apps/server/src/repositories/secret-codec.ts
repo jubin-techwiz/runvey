@@ -15,10 +15,13 @@ export class SecretCodec {
   // Values that could not be decrypted since this codec was created (reported at startup/health).
   failures = 0;
 
-  constructor(
-    private readonly keyring: Keyring,
-    private readonly onFailure?: (where: string, err: DecryptError) => void,
-  ) {}
+  private readonly keyring: Keyring;
+  private readonly onFailure: ((where: string, err: DecryptError) => void) | undefined;
+
+  constructor(keyring: Keyring, onFailure?: (where: string, err: DecryptError) => void) {
+    this.keyring = keyring;
+    this.onFailure = onFailure;
+  }
 
   private encodeValue(value: string, aad: string): string {
     return value !== '' && !Keyring.isCiphertext(value) ? this.keyring.encrypt(value, aad) : value;

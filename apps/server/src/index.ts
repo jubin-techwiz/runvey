@@ -1,10 +1,12 @@
 // First: switches V8 to a linear-time regex engine on runaway backtracking, before any regex runs.
 import './security/regex-safety.ts';
-import { createApp } from './app.ts';
+import { createApp, sessionServiceFor } from './app.ts';
+import { SetupCode } from './auth/setup.ts';
 import { keyOptionsFrom, loadEnv } from './config/env.ts';
 import { createDb } from './db/client.ts';
 import { migrateDb } from './db/migrate.ts';
 import { createLogger } from './logger.ts';
+import { UserRepository } from './repositories/user-repository.ts';
 import { initEncryption } from './security/encryption.ts';
 
 const env = loadEnv(process.env);
@@ -28,9 +30,29 @@ if (keySource === 'generated' || keySource === 'data-dir-file') {
 }
 logger.info({ keyId: keyring.keyId, keySource }, 'encryption key ready');
 
-const server = createApp(env, { db }).listen(env.PORT, () => {
-  logger.info(`Runvey listening on :${env.PORT}`);
-});
+// First run: no accounts yet. The code is the proof that whoever creates the owner can read this log.
+let setupCode: SetupCode | undefined;
+if ((await new UserRepository(db.db).count()) === 0) {
+  setupCode = SetupCode.generate();
+  logger.warn(
+    `Runvey is not set up yet. Open it in a browser and enter this code. Setup code: ${setupCode.value}`,
+  );
+}
+
+const sessions = sessionServiceFor(env, db);
+const sweep = setInterval(() => {
+  sessions
+    .sweep()
+    .catch((err: unknown) => logger.warn({ err }, 'could not delete expired sessions'));
+}, 10 * 60_000);
+sweep.unref();
+
+const server = createApp(env, { db, sessions, ...(setupCode ? { setupCode } : {}) }).listen(
+  env.PORT,
+  () => {
+    logger.info(`Runvey listening on :${env.PORT}`);
+  },
+);
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {

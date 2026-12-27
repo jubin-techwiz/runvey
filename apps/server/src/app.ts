@@ -2,11 +2,18 @@ import { readFileSync } from 'node:fs';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { type AuditSink, logAuditSink } from './auth/audit.ts';
+import { LoginThrottle } from './auth/login-throttle.ts';
+import { authenticate, originCheck } from './auth/middleware.ts';
+import { SessionService } from './auth/sessions.ts';
+import type { SetupCode } from './auth/setup.ts';
 import type { Env } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
+import { SessionRepository } from './repositories/session-repository.ts';
+import { authRouter } from './routes/auth.ts';
 import { healthRouter } from './routes/health.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
@@ -14,6 +21,12 @@ import { serveWeb } from './web/serve-web.ts';
 
 export type CreateAppOptions = {
   db: DbHandle;
+  // The first-run setup code, while the instance has no accounts (see auth/setup.ts).
+  setupCode?: SetupCode;
+  // Where security events go; the server log when omitted.
+  audit?: AuditSink;
+  // Shared with the session sweep in index.ts; created here when omitted.
+  sessions?: SessionService;
   version?: string;
   startedAt?: number;
   // Mounts extra routes on the /api router before the API 404 and error handlers.
@@ -34,13 +47,24 @@ function packageVersion(): string {
     : '0.0.0';
 }
 
+export function sessionServiceFor(env: Env, db: DbHandle): SessionService {
+  return new SessionService(new SessionRepository(db.db), {
+    idleMs: env.RUNVEY_SESSION_IDLE_MINUTES * 60_000,
+    maxMs: env.RUNVEY_SESSION_MAX_DAYS * 86_400_000,
+  });
+}
+
 export function createApp(env: Env, opts: CreateAppOptions): Express {
   const version = opts.version ?? packageVersion();
   const startedAt = opts.startedAt ?? Date.now();
   const logger = createLogger(env, opts.logDestination);
 
+  const sessions = opts.sessions ?? sessionServiceFor(env, opts.db);
+  const audit = opts.audit ?? logAuditSink(logger);
+
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', env.RUNVEY_TRUST_PROXY);
   app.use(securityHeaders);
   app.use(express.json({ limit: '1mb' }));
   app.use(
@@ -56,9 +80,21 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   );
 
   const api = Router();
+  api.use(originCheck(env.RUNVEY_PUBLIC_URL ? [env.RUNVEY_PUBLIC_URL] : []));
   api.use(healthRouter({ version, startedAt }));
   api.use(readyRouter({ db: opts.db }));
   api.use(openApiRouter({ version }));
+  api.use(authenticate(sessions));
+  api.use(
+    authRouter({
+      db: opts.db.db,
+      env,
+      sessions,
+      throttle: new LoginThrottle(),
+      audit,
+      setupCode: opts.setupCode,
+    }),
+  );
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);
