@@ -1,0 +1,28 @@
+# Runvey
+
+Runvey is a self-hosted, open-source tool for end-to-end testing of APIs and the browser flows around them, with AI help.
+
+> **Status:** early development. Runvey is not ready for use yet.
+
+## Quick start
+
+```bash
+docker compose -f deploy/docker-compose.yml up
+# open http://localhost:4000
+```
+
+## Documentation
+
+Start at [docs/README.md](docs/README.md). Decisions are recorded in [docs/adr](docs/adr/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Runvey is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+
+---
+
+From Foundry App Studio

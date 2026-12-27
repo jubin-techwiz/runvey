@@ -1,0 +1,8 @@
+# Runvey documentation
+
+| Need | Document |
+|---|---|
+| Words Runvey uses | [Glossary](glossary.md) |
+| Why it is built this way | [Architecture decisions](adr/README.md) |
+| Run it in Docker | [deployment/docker.md](deployment/docker.md) |
+| Change it | [../CONTRIBUTING.md](../CONTRIBUTING.md), [development/hygiene.md](development/hygiene.md), [development/ci.md](development/ci.md) |
