@@ -6,6 +6,7 @@ import {
   ChangePasswordRequest,
   InstanceRole,
   type InvitationInfo,
+  InvitationPreviewRequest,
   LoginRequest,
   type OkResponse,
   type SessionList,
@@ -45,6 +46,8 @@ import {
   UserRepository,
   type UserRow,
 } from '../repositories/user-repository.ts';
+import { WorkspaceDirectory } from '../repositories/workspace-directory.ts';
+import { AccountService } from '../services/account-service.ts';
 
 export type AuthRouterDeps = {
   db: Db;
@@ -89,6 +92,8 @@ export function authRouter(deps: AuthRouterDeps): Router {
   const { db, env, sessions, throttle, audit } = deps;
   const users = new UserRepository(db);
   const invitations = new InvitationRepository(db);
+  const accounts = new AccountService(db);
+  const directory = new WorkspaceDirectory(db);
   // Each password check holds about 128 MB: at most 2 at once, 40 waiting.
   const gate = new Gate(2, 40);
   // Unknown usernames are checked against this, so a wrong username takes as long as a wrong password.
@@ -178,7 +183,7 @@ export function authRouter(deps: AuthRouterDeps): Router {
       throw forbidden('That setup code is wrong. Find the current code in the server log.');
     }
     assertPasswordOk(input.password, input.username);
-    const user = await users.insertFirstOwner({
+    const user = await accounts.createFirstOwner({
       username: input.username,
       displayName: input.displayName,
       passwordHash: await hashPassword(input.password),
@@ -269,13 +274,16 @@ export function authRouter(deps: AuthRouterDeps): Router {
     res.json(body);
   });
 
-  router.get('/invitations/:token', linkLimiter, async (req, res) => {
-    const { token } = req.params;
-    const invitation = await usableInvitation(typeof token === 'string' ? token : '');
+  // POST, so the token never appears in a URL (logs, history, Referer).
+  router.post('/invitations/preview', linkLimiter, async (req, res) => {
+    const { token } = parseBody(InvitationPreviewRequest, req.body);
+    const invitation = await usableInvitation(token);
+    const workspace = invitation.workspaceId
+      ? await directory.findById(invitation.workspaceId)
+      : undefined;
     const body: InvitationInfo = {
       email: invitation.email,
-      // Workspaces arrive with membership (Task 7); until then an invitation names none.
-      workspaceName: null,
+      workspaceName: workspace?.name ?? null,
       role: invitation.role,
       expiresAt: invitation.expiresAt.toISOString(),
     };
@@ -293,17 +301,11 @@ export function authRouter(deps: AuthRouterDeps): Router {
     const passwordHash = await hashPassword(input.password);
     let user: UserRow;
     try {
-      user = await db.transaction(async (tx) => {
-        if (!(await new InvitationRepository(tx).markAccepted(invitation.id, new Date()))) {
-          throw gone('This invitation has already been used.');
-        }
-        return new UserRepository(tx).insert({
-          username: input.username,
-          displayName: input.displayName,
-          email: invitation.email,
-          passwordHash,
-          instanceRole: 'member',
-        });
+      user = await accounts.acceptInvitation(invitation, {
+        username: input.username,
+        displayName: input.displayName,
+        email: invitation.email,
+        passwordHash,
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw conflict('That username is taken.');

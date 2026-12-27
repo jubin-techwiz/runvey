@@ -284,7 +284,7 @@ describe('auth routes', () => {
 
     it('shows what the invitation is for', async () => {
       const token = await invite({ email: 'new@example.test' });
-      const res = await request(t.app).get(`/api/invitations/${token}`).expect(200);
+      const res = await request(t.app).post('/api/invitations/preview').send({ token }).expect(200);
       expect(res.body).toMatchObject({ email: 'new@example.test', role: 'editor' });
     });
 
@@ -308,11 +308,14 @@ describe('auth routes', () => {
       expect(gone.body.error.message).toBe(
         'This invitation has expired. Ask a Runvey admin for a new link.',
       );
-      await request(t.app).get(`/api/invitations/${old}`).expect(410);
+      await request(t.app).post('/api/invitations/preview').send({ token: old }).expect(410);
     });
 
     it('an unknown invitation is 404', async () => {
-      await request(t.app).get('/api/invitations/unknown-token').expect(404);
+      await request(t.app)
+        .post('/api/invitations/preview')
+        .send({ token: 'unknown-token' })
+        .expect(404);
     });
 
     it('a taken username is 409', async () => {

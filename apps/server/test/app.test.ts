@@ -37,6 +37,7 @@ describe('api', () => {
   it('errors never leak stack', async () => {
     const app = createApp(env, {
       db: noDb,
+      extraRouteLevels: { 'GET /boom': 'public' },
       extend: (api) => {
         api.get('/boom', () => {
           throw new Error('/secret/path boom');
@@ -231,6 +232,7 @@ describe('errors', () => {
   it('HttpError becomes the error envelope', async () => {
     const app = createApp(env, {
       db: noDb,
+      extraRouteLevels: { 'GET /missing': 'public' },
       extend: (api) => {
         api.get('/missing', () => {
           throw notFound('No such thing.');
@@ -245,6 +247,7 @@ describe('errors', () => {
   it('oversized JSON body is 413', async () => {
     const app = createApp(env, {
       db: noDb,
+      extraRouteLevels: { 'POST /echo': 'public' },
       extend: (api) => {
         api.post('/echo', (_req, res) => {
           res.json({});

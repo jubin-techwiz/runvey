@@ -4,11 +4,13 @@ import {
   AuthState,
   ChangePasswordRequest,
   InvitationInfo,
+  InvitationPreviewRequest,
   LoginRequest,
   OkResponse,
   SessionList,
   SetupRequest,
   SignedInResponse,
+  UserList,
 } from './auth.ts';
 import { ErrorEnvelope } from './errors.ts';
 import { errorResponse, json, jsonBody, type Paths } from './openapi-helpers.ts';
@@ -83,13 +85,14 @@ export const authPaths: Paths = {
       responses: { '200': json(OkResponse, 'Session ended'), default: errorResponse },
     },
   },
-  '/api/invitations/{token}': {
-    get: {
+  '/api/invitations/preview': {
+    post: {
       tags,
-      summary: 'What an invitation link is for',
-      requestParams: { path: z.object({ token: z.string() }) },
+      summary: 'What an invitation link is for (POST keeps the token out of URLs)',
+      requestBody: jsonBody(InvitationPreviewRequest),
       responses: {
         '200': json(InvitationInfo, 'A usable invitation'),
+        '404': json(ErrorEnvelope, 'Not a valid link'),
         '410': json(ErrorEnvelope, 'Used or expired'),
         default: errorResponse,
       },
@@ -106,6 +109,13 @@ export const authPaths: Paths = {
         '410': json(ErrorEnvelope, 'Used or expired'),
         default: errorResponse,
       },
+    },
+  },
+  '/api/users': {
+    get: {
+      tags: ['Administration'],
+      summary: 'Every account on this Runvey (instance admins)',
+      responses: { '200': json(UserList, 'Accounts, oldest first'), default: errorResponse },
     },
   },
 };

@@ -5,6 +5,7 @@ import { pinoHttp } from 'pino-http';
 import { type AuditSink, logAuditSink } from './auth/audit.ts';
 import { LoginThrottle } from './auth/login-throttle.ts';
 import { authenticate, originCheck } from './auth/middleware.ts';
+import { authorize, type Level } from './auth/permissions.ts';
 import { SessionService } from './auth/sessions.ts';
 import type { SetupCode } from './auth/setup.ts';
 import type { Env } from './config/env.ts';
@@ -13,10 +14,12 @@ import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
+import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
 import { authRouter } from './routes/auth.ts';
 import { healthRouter } from './routes/health.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
+import { workspacesRouter } from './routes/workspaces.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 export type CreateAppOptions = {
@@ -31,6 +34,9 @@ export type CreateAppOptions = {
   startedAt?: number;
   // Mounts extra routes on the /api router before the API 404 and error handlers.
   extend?: (api: Router) => void;
+  // The permission levels of the routes `extend` adds (see auth/permissions.ts). Unlisted routes need
+  // instance admin.
+  extraRouteLevels?: Record<string, Level>;
   // Where logs go; standard output when omitted. Tests pass a collector.
   logDestination?: DestinationStream;
 };
@@ -86,6 +92,13 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(openApiRouter({ version }));
   api.use(authenticate(sessions));
   api.use(
+    authorize({
+      directory: new WorkspaceDirectory(opts.db.db),
+      apiRouter: api,
+      ...(opts.extraRouteLevels ? { extraLevels: opts.extraRouteLevels } : {}),
+    }),
+  );
+  api.use(
     authRouter({
       db: opts.db.db,
       env,
@@ -95,9 +108,12 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       setupCode: opts.setupCode,
     }),
   );
+  api.use(workspacesRouter({ db: opts.db.db, env, audit }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);
+  // The API router, for the test that every route is in the permission table.
+  app.locals.apiRouter = api;
 
   if (env.SERVE_WEB) app.use(serveWeb(env.WEB_DIST_DIR));
   app.use((_req, res) => {

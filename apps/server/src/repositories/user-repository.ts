@@ -1,6 +1,6 @@
 import { count, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
-import { instanceMeta, users } from '../db/schema/index.ts';
+import { users } from '../db/schema/index.ts';
 
 export type UserRow = typeof users.$inferSelect;
 export type NewUser = Pick<
@@ -55,18 +55,8 @@ export class UserRepository {
     return row;
   }
 
-  // Creates the owner during first-run setup. The instance_meta row is the lock: of two setups racing,
-  // only one inserts it, so the other gets undefined.
-  async insertFirstOwner(values: Omit<NewUser, 'instanceRole'>): Promise<UserRow | undefined> {
-    return this.db.transaction(async (tx) => {
-      const claimed = await tx
-        .insert(instanceMeta)
-        .values({ key: 'setup.completed_at', value: new Date().toISOString() })
-        .onConflictDoNothing()
-        .returning({ key: instanceMeta.key });
-      if (claimed.length === 0) return undefined;
-      return new UserRepository(tx).insert({ ...values, instanceRole: 'owner' });
-    });
+  async list(): Promise<UserRow[]> {
+    return this.db.select().from(users).orderBy(users.createdAt);
   }
 
   async setPasswordHash(id: string, passwordHash: string): Promise<void> {

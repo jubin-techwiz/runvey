@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UserStatus } from './workspaces.ts';
 
 export const InstanceRole = z.enum(['owner', 'admin', 'member']).meta({ id: 'InstanceRole' });
 export type InstanceRole = z.infer<typeof InstanceRole>;
@@ -86,6 +87,28 @@ export const InvitationInfo = z
   })
   .meta({ id: 'InvitationInfo' });
 export type InvitationInfo = z.infer<typeof InvitationInfo>;
+
+export const InvitationPreviewRequest = z
+  .object({ token: z.string().min(1).max(128) })
+  .meta({ id: 'InvitationPreviewRequest' });
+export type InvitationPreviewRequest = z.infer<typeof InvitationPreviewRequest>;
+
+export const UserSummary = z
+  .object({
+    id: z.string(),
+    username: z.string(),
+    displayName: z.string(),
+    email: z.string().nullable(),
+    instanceRole: InstanceRole,
+    status: UserStatus,
+    lastLoginAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+  })
+  .meta({ id: 'UserSummary' });
+export type UserSummary = z.infer<typeof UserSummary>;
+
+export const UserList = z.object({ users: z.array(UserSummary) }).meta({ id: 'UserList' });
+export type UserList = z.infer<typeof UserList>;
 
 export const AcceptInvitationRequest = z
   .object({

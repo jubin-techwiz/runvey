@@ -6,6 +6,7 @@ export {
   DisplayName,
   InstanceRole,
   InvitationInfo,
+  InvitationPreviewRequest,
   LoginRequest,
   OkResponse,
   Password,
@@ -13,9 +14,28 @@ export {
   SessionList,
   SetupRequest,
   SignedInResponse,
+  UserList,
   Username,
+  UserSummary,
 } from './auth.ts';
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
 export { HealthResponse, ReadyResponse } from './health.ts';
 export { buildOpenApiDocument, type OpenApiDocument } from './openapi.ts';
-export { WorkspaceRole } from './workspaces.ts';
+export {
+  AddMemberRequest,
+  CreateInvitationRequest,
+  CreateWorkspaceRequest,
+  InvitationLink,
+  Member,
+  MemberCandidateList,
+  MemberList,
+  SetMemberRoleRequest,
+  UpdateWorkspaceRequest,
+  UserStatus,
+  WORKSPACE_HEADER,
+  Workspace,
+  WorkspaceKind,
+  WorkspaceList,
+  WorkspaceRole,
+  WorkspaceStatus,
+} from './workspaces.ts';

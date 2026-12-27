@@ -1,0 +1,224 @@
+import { WORKSPACE_HEADER, WorkspaceRole } from '@runvey/contracts';
+import type { Request, RequestHandler, Response } from 'express';
+import { runInWorkspace } from '../context/request-context.ts';
+import { conflict, forbidden, unauthenticated } from '../errors.ts';
+import type { UserRow } from '../repositories/user-repository.ts';
+import type { WorkspaceDirectory, WorkspaceRow } from '../repositories/workspace-directory.ts';
+import { signedIn } from './middleware.ts';
+
+// What a route needs, from least to most:
+//  public   – anyone, signed in or not (health, sign-in itself)
+//  user     – any signed-in person; no workspace is involved (their own sessions, their workspace list)
+//  read     – see things in the workspace (every role)
+//  write    – create, change, delete and run things (editor and up)
+//  manage   – the workspace itself: name, members, invitations (admin and owner)
+//  instance – Runvey administration (instance owner and admins), whatever the workspace
+export type Level = 'public' | 'user' | 'read' | 'write' | 'manage' | 'instance';
+
+const ROLE_ALLOWS: Record<WorkspaceRole, ReadonlyArray<Level>> = {
+  owner: ['read', 'write', 'manage'],
+  admin: ['read', 'write', 'manage'],
+  editor: ['read', 'write'],
+  viewer: ['read'],
+};
+
+// Whether a workspace role grants a workspace level. Roles never grant public, user or instance.
+export const roleAllows = (role: WorkspaceRole, level: Level): boolean =>
+  ROLE_ALLOWS[role].includes(level);
+
+// Every API route (path below /api, as registered) and the level it needs. One table for the whole
+// API: a route missing here needs instance admin (fails closed), and test/permissions.test.ts fails
+// until it is listed.
+export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
+  'GET /health': 'public',
+  'GET /ready': 'public',
+  'GET /openapi.json': 'public',
+  'GET /auth/state': 'public',
+  'POST /auth/setup': 'public',
+  'POST /auth/login': 'public',
+  'POST /auth/logout': 'public',
+  'POST /auth/password': 'user',
+  'GET /auth/sessions': 'user',
+  'DELETE /auth/sessions/:id': 'user',
+  'POST /invitations/preview': 'public',
+  'POST /invitations/accept': 'public',
+  'GET /workspaces': 'user',
+  'POST /workspaces': 'instance',
+  'PATCH /workspaces/:id': 'manage',
+  'POST /workspaces/:id/archive': 'manage',
+  'POST /workspaces/:id/restore': 'manage',
+  'GET /workspaces/:id/members': 'read',
+  'GET /workspaces/:id/member-candidates': 'manage',
+  'POST /workspaces/:id/members': 'manage',
+  'PATCH /workspaces/:id/members/:userId': 'manage',
+  'DELETE /workspaces/:id/members/:userId': 'manage',
+  'POST /workspaces/:id/invitations': 'manage',
+  'GET /users': 'instance',
+};
+
+// The only write an archived workspace accepts.
+const ALLOWED_WHEN_ARCHIVED = new Set(['POST /workspaces/:id/restore']);
+
+const STRICTNESS: Record<Level, number> = {
+  public: 0,
+  user: 1,
+  read: 2,
+  write: 3,
+  manage: 4,
+  instance: 5,
+};
+
+type Compiled = { key: string; method: string; re: RegExp; level: Level };
+
+const compile = (levels: Readonly<Record<string, Level>>): Compiled[] =>
+  Object.entries(levels).map(([key, level]) => {
+    const [method = '', pattern = ''] = key.split(' ');
+    const source = pattern
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\/:[A-Za-z]+/g, '/[^/]+');
+    return { key, method, re: new RegExp(`^${source}/?$`), level };
+  });
+
+const BASE = compile(ROUTE_LEVELS);
+
+// The listed route a request matches, with its level; the strictest when several match.
+export function levelFor(
+  method: string,
+  path: string,
+  extra: Readonly<Record<string, Level>> = {},
+): { key: string; level: Level } | undefined {
+  const m = method === 'HEAD' ? 'GET' : method;
+  const table = Object.keys(extra).length ? [...BASE, ...compile(extra)] : BASE;
+  const hits = table.filter((r) => r.method === m && r.re.test(path));
+  if (hits.length === 0) return undefined;
+  const top = hits.reduce((a, b) => (STRICTNESS[b.level] > STRICTNESS[a.level] ? b : a));
+  return { key: top.key, level: top.level };
+}
+
+type RouteLayer = {
+  route?: { path: unknown; methods: Record<string, boolean> };
+  handle: unknown;
+  slash?: boolean;
+};
+
+const stackOf = (handle: unknown): RouteLayer[] | undefined => {
+  if (typeof handle !== 'function' || !('stack' in handle)) return undefined;
+  return Array.isArray(handle.stack) ? (handle.stack as RouteLayer[]) : undefined;
+};
+
+// Every route registered on an Express router and the routers mounted on it, as METHOD and path.
+// Routers must be mounted without a path, so each route's path is its full path below /api.
+export function listRoutes(router: unknown): Array<{ method: string; path: string }> {
+  const out: Array<{ method: string; path: string }> = [];
+  for (const layer of stackOf(router) ?? []) {
+    if (layer.route) {
+      const { path, methods } = layer.route;
+      if (typeof path !== 'string') throw new Error('API routes must use string paths');
+      for (const method of Object.keys(methods)) {
+        out.push({ method: method === '_all' ? 'ALL' : method.toUpperCase(), path });
+      }
+      continue;
+    }
+    const nested = stackOf(layer.handle);
+    if (nested && nested.some((l) => l.route || stackOf(l.handle))) {
+      if (!layer.slash)
+        throw new Error('Mount API routers without a path: routes carry their full path');
+      out.push(...listRoutes(layer.handle));
+    }
+  }
+  return out;
+}
+
+export const isInstanceAdmin = (user: UserRow) =>
+  user.status === 'active' && (user.instanceRole === 'owner' || user.instanceRole === 'admin');
+
+export type WorkspaceAccess = { workspace: WorkspaceRow; role: WorkspaceRole };
+
+// The workspace a request runs in and the caller's role there, set by `authorize`.
+export function workspaceAccess(res: Response): WorkspaceAccess {
+  const value: unknown = res.locals.workspaceAccess;
+  if (!value || typeof value !== 'object' || !('workspace' in value)) {
+    throw new Error('workspaceAccess() used on a route without a workspace level');
+  }
+  return value as WorkspaceAccess;
+}
+
+// Routes under /workspaces/:id act on that workspace, whatever the header says.
+function requestedWorkspace(req: Request): string | undefined {
+  const path = /^\/workspaces\/([^/]+)(?:\/|$)/.exec(req.path);
+  if (path?.[1]) return decodeURIComponent(path[1]);
+  const header = req.headers[WORKSPACE_HEADER];
+  const value = Array.isArray(header) ? header[0] : header;
+  return value?.trim() || undefined;
+}
+
+const NO_ACCESS = "You don't have access to this workspace.";
+
+// Checks every API request against ROUTE_LEVELS and, for workspace levels, resolves the workspace
+// (the header, else the caller's personal one) and runs the rest of the request in its context.
+export function authorize(deps: {
+  directory: WorkspaceDirectory;
+  // Levels for routes added through createApp's `extend` (tests and add-on modules).
+  extraLevels?: Readonly<Record<string, Level>>;
+  // The API router, to tell an unlisted route (instance admin only) from no route at all (404).
+  apiRouter: unknown;
+}): RequestHandler {
+  const extra = deps.extraLevels ?? {};
+  let registered: Compiled[] | undefined;
+  const isRegistered = (method: string, path: string) => {
+    registered ??= compile(
+      Object.fromEntries(
+        listRoutes(deps.apiRouter).map((r) => [`${r.method} ${r.path}`, 'instance' as Level]),
+      ),
+    );
+    return registered.some((r) => (r.method === method || r.method === 'ALL') && r.re.test(path));
+  };
+
+  return async (req, res, next) => {
+    const method = req.method === 'HEAD' ? 'GET' : req.method;
+    const match = levelFor(method, req.path, extra);
+    if (!match && !isRegistered(method, req.path)) return next(); // no such route: the API 404 answers
+    const level: Level = match?.level ?? 'instance';
+    if (level === 'public') return next();
+
+    const auth = signedIn(res);
+    if (!auth) throw unauthenticated();
+    if (level === 'user') return next();
+    if (level === 'instance') {
+      if (!isInstanceAdmin(auth.user)) throw forbidden('Only a Runvey admin can do this.');
+      return next();
+    }
+
+    const userId = auth.user.id;
+    const workspaceId = requestedWorkspace(req) ?? (await deps.directory.personalOf(userId))?.id;
+    const found = workspaceId ? await deps.directory.access(userId, workspaceId) : undefined;
+    // A workspace that doesn't exist gets the same answer as one you're not in: ids reveal nothing.
+    if (!found) throw forbidden(NO_ACCESS);
+    const role = WorkspaceRole.parse(found.role);
+    if (!roleAllows(role, level)) {
+      throw forbidden(
+        level === 'manage'
+          ? 'Only an owner or admin of this workspace can do this.'
+          : "Your role in this workspace doesn't allow this.",
+      );
+    }
+    if (
+      found.workspace.status === 'archived' &&
+      level !== 'read' &&
+      !ALLOWED_WHEN_ARCHIVED.has(match?.key ?? '')
+    ) {
+      throw conflict('This workspace is archived.');
+    }
+    const access: WorkspaceAccess = { workspace: found.workspace, role };
+    res.locals.workspaceAccess = access;
+    runInWorkspace(
+      {
+        workspaceId: found.workspace.id,
+        userId,
+        role,
+        actor: { kind: 'user', userId, name: auth.user.username },
+      },
+      next,
+    );
+  };
+}

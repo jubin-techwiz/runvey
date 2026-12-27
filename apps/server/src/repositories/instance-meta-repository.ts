@@ -25,4 +25,14 @@ export class InstanceMetaRepository {
       .values({ key, value })
       .onConflictDoUpdate({ target: instanceMeta.key, set: { value, updatedAt: new Date() } });
   }
+
+  // Sets key only if it has no value yet. True for the one caller that set it.
+  async claim(key: string, value: string): Promise<boolean> {
+    const rows = await this.db
+      .insert(instanceMeta)
+      .values({ key, value })
+      .onConflictDoNothing()
+      .returning({ key: instanceMeta.key });
+    return rows.length > 0;
+  }
 }
