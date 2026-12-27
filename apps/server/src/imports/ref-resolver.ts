@@ -86,9 +86,8 @@ export function createRefResolver(root: unknown, limits: RefResolverLimits) {
         ...Object.fromEntries(siblings.map(([k, v]) => [k, walk(v, expanding, [])])),
       };
     }
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(obj)) out[k] = walk(v, expanding, []);
-    return out;
+    // fromEntries defines own keys, so a key such as __proto__ in a definition stays a plain key.
+    return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, walk(v, expanding, [])]));
   };
 
   return (value: unknown): unknown => walk(value, [], []);

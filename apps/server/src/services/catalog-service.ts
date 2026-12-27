@@ -57,12 +57,12 @@ export class CatalogService {
 
   async update(id: string, input: UpdateApiRequest): Promise<ApiDefinition> {
     const stored = await this.require(id);
-    const patch: Partial<DefinitionValues> = {};
-    for (const [key, value] of Object.entries(input) as Array<[keyof UpdateApiRequest, unknown]>) {
-      if (value !== undefined && !isDeepStrictEqual(stored[key], value)) {
-        Object.assign(patch, { [key]: value });
-      }
-    }
+    // Only the fields that change. The keys are the request schema's own.
+    const patch = Object.fromEntries(
+      (Object.entries(input) as Array<[keyof UpdateApiRequest, unknown]>).filter(
+        ([key, value]) => value !== undefined && !isDeepStrictEqual(stored[key], value),
+      ),
+    ) as Partial<DefinitionValues>;
     if (Object.keys(patch).length === 0) return toApiDefinition(stored);
     // The primary tag is always one of the tags.
     if (patch.tag !== undefined || patch.tags !== undefined) {

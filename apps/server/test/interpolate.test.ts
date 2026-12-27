@@ -94,3 +94,13 @@ describe('secret markers', () => {
     expect(out.withheld).toEqual(['apiToken']);
   });
 });
+
+describe('keys from user input', () => {
+  it('a key named __proto__ stays an ordinary key', () => {
+    const input = JSON.parse('{"__proto__": "x-{{v}}", "a": "{{v}}"}') as Record<string, string>;
+    const out = interpolate(input, { v: '1' }) as Record<string, unknown>;
+    expect(Object.keys(out)).toEqual(['__proto__', 'a']);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect(Object.getOwnPropertyDescriptor(out, '__proto__')?.value).toBe('x-1');
+  });
+});

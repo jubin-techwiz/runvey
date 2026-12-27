@@ -1,4 +1,5 @@
 import type { DetectedAuth } from '@runvey/contracts';
+import { trimTrailingSlashes } from '../util/text.ts';
 
 // What a definition says about authentication and where its API lives. Runvey only hints with this
 // (it never applies credentials from a definition); without it people can't tell that an API wants
@@ -55,7 +56,7 @@ export type DetectedServer = {
   variables: Record<string, string>;
 };
 
-const trimSlash = (u: string) => u.replace(/\/+$/, '');
+const trimSlash = trimTrailingSlashes;
 
 // specUrl is where the definition was fetched from; absent for files and pastes, so a relative
 // server URL gives no hint then.

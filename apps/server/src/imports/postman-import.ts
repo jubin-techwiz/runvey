@@ -1,5 +1,6 @@
 import type { ApiParameter, ApiRequestBody, HttpMethod, Variable } from '@runvey/contracts';
 import { isSensitiveName, isTemplateOrRedacted } from '../security/redact.ts';
+import { trimTrailingSlashes } from '../util/text.ts';
 import { InvalidDefinitionError } from './errors.ts';
 import {
   apiFingerprint,
@@ -110,7 +111,7 @@ function parameters(req: Obj, path: string): ApiParameter[] {
   }
   // Path placeholders without a variable[] entry.
   const declared = new Set(out.filter((p) => p.in === 'path').map((p) => p.name));
-  for (const [, name] of path.matchAll(/\{([^}/]+)\}/g)) {
+  for (const [, name] of path.matchAll(/\{([^{}/]+)\}/g)) {
     if (name && !declared.has(name)) {
       out.push({
         name,
@@ -265,9 +266,9 @@ function firstRequestUrl(items: unknown): string {
 // Where the collection's requests go: the http(s) value of the {{variable}} they start with, or
 // the origin they spell out.
 function baseUrlOf(raw: string, vars: Map<string, string>): string | null {
-  const leading = /^\{\{([^}]+)\}\}/.exec(raw)?.[1];
+  const leading = /^\{\{([^{}]+)\}\}/.exec(raw)?.[1];
   const candidate = leading ? vars.get(leading) : /^https?:\/\/[^/?#]+/i.exec(raw)?.[0];
-  return candidate && /^https?:\/\//i.test(candidate) ? candidate.replace(/\/+$/, '') : null;
+  return candidate && /^https?:\/\//i.test(candidate) ? trimTrailingSlashes(candidate) : null;
 }
 
 export function parsePostman(input: unknown): ParsedImport {

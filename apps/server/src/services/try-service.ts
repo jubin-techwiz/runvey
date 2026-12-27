@@ -18,6 +18,7 @@ import {
   interpolateString,
   unresolvedWarning,
 } from '../util/interpolate.ts';
+import { trimTrailingSlashes } from '../util/text.ts';
 import type { EnvironmentService } from './environment-service.ts';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -43,7 +44,7 @@ function mergeHeaders(...layers: Array<Headers | undefined>): Headers {
 }
 
 function joinUrl(base: string, path: string): string {
-  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+  return `${trimTrailingSlashes(base)}/${path.replace(/^\/+/, '')}`;
 }
 
 function withQuery(raw: string, query: Record<string, string>): string {

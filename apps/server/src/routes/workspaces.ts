@@ -18,6 +18,7 @@ import type { Db } from '../db/client.ts';
 import { parseBody } from '../middleware/validate.ts';
 import { UserRepository } from '../repositories/user-repository.ts';
 import { type Actor, WorkspaceService } from '../services/workspace-service.ts';
+import { trimTrailingSlashes } from '../util/text.ts';
 
 const ok: OkResponse = { ok: true };
 
@@ -34,9 +35,8 @@ const param = (req: Request, name: string): string => {
 
 // Where links that Runvey hands out point: RUNVEY_PUBLIC_URL, else the address this request used.
 const baseUrlOf = (env: Env, req: Request) =>
-  (env.RUNVEY_PUBLIC_URL ?? `${req.protocol}://${req.get('host') ?? 'localhost'}`).replace(
-    /\/+$/,
-    '',
+  trimTrailingSlashes(
+    env.RUNVEY_PUBLIC_URL ?? `${req.protocol}://${req.get('host') ?? 'localhost'}`,
   );
 
 // Workspaces, members and invitations. Levels are in auth/permissions.ts; `authorize` has already

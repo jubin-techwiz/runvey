@@ -61,9 +61,8 @@ export function interpolate<T>(value: T, ctx: Record<string, unknown>): T {
   if (typeof value === 'string') return interpolateString(value, ctx) as T;
   if (Array.isArray(value)) return value.map((v) => interpolate(v, ctx)) as T;
   if (typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = interpolate(v, ctx);
-    return out as T;
+    // fromEntries defines own keys, so a key such as __proto__ from user input stays a plain key.
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, interpolate(v, ctx)])) as T;
   }
   return value;
 }
