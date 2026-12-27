@@ -7,6 +7,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadEnv, webDistDirFrom } from '../src/config/env.ts';
+import { notFound } from '../src/errors.ts';
 import { noDb } from './support/no-db.ts';
 
 const env = loadEnv({ DATABASE_URL: 'pglite:memory', LOG_LEVEL: 'fatal' });
@@ -223,5 +224,38 @@ describe('env paths', () => {
     expect(webDistDirFrom('file:///srv/my%20apps/runvey/apps/server/dist/config/env.js')).toBe(
       '/srv/my apps/runvey/apps/web/dist',
     );
+  });
+});
+
+describe('errors', () => {
+  it('HttpError becomes the error envelope', async () => {
+    const app = createApp(env, {
+      db: noDb,
+      extend: (api) => {
+        api.get('/missing', () => {
+          throw notFound('No such thing.');
+        });
+      },
+    });
+    const res = await request(app).get('/api/missing');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: { code: 'NOT_FOUND', message: 'No such thing.' } });
+  });
+
+  it('oversized JSON body is 413', async () => {
+    const app = createApp(env, {
+      db: noDb,
+      extend: (api) => {
+        api.post('/echo', (_req, res) => {
+          res.json({});
+        });
+      },
+    });
+    const res = await request(app)
+      .post('/api/echo')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ blob: 'x'.repeat(1_100_000) }));
+    expect(res.status).toBe(413);
+    expect(res.body.error.code).toBe('PAYLOAD_TOO_LARGE');
   });
 });
