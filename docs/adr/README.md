@@ -7,3 +7,4 @@ Each record states a decision, why it was made and what it costs. Copy [template
 | [0001](0001-monorepo-and-contracts.md) | A pnpm monorepo, with request and response types defined once in `packages/contracts` | Accepted | 2026-12-27 |
 | [0002](0002-theme-tokens.md) | Colours live only in theme tokens, checked for contrast in both themes | Accepted | 2026-12-27 |
 | [0003](0003-information-architecture.md) | Five destinations in the main navigation; everything else one keystroke away | Accepted | 2026-12-27 |
+| [0004](0004-open-core.md) | Open core: the AGPL core serves individuals and teams; paid editions (cloud, organisation features, services) live outside this repo | Accepted | 2026-12-27 |
