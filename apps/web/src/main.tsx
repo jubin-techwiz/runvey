@@ -1,15 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { ThemeProvider } from './theme/ThemeProvider.tsx';
+import { AppRoot } from './AppRoot.tsx';
+import { createQueryClient } from './query-client.ts';
+import { createAppRouter } from './router.ts';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
+const queryClient = createQueryClient();
+const router = createAppRouter({ queryClient });
+
 createRoot(root).render(
   <StrictMode>
-    <ThemeProvider>
-      <main className="p-8 font-sans">Runvey</main>
-    </ThemeProvider>
+    <AppRoot router={router} queryClient={queryClient} />
   </StrictMode>,
 );

@@ -7,8 +7,11 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { render } from '@testing-library/react';
+import { AppRoot } from '@/AppRoot.tsx';
 import { AppProviders } from '@/app-shell/AppProviders.tsx';
 import { AppShell } from '@/app-shell/AppShell.tsx';
+import { createQueryClient } from '@/query-client.ts';
+import { createAppRouter } from '@/router.ts';
 
 const PATHS = ['/', '/runs', '/tests', '/apis', '/automation', '/settings', '/help'];
 
@@ -38,5 +41,17 @@ export async function renderShell(path = '/') {
       <RouterProvider router={router} />
     </AppProviders>,
   );
+  return { ...result, router };
+}
+
+// Renders the real app (generated route tree, providers, shell) at the given path.
+export async function renderApp(path = '/') {
+  const queryClient = createQueryClient();
+  const router = createAppRouter({
+    queryClient,
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  await router.load();
+  const result = render(<AppRoot router={router} queryClient={queryClient} />);
   return { ...result, router };
 }
