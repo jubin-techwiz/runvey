@@ -81,6 +81,18 @@ describe('web serving', () => {
     expect(asset.status).toBe(404);
     expect(asset.text).not.toContain('id=root');
   });
+
+  it('spa fallback serves pages whose path only starts with "api"', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'web-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root></div>');
+    const app = createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: dir }));
+    const page = await request(app).get('/apis').set('Accept', 'text/html');
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('id=root');
+    const api = await request(app).get('/api').set('Accept', 'text/html');
+    expect(api.status).toBe(404);
+    expect(api.headers['content-type']).toContain('application/json');
+  });
 });
 
 describe('env', () => {
