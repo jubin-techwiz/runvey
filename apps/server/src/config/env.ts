@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import type { NetPolicy } from '../security/net-guard.ts';
 
 // The web build sits beside the server in the monorepo: apps/server/dist/config → apps/web/dist.
 export function webDistDirFrom(moduleUrl: string): string {
@@ -8,13 +9,16 @@ export function webDistDirFrom(moduleUrl: string): string {
 
 const LogLevel = z.enum(['fatal', 'error', 'warn', 'info', 'debug']);
 
+const flag = (fallback: 'true' | 'false') =>
+  z
+    .enum(['true', 'false'])
+    .default(fallback)
+    .transform((v) => v === 'true');
+
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   LOG_LEVEL: LogLevel.default('info'),
-  SERVE_WEB: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
+  SERVE_WEB: flag('false'),
   WEB_DIST_DIR: z
     .string()
     .min(1)
@@ -28,6 +32,18 @@ const EnvSchema = z.object({
     ),
   // Files Runvey keeps outside the database: uploaded blobs and, if generated, the encryption key.
   RUNVEY_DATA_DIR: z.string().min(1).default('./data'),
+  // Outbound requests (see security/net-guard.ts). Cloud-metadata addresses are always refused.
+  RUNVEY_BLOCK_PRIVATE_NETWORKS: flag('false'),
+  RUNVEY_ALLOWED_PRIVATE_HOSTS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  RUNVEY_MAX_RESPONSE_MB: z.coerce.number().positive().max(1024).default(25),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -41,4 +57,12 @@ export function loadEnv(source: NodeJS.ProcessEnv): Env {
     throw new Error(`Invalid environment: ${problems}`);
   }
   return result.data;
+}
+
+export function netPolicyFrom(env: Env): NetPolicy {
+  return {
+    blockPrivateNetworks: env.RUNVEY_BLOCK_PRIVATE_NETWORKS,
+    allowedPrivateHosts: env.RUNVEY_ALLOWED_PRIVATE_HOSTS,
+    maxResponseBytes: Math.round(env.RUNVEY_MAX_RESPONSE_MB * 1024 * 1024),
+  };
 }

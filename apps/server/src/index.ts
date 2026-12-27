@@ -1,3 +1,5 @@
+// First: switches V8 to a linear-time regex engine on runaway backtracking, before any regex runs.
+import './security/regex-safety.ts';
 import { createApp } from './app.ts';
 import { loadEnv } from './config/env.ts';
 import { createDb } from './db/client.ts';
