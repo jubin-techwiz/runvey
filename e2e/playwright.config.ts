@@ -27,10 +27,24 @@ export default defineConfig({
       retries: 0,
       use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } },
     },
+    // The M2 journey runs next, as that owner: it creates tests and runs, and leaves a test case
+    // and its failed run for the page checks. It reads Home's "since your last visit", so no
+    // other spec may visit Home while it runs.
+    {
+      name: 'journey-m2',
+      testMatch: /m2\.spec\.ts/,
+      dependencies: ['journey'],
+      retries: 0,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
     {
       name: 'chromium-desktop',
-      testIgnore: /m1\.spec\.ts/,
-      dependencies: ['journey'],
+      testIgnore: /m[12]\.spec\.ts/,
+      dependencies: ['journey-m2'],
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 800 },
@@ -39,8 +53,8 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testIgnore: /m1\.spec\.ts/,
-      dependencies: ['journey'],
+      testIgnore: /m[12]\.spec\.ts/,
+      dependencies: ['journey-m2'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },

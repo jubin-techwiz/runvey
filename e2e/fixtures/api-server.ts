@@ -1,13 +1,17 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-// A tiny API for the journey to import and try: an OpenAPI 3.1 definition of a pet store at
-// /openapi.json, and the endpoints it describes.
+// A tiny API for the journeys to import, try and test: an OpenAPI 3.1 definition of a pet
+// store at /openapi.json, and the endpoints it describes. Pets added with POST /pets are kept
+// in memory for the run, after the two the list starts with. GET /slow (not in the definition)
+// answers after 3 s, for runs that need to be in flight.
 
-const PETS = [
+type Pet = { id: number; name: string; tag?: string };
+const PETS: Pet[] = [
   { id: 1, name: 'Rex', tag: 'dog' },
   { id: 2, name: 'Tom', tag: 'cat' },
 ];
+const SLOW_MS = 3000;
 
 function definition(base: string) {
   return {
@@ -55,12 +59,37 @@ const json = (res: http.ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
+async function readJson(req: http.IncomingMessage): Promise<unknown> {
+  let raw = '';
+  for await (const chunk of req) raw += chunk;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function addPet(req: http.IncomingMessage, res: http.ServerResponse) {
+  const body = await readJson(req);
+  const name = (body as { name?: unknown } | null)?.name;
+  if (typeof name !== 'string' || !name) return json(res, 400, { message: 'A pet needs a name' });
+  const pet = { id: Math.max(...PETS.map((p) => p.id)) + 1, name };
+  PETS.push(pet);
+  json(res, 201, { id: pet.id });
+}
+
 export async function startApiServer(): Promise<{ url: string; close: () => Promise<void> }> {
   let base = '';
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
     if (req.method === 'GET' && path === '/openapi.json') return json(res, 200, definition(base));
     if (req.method === 'GET' && path === '/pets') return json(res, 200, PETS);
+    if (req.method === 'POST' && path === '/pets') return void addPet(req, res);
+    if (req.method === 'GET' && path === '/slow') {
+      const timer = setTimeout(() => json(res, 200, { slow: true }), SLOW_MS);
+      res.on('close', () => clearTimeout(timer));
+      return;
+    }
     const one = /^\/pets\/(\d+)$/.exec(path);
     if (req.method === 'GET' && one) {
       const pet = PETS.find((p) => p.id === Number(one[1]));
