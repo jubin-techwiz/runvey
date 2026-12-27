@@ -61,6 +61,8 @@ export interface RunStep {
   name: string;
   type: StepType;
   status: StepStatus;
+  // Off in the editor: skipped and not counted (a step skipped after a failure has false).
+  disabled: boolean;
   durationMs: number;
   request: RunStepRequest | null;
   response: RunStepResponse | null;
@@ -80,6 +82,7 @@ export const RunStep: z.ZodType<RunStep> = z
     name: z.string(),
     type: StepType,
     status: StepStatus,
+    disabled: z.boolean(),
     durationMs: z.number().int().nonnegative(),
     request: RunStepRequest.nullable(),
     response: RunStepResponse.nullable(),
@@ -176,7 +179,12 @@ export const RunEvent = z
       nextInMs: z.number().int().nullable(),
     }),
     z.object({ type: z.literal('step-complete'), path: Path, step: RunStep }),
-    z.object({ type: z.literal('step-skip'), path: Path, name: z.string() }),
+    z.object({
+      type: z.literal('step-skip'),
+      path: Path,
+      name: z.string(),
+      disabled: z.boolean(),
+    }),
     z.object({ type: z.literal('child-start'), run: RunSummary }),
     z.object({ type: z.literal('child-complete'), run: RunSummary }),
     z.object({ type: z.literal('run-complete'), run: RunSummary }),

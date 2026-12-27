@@ -31,6 +31,11 @@ export class KnownSecrets {
     }
   }
 
+  // Takes on every value another set registered (one request's secrets into the whole run's).
+  absorb(other: KnownSecrets): void {
+    this.register(other.known);
+  }
+
   // Replaces every registered value in a JSON-safe value. Returns the input itself when nothing matched.
   mask<T>(value: T): T {
     if (this.known.size === 0) return value;

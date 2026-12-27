@@ -151,6 +151,7 @@ describe('request runner', () => {
       name: 'Echo',
       type: 'request',
       status: 'passed',
+      disabled: false,
       durationMs: sent.durationMs,
       request: sent.request,
       response: sent.view,

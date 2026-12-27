@@ -104,8 +104,11 @@ export type SendInput = {
   apiId?: string | null | undefined;
   env: EnvironmentRow | undefined;
   // Workflow, run-time and extracted values, on top of the source's and environment's. They are
-  // plain values: a name here stops being secret.
+  // plain values (a name here stops being secret) unless named in secretVars.
   extraVars?: Record<string, string> | undefined;
+  // Names in extraVars whose values came from a secret: they stay masked and go only to the
+  // environment's credential hosts.
+  secretVars?: ReadonlySet<string> | undefined;
   timeoutMs?: number | undefined;
   signal?: AbortSignal | undefined;
 };
@@ -158,7 +161,7 @@ export class RequestRunner {
 
     // Values: the source's, then the environment's, then the extra layers on top.
     const extra = Object.entries(input.extraVars ?? {}).map(([name, value]) => ({
-      v: { name, value, secret: false },
+      v: { name, value, secret: input.secretVars?.has(name) ?? false },
       from: 'run' as const,
     }));
     const layers = [

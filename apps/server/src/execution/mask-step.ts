@@ -44,6 +44,7 @@ export function maskStep(step: RunStep, known: KnownSecrets): RunStep {
       name: step.name,
       type: step.type,
       status: step.status,
+      disabled: step.disabled,
       durationMs: step.durationMs,
       request: null,
       response: null,
