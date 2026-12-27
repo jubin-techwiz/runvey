@@ -14,7 +14,7 @@ Two checks stop things that must never reach the repository: secrets, and banned
 |---|---|
 | `git commit` (pre-commit) | `node scripts/check-banned-terms.mjs --staged` and `gitleaks git --pre-commit --staged` |
 | `git commit` (commit-msg) | `node scripts/check-banned-terms.mjs --message-file <msg>` |
-| CI, every pull request | the banned-terms check over every tracked file and the latest commit message, and gitleaks over the full history |
+| CI, every pull request and push to `main` | the banned-terms check over every tracked file and every commit message in the history, and gitleaks over the full history. See [ci.md](ci.md). |
 
 The banned-terms check prints the file, the line and a masked term (`a***`), never the term itself.
 
