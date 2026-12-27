@@ -37,13 +37,13 @@ import { type RunEnvironmentChoice, resolveRunEnvironment } from './run-environm
 import { RunQueue } from './run-queue.ts';
 import { createStepRegistry, type StepIo, type StepRegistry } from './step-registry.ts';
 
-// Where live run events go (the SSE hub, task 10).
+// Where live run events go: RunEventHub (run-events.ts).
 export type RunEvents = {
-  publish(runId: string, event: RunEvent): void;
+  publish(runId: string, workspaceId: string, event: RunEvent): unknown;
   // No more events for this run.
-  finish(runId: string): void;
+  complete(runId: string): void;
 };
-export const noRunEvents: RunEvents = { publish() {}, finish() {} };
+export const noRunEvents: RunEvents = { publish() {}, complete() {} };
 
 export const DELETED_MEMBER = 'This test was deleted.';
 export const ENVIRONMENT_GONE = 'The environment this run used was deleted before it started.';
@@ -192,8 +192,8 @@ export class RunService {
     if (where === 'running') return;
     // Never started (or no job here any more): it ends now.
     const ended = await this.runs.setStatus(id, { status: 'cancelled', finishedAt: new Date() });
-    if (ended) this.events.publish(id, { type: 'run-complete', run: toRunSummary(ended) });
-    this.events.finish(id);
+    if (ended) this.emit(ended, { type: 'run-complete', run: toRunSummary(ended) });
+    this.events.complete(id);
   }
 
   async get(id: string): Promise<Run> {
@@ -216,6 +216,17 @@ export class RunService {
     if (!row) throw notFound('No such run.');
     if (ACTIVE.has(row.status)) throw conflict('Cancel this run before deleting it.');
     await this.runs.delete(id);
+  }
+
+  private emit(run: { id: string; workspaceId: string }, event: RunEvent): void {
+    this.events.publish(run.id, run.workspaceId, event);
+  }
+
+  // The run's summary, or 404 outside this workspace.
+  async summary(id: string): Promise<RunSummary> {
+    const row = await this.runs.find(id);
+    if (!row) throw notFound('No such run.');
+    return toRunSummary(row);
   }
 
   private async target(kind: TestKind, id: string): Promise<Target | undefined> {
@@ -280,7 +291,7 @@ export class RunService {
         (e: unknown) => this.logger?.error({ err: e, runId: run.id }, 'could not record a run'),
       );
     } finally {
-      this.events.finish(run.id);
+      this.events.complete(run.id);
       await this.runs
         .prune(this.settings.historyLimit)
         .catch((err: unknown) => this.logger?.warn({ err }, 'could not prune run history'));
@@ -290,7 +301,7 @@ export class RunService {
   private async begin(id: string): Promise<Date> {
     const startedAt = new Date();
     const row = await this.runs.setStatus(id, { status: 'running', startedAt });
-    if (row) this.events.publish(id, { type: 'run-start', run: toRunSummary(row) });
+    if (row) this.emit(row, { type: 'run-start', run: toRunSummary(row) });
     return startedAt;
   }
 
@@ -301,7 +312,7 @@ export class RunService {
       finishedAt,
       durationMs: finishedAt.getTime() - startedAt.getTime(),
     });
-    if (row) this.events.publish(id, { type: 'run-complete', run: toRunSummary(row) });
+    if (row) this.emit(row, { type: 'run-complete', run: toRunSummary(row) });
     return row;
   }
 
@@ -324,7 +335,7 @@ export class RunService {
     let writes = Promise.resolve();
     const io: StepIo = {
       emit: (event) => {
-        this.events.publish(run.id, event);
+        this.emit(run, event);
         if (event.type === 'step-complete' && event.path.length === 1) {
           const index = event.path[0] as number;
           writes = writes.then(() => this.runs.putStep(run.id, index, event.step));
@@ -375,11 +386,11 @@ export class RunService {
         run.startedBy,
         run.id,
       );
-      this.events.publish(run.id, { type: 'child-start', run: toRunSummary(child) });
+      this.emit(run, { type: 'child-start', run: toRunSummary(child) });
       const done = await this.executeOne(child, target, env, variables, signal);
-      this.events.finish(child.id);
+      this.events.complete(child.id);
       if (!done) continue;
-      this.events.publish(run.id, { type: 'child-complete', run: toRunSummary(done) });
+      this.emit(run, { type: 'child-complete', run: toRunSummary(done) });
       if (done.status === 'passed') counts.passed += 1;
       else if (done.status === 'cancelled') counts.skipped += 1;
       else {
