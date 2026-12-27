@@ -81,7 +81,8 @@ export function EnvironmentForm({
       const saved = isNew
         ? await api('POST', '/environments', { body, schema: Environment, workspaceId })
         : await api('PATCH', `/environments/${environment.id}`, {
-            body,
+            // The copy being edited: the server refuses the save if someone changed it since.
+            body: { ...body, expectedUpdatedAt: environment.updatedAt },
             schema: Environment,
             workspaceId,
           });

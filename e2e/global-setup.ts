@@ -31,7 +31,14 @@ export default async function globalSetup() {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
+  const stop = async () => {
+    server.kill('SIGTERM');
+    await api.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  };
+
   let log = '';
+  // If Runvey never comes up, stop what was started, or the next run finds port 4100 taken.
   const setupCode = await new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Runvey did not start:\n${log}`)), 90_000);
     const read = (chunk: Buffer) => {
@@ -45,14 +52,13 @@ export default async function globalSetup() {
     server.stdout?.on('data', read);
     server.stderr?.on('data', read);
     server.on('exit', (status) => reject(new Error(`Runvey exited (${status}):\n${log}`)));
+  }).catch(async (err: unknown) => {
+    await stop();
+    throw err;
   });
 
   const state: RunState = { setupCode, apiBase: api.url };
   fs.writeFileSync(path.join(STATE_DIR, 'run.json'), JSON.stringify(state));
 
-  return async () => {
-    server.kill('SIGTERM');
-    await api.close();
-    fs.rmSync(dataDir, { recursive: true, force: true });
-  };
+  return stop;
 }

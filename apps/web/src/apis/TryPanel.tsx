@@ -142,6 +142,8 @@ export function TryPanel({
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
+    // The shortcut bypasses the disabled Send button: one request at a time.
+    if (sending) return;
     if (!url.trim()) return setUrlError('Enter a URL or a path.');
     setUrlError(null);
     if (environment?.protected) setConfirming(true);

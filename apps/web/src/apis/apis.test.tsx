@@ -146,6 +146,36 @@ describe('import', () => {
     });
   });
 
+  it('importing from /apis/import also opens the new API', async () => {
+    apiServer({
+      'GET /api/sources': () => ({ body: { sources: [ORDERS_SOURCE] } }),
+      'POST /api/imports/discover': () => ({
+        body: {
+          kind: 'definition',
+          type: 'openapi',
+          title: 'Orders',
+          specVersion: 'OpenAPI 3.1',
+          apiCount: 3,
+        },
+      }),
+      'POST /api/imports': () => ({
+        status: 201,
+        body: { sourceId: 's1', apiCount: 3, warnings: [] },
+      }),
+    });
+    const { router } = await renderApp('/apis/import');
+    const u = userEvent.setup();
+    const dialog = await screen.findByRole('dialog', { name: 'Import API' });
+    await u.type(
+      within(dialog).getByLabelText('Definition or docs URL'),
+      'https://orders.example.com/openapi.json',
+    );
+    await u.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/apis/s1'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(router.state.location.pathname).toBe('/apis/s1');
+  });
+
   it('lets you choose when the page lists several definitions', async () => {
     const api = apiServer({
       'POST /api/imports/discover': () => ({
@@ -354,6 +384,25 @@ describe('try', () => {
     });
   });
 
+  it('the keyboard shortcut sends once while a request is in flight', async () => {
+    let release: () => void = () => {};
+    const api = apiServer({
+      'POST /api/try': () =>
+        new Promise((resolve) => {
+          release = () => resolve({ body: tryResponse() });
+        }),
+    });
+    await renderApp('/apis/s1?tab=try&endpoint=a1');
+    const u = userEvent.setup();
+    await u.click(await within(main()).findByLabelText('URL'));
+    await u.keyboard('{Control>}{Enter}{/Control}');
+    await within(main()).findByRole('button', { name: 'Sending…' });
+    await u.keyboard('{Control>}{Enter}{/Control}');
+    release();
+    expect(await within(main()).findByText('200 OK')).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.path === '/api/try')).toHaveLength(1);
+  });
+
   it('production asks to confirm before sending', async () => {
     const api = apiServer({ 'POST /api/try': () => ({ body: tryResponse() }) }, 'e2');
     await renderApp('/apis/s1?tab=try&endpoint=a1');
@@ -487,6 +536,29 @@ describe('changes', () => {
       keepEdited: true,
     });
     await waitFor(() => expect(endpointLoads).toBeGreaterThan(before));
+  });
+
+  it('an expired comparison can be compared again and applied', async () => {
+    let previews = 0;
+    let applies = 0;
+    apiServer({
+      'POST /api/sources/s1/reimport/preview': () => ({
+        body: { ...preview, previewId: `p${++previews}` },
+      }),
+      'POST /api/sources/s1/reimport/apply': () =>
+        ++applies === 1
+          ? failure(410, 'GONE', 'This comparison has expired. Compare again.')()
+          : { body: { sourceId: 's1', apiCount: 2, warnings: [] } },
+    });
+    await renderApp('/apis/s1');
+    const u = userEvent.setup();
+    await u.click(await within(main()).findByRole('button', { name: 'Re-import' }));
+    await u.click(await within(main()).findByRole('button', { name: 'Apply changes' }));
+    expect(await within(main()).findByRole('alert')).toHaveTextContent('expired');
+    await u.click(within(main()).getByRole('button', { name: 'Compare again' }));
+    expect(await within(main()).findByRole('button', { name: 'Apply changes' })).toBeEnabled();
+    expect(within(main()).queryByRole('alert')).toBeNull();
+    expect(previews).toBe(2);
   });
 
   it('a file or pasted API asks for the new version', async () => {

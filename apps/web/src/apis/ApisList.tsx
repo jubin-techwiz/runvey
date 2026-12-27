@@ -2,7 +2,7 @@ import { type ApiSource, OkResponse } from '@runvey/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Braces, Ellipsis, Upload } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { api } from '@/api/client.ts';
 import { sourcesQuery, useCurrentWorkspace, useSources } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
@@ -52,9 +52,11 @@ export function ApisList({ importOpen = false }: { importOpen?: boolean }) {
   const canWrite = workspace?.role !== 'viewer';
   const dialogOpen = importing || importOpen;
 
+  // After an import the page moves to the new API; closing the dialog must not send it back to /apis.
+  const imported = useRef(false);
   const setDialog = (open: boolean) => {
     setImporting(open);
-    if (!open && importOpen) void navigate({ to: '/apis' });
+    if (!open && importOpen && !imported.current) void navigate({ to: '/apis' });
   };
 
   const remove = async (source: ApiSource) => {
@@ -213,6 +215,7 @@ export function ApisList({ importOpen = false }: { importOpen?: boolean }) {
         open={dialogOpen}
         onOpenChange={setDialog}
         onImported={(result) => {
+          imported.current = true;
           toast(importedMessage(result.apiCount));
           for (const warning of result.warnings.slice(0, 1)) toast(warning);
           void queryClient.invalidateQueries({

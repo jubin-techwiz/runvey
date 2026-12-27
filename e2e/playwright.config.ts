@@ -23,6 +23,8 @@ export default defineConfig({
     {
       name: 'journey',
       testMatch: /m1\.spec\.ts/,
+      // A retry would meet an instance that is already set up and fail for a different reason.
+      retries: 0,
       use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } },
     },
     {

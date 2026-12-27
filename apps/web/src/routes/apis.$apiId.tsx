@@ -271,6 +271,8 @@ function ApiDetail({ source }: { source: ApiSource }) {
         </TabsContent>
         <TabsContent value="changes" className="pt-4">
           <ChangesReview
+            // A new comparison starts with no error from the last one.
+            key={preview?.previewId ?? 'none'}
             source={source}
             preview={preview}
             onReimport={() => void reimport()}

@@ -206,6 +206,30 @@ describe('environment settings', () => {
     expect(name).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it("a save on an out-of-date copy says so and keeps the user's edits", async () => {
+    const message =
+      'Someone saved this environment after you opened it. Reload it to see their changes, then make yours again.';
+    const api = envServer(null, {
+      'PATCH /api/environments/e1': () => ({
+        status: 412,
+        body: { error: { code: 'PRECONDITION_FAILED', message } },
+      }),
+    });
+    await renderApp('/settings/environments');
+    const form = await screen.findByRole('form', { name: 'Edit Staging' });
+    const u = userEvent.setup();
+    const base = within(form).getByLabelText('Base URL');
+    await u.clear(base);
+    await u.type(base, 'https://mine.example.com');
+    await u.click(within(form).getByRole('button', { name: 'Save changes' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(message);
+    expect(base).toHaveValue('https://mine.example.com');
+    const sent = api.calls.find((c) => c.method === 'PATCH')?.body as {
+      expectedUpdatedAt?: string;
+    };
+    expect(sent.expectedUpdatedAt).toBe(STAGING.updatedAt);
+  });
+
   it('asks for confirmation on delete', async () => {
     const api = envServer(null, {
       'DELETE /api/environments/e1': () => ({ body: { ok: true } }),
