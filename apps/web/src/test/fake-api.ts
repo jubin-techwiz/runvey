@@ -1,0 +1,68 @@
+import { vi } from 'vitest';
+
+// A stand-in for the Runvey API in tests: fetch answers from a table of "METHOD /path" handlers.
+// Unlisted calls answer 404 with an error envelope, like the real API.
+
+export type FakeCall = { method: string; path: string; headers: Headers; body: unknown };
+type Reply = { status?: number; body?: unknown };
+export type FakeHandler = (call: FakeCall) => Reply | Promise<Reply>;
+
+export const SIGNED_IN_USER = {
+  id: 'u1',
+  username: 'olive',
+  displayName: 'Olive Owner',
+  email: null,
+  instanceRole: 'owner',
+} as const;
+
+export const PERSONAL_WORKSPACE = {
+  id: 'w-personal',
+  name: 'Personal',
+  kind: 'personal',
+  description: null,
+  status: 'active',
+  role: 'owner',
+  memberCount: 1,
+  createdAt: '2026-12-27T00:00:00.000Z',
+  archivedAt: null,
+} as const;
+
+// A signed-in owner with one empty personal workspace.
+export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
+  'GET /api/auth/state': () => ({ body: { state: 'signed-in', user: SIGNED_IN_USER } }),
+  'GET /api/workspaces': () => ({ body: { workspaces: [PERSONAL_WORKSPACE] } }),
+  'GET /api/environments': () => ({ body: { environments: [] } }),
+  'GET /api/preferences/environment': () => ({ body: { environmentId: null } }),
+  'GET /api/sources': () => ({ body: { sources: [] } }),
+  'GET /api/apis': () => ({ body: { apis: [], total: 0 } }),
+  'GET /api/apis/tags': () => ({ body: { tags: [] } }),
+};
+
+export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {
+  const handlers = { ...DEFAULT_HANDLERS, ...overrides };
+  const calls: FakeCall[] = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = new URL(
+      typeof input === 'string' ? input : input.toString(),
+      window.location.origin,
+    );
+    const method = (init.method ?? 'GET').toUpperCase();
+    const headers = new Headers(init.headers);
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+    const call = { method, path: url.pathname + url.search, headers, body };
+    calls.push(call);
+    const handler = handlers[`${method} ${url.pathname}`];
+    const reply = handler
+      ? await handler(call)
+      : {
+          status: 404,
+          body: { error: { code: 'NOT_FOUND', message: `No API route ${method} ${url.pathname}` } },
+        };
+    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
+      status: reply.status ?? 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return { calls, fetchMock, handlers };
+}
