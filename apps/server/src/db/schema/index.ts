@@ -6,6 +6,8 @@ export * from './environments.ts';
 export * from './instance.ts';
 export * from './invitations.ts';
 export * from './memberships.ts';
+export * from './runs.ts';
 export * from './sessions.ts';
+export * from './tests.ts';
 export * from './users.ts';
 export * from './workspaces.ts';

@@ -5,3 +5,8 @@ export function trimTrailingSlashes(text: string): string {
   while (end > 0 && text.charCodeAt(end - 1) === 47) end--;
   return text.slice(0, end);
 }
+
+// An ILIKE pattern that matches `q` anywhere, with its own % _ and \ taken literally.
+export function likeContains(q: string): string {
+  return `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+}

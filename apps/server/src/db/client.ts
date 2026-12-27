@@ -69,6 +69,10 @@ export async function pingDb(handle: DbHandle, timeoutMs = 2_000): Promise<void>
 // Runs raw SQL and returns its rows. Both drivers answer with { rows }, but the shared Db type
 // cannot express that, so the cast lives here once.
 export async function selectRows<T>(handle: DbHandle, query: SQL): Promise<T[]> {
-  const result = (await handle.db.execute(query)) as unknown as { rows: T[] };
+  return rowsOf<T>(handle.db, query);
+}
+
+export async function rowsOf<T>(db: Db, query: SQL): Promise<T[]> {
+  const result = (await db.execute(query)) as unknown as { rows: T[] };
   return result.rows;
 }
