@@ -212,6 +212,69 @@ describe('environments', () => {
       .expect(200);
   });
 
+  it('a variable inside the base URL counts as where credentials go', async () => {
+    const team = await owner.post('/api/workspaces').send({ name: 'Payments QA' }).expect(201);
+    const editor = await invitePerson(t, owner, 'edna', {
+      workspaceId: team.body.id,
+      role: 'editor',
+    });
+    const templated = {
+      ...staging,
+      baseUrl: 'https://{{host}}/v1',
+      variables: [
+        { name: 'host', value: 'staging.example.test', secret: false },
+        { name: 'region', value: 'eu-west-1', secret: false },
+        { name: 'apiKey', value: 'sk-staging-0001', secret: true },
+      ],
+    };
+    const env = await create(owner, templated, team.body.id).expect(201);
+    const withVariables = (host: string, region: string) => ({
+      variables: [
+        { name: 'host', value: host, secret: false },
+        { name: 'region', value: region, secret: false },
+        { name: 'apiKey', value: '***', secret: true },
+      ],
+    });
+    await editor.agent
+      .patch(`/api/environments/${env.body.id}`)
+      .set(WS, team.body.id)
+      .send(withVariables('attacker.example.test', 'eu-west-1'))
+      .expect(403);
+    // Variables that don't change the destination are still the editor's to change.
+    await editor.agent
+      .patch(`/api/environments/${env.body.id}`)
+      .set(WS, team.body.id)
+      .send(withVariables('staging.example.test', 'us-east-1'))
+      .expect(200);
+  });
+
+  it('a save made on an out-of-date copy is refused, not merged', async () => {
+    const env = (await create(owner).expect(201)).body;
+    // Someone else saves first.
+    const first = await owner
+      .patch(`/api/environments/${env.id}`)
+      .send({ expectedUpdatedAt: env.updatedAt, baseUrl: 'https://first.example.test' })
+      .expect(200);
+    // A save based on the copy from before that is refused, and changes nothing.
+    const stale = await owner
+      .patch(`/api/environments/${env.id}`)
+      .send({ expectedUpdatedAt: env.updatedAt, baseUrl: 'https://second.example.test' })
+      .expect(412);
+    expect(stale.body.error).toEqual({
+      code: 'PRECONDITION_FAILED',
+      message:
+        'Someone saved this environment after you opened it. Reload it to see their changes, then make yours again.',
+    });
+    const now = await owner.get(`/api/environments/${env.id}`).expect(200);
+    expect(now.body.baseUrl).toBe('https://first.example.test');
+    // Saving on the current copy works, as does a save that names no version.
+    await owner
+      .patch(`/api/environments/${env.id}`)
+      .send({ expectedUpdatedAt: first.body.updatedAt, protected: true })
+      .expect(200);
+    await owner.patch(`/api/environments/${env.id}`).send({ protected: false }).expect(200);
+  });
+
   it('is scoped to the workspace', async () => {
     const env = await create(owner).expect(201);
     const team = await owner.post('/api/workspaces').send({ name: 'Payments QA' }).expect(201);

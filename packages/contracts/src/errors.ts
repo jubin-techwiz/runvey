@@ -12,6 +12,7 @@ export const ErrorCode = z.enum([
   'ORIGIN_MISMATCH',
   'CONFLICT',
   'GONE',
+  'PRECONDITION_FAILED',
   'RATE_LIMITED',
   'UNAVAILABLE',
   'INTERNAL',

@@ -177,6 +177,32 @@ describe('try an endpoint', () => {
     expect(res.body.warnings.join(' ')).toMatch(/not one of this environment's configured hosts/);
   });
 
+  it("an imported API's credentials go only to the API's own host", async () => {
+    const collection = {
+      info: {
+        name: 'Things',
+        schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+      },
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: BEARER, type: 'string' }] },
+      item: [{ name: 'Get thing', request: { method: 'GET', url: `${a.base}/thing` } }],
+    };
+    const { sourceId } = (
+      await owner
+        .post('/api/imports')
+        .send({ content: JSON.stringify(collection) })
+        .expect(201)
+    ).body;
+    const apiId = (await owner.get('/api/apis').query({ sourceId }).expect(200)).body.apis[0].id;
+    // An environment with no credentials of its own, pointing somewhere else.
+    const elsewhere = await environment({ baseUrl: b.base, variables: [], defaultHeaders: {} });
+    const res = await send({ apiId, url: '/thing', environmentId: elsewhere }).expect(200);
+    expect(b.seen[0]?.headers.authorization).toBeUndefined();
+    expect(res.body.warnings.join(' ')).toMatch(/not sent there/);
+    // Without an environment it goes to the API's own host, credentials included.
+    await send({ apiId, url: '/thing', environmentId: null }).expect(200);
+    expect(a.seen[0]?.headers.authorization).toBe(`Bearer ${BEARER}`);
+  });
+
   it('blocked destination is 400', async () => {
     const res = await send({ url: 'http://169.254.169.254/latest/meta-data/' }).expect(400);
     expect(res.body.error.code).toBe('BLOCKED_DESTINATION');

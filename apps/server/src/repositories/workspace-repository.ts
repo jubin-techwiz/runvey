@@ -56,8 +56,15 @@ export abstract class WorkspaceRepository<T extends WorkspaceTable> {
     return (rows as InferSelectModel<T>[])[0] as InferSelectModel<T>;
   }
 
-  async update(id: string, patch: RowPatch<T>): Promise<InferSelectModel<T> | undefined> {
-    const where = this.scope(eq(this.table.id, id));
+  // `only` adds a condition, such as an expected version, to the row's id.
+  async update(
+    id: string,
+    patch: RowPatch<T>,
+    only?: SQL,
+  ): Promise<InferSelectModel<T> | undefined> {
+    const where = this.scope(
+      only ? (and(eq(this.table.id, id), only) as SQL) : eq(this.table.id, id),
+    );
     const rows = await this.db
       .update(this.table)
       .set(patch as never)

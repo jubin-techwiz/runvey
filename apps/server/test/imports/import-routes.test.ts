@@ -152,6 +152,38 @@ describe('importing definitions', () => {
     await owner.post('/api/imports').send({ content: OVERSIZED }).expect(413);
   });
 
+  it('large bodies are not read before sign-in', async () => {
+    // Declares a body over every limit and sends a few bytes of it. Signed out, the answer is 401
+    // straight away: the body is never read, so it can't be measured against a limit (413).
+    const server = t.app.listen(0, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    const { port } = server.address() as AddressInfo;
+    const statusOf = (path: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = http.request({
+          host: '127.0.0.1',
+          port,
+          path,
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'content-length': 33 * 1024 * 1024 },
+        });
+        req.on('response', (res) => {
+          resolve(res.statusCode ?? 0);
+          req.destroy();
+        });
+        req.on('error', reject);
+        req.write('{"content":"');
+      });
+    try {
+      for (const path of ['/api/imports', '/api/sources/s1/reimport/preview', '/api/try']) {
+        expect([path, await statusOf(path)]).toEqual([path, 401]);
+      }
+    } finally {
+      server.closeAllConnections();
+      await new Promise((r) => server.close(r));
+    }
+  });
+
   it('yaml bomb is 422', async () => {
     const lines = ['a0: &a0 [x, x, x, x, x, x, x, x, x, x]'];
     for (let i = 1; i < 12; i++) {

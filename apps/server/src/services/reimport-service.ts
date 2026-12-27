@@ -113,7 +113,7 @@ export class ReimportService {
   async preview(sourceId: string, input: ReimportPreviewRequest): Promise<ReimportPreview> {
     const source = await this.require(sourceId);
     const { raw, specUrl, location } = await this.newVersion(source, input);
-    const parsed = parseImport(raw, specUrl);
+    const parsed = await parseImport(raw, specUrl);
     if (parsed.type !== source.type) {
       const kind = KIND[parsed.type];
       throw new InvalidDefinitionError(`This is ${kind}, but this source is ${KIND[source.type]}.`);

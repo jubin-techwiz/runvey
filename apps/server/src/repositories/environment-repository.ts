@@ -67,8 +67,20 @@ export class EnvironmentRepository extends WorkspaceRepository<typeof environmen
     return this.decode(await this.insert({ id, ...this.encode(id, values) }));
   }
 
-  async change(id: string, patch: Partial<EnvironmentValues>): Promise<EnvironmentRow | undefined> {
-    const row = await this.update(id, this.encode(id, { ...patch, updatedAt: new Date() }));
+  // Undefined when the environment doesn't exist or, given `expectedUpdatedAt`, was changed since.
+  async change(
+    id: string,
+    patch: Partial<EnvironmentValues>,
+    expectedUpdatedAt?: Date,
+  ): Promise<EnvironmentRow | undefined> {
+    const row = await this.update(
+      id,
+      this.encode(id, { ...patch, updatedAt: new Date() }),
+      // The API shows times to the millisecond; Postgres keeps microseconds.
+      expectedUpdatedAt
+        ? sql`date_trunc('milliseconds', ${environments.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamptz`
+        : undefined,
+    );
     return row ? this.decode(row) : undefined;
   }
 }

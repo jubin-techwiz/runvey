@@ -65,33 +65,38 @@ export type MarkerOutcome<R> = {
 export function applySecretMarkers<R extends MarkedRequest>(
   request: R,
   markers: SecretMarkers,
-  policy: { credentialHosts: readonly string[] | undefined },
+  policy: {
+    // One list for every secret, or per secret: each record's secrets go only to its own hosts.
+    credentialHosts:
+      | readonly string[]
+      | undefined
+      | ((name: string) => readonly string[] | undefined);
+  },
 ): MarkerOutcome<R> {
   const serialised = JSON.stringify(request);
   const used = [...markers.entries()].filter(([m]) => serialised.includes(m));
   if (used.length === 0) return { request, warnings: [], withheld: [], sent: [] };
   const hostPart = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(request.url)?.[1] ?? '';
   const cleanUrl = replaceDeep(request.url, markers, 'strip');
-  const trusted =
-    !hasMarker(hostPart) &&
-    (policy.credentialHosts === undefined || isHostAllowed(cleanUrl, policy.credentialHosts));
-  if (trusted) {
-    return {
-      request: replaceDeep(request, markers, 'restore'),
-      warnings: [],
-      withheld: [],
-      sent: used.map(([, v]) => v.value),
-    };
-  }
+  const hostsFor = policy.credentialHosts;
+  const isTrusted = (name: string) => {
+    const hosts = typeof hostsFor === 'function' ? hostsFor(name) : hostsFor;
+    return !hasMarker(hostPart) && (hosts === undefined || isHostAllowed(cleanUrl, hosts));
+  };
+  // Markers left out of `allowed` are stripped by the restore pass.
+  const allowed: SecretMarkers = new Map(used.filter(([, v]) => isTrusted(v.name)));
+  const restored = replaceDeep(request, allowed, 'restore');
+  const sent = [...allowed.values()].map((v) => v.value);
+  if (allowed.size === used.length) return { request: restored, warnings: [], withheld: [], sent };
   let host = cleanUrl;
   try {
     host = new URL(cleanUrl).host;
   } catch {}
-  const withheld = [...new Set(used.map(([, v]) => v.name))];
+  const withheld = [...new Set(used.filter(([m]) => !allowed.has(m)).map(([, v]) => v.name))];
   return {
-    request: replaceDeep(request, markers, 'strip'),
+    request: restored,
     withheld,
-    sent: [],
+    sent,
     warnings: [
       `${host || 'This host'} is not one of this environment's configured hosts, so the secret ${
         withheld.length === 1 ? 'variable' : 'variables'

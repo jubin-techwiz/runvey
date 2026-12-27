@@ -69,6 +69,24 @@ describe('secret markers', () => {
     );
   });
 
+  it("each secret goes only to its own record's hosts", () => {
+    const { ctx: p, markers } = protectSecretVariables(
+      { envToken: 'env-secret-1', apiKey: 'source-secret-2' },
+      () => true,
+    );
+    const request = interpolate(
+      { url: 'https://staging.example.com/x', headers: { A: '{{envToken}}', B: '{{apiKey}}' } },
+      p,
+    );
+    const out = applySecretMarkers(request, markers, {
+      credentialHosts: (name) =>
+        name === 'envToken' ? ['staging.example.com'] : ['orders.example.com'],
+    });
+    expect(out.request.headers).toEqual({ A: 'env-secret-1', B: '' });
+    expect(out.withheld).toEqual(['apiKey']);
+    expect(out.sent).toEqual(['env-secret-1']);
+  });
+
   it('a secret inside the host part is never trusted', () => {
     const { ctx: p, markers } = protectSecretVariables(ctx, isSecret);
     const request = interpolate({ url: 'https://{{apiToken}}.example.com/', headers: {} }, p);

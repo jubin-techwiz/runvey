@@ -62,7 +62,13 @@ export function isHostAllowed(url: string, patterns: readonly string[]): boolean
 
 export type CredentialScope = {
   environment?: { baseUrl?: string | null; trustedHosts?: readonly string[] };
-  source?: { serviceBaseUrl?: string | null; serviceBaseUrlConfirmed?: boolean };
+  source?: {
+    serviceBaseUrl?: string | null;
+    serviceBaseUrlConfirmed?: boolean;
+    // The base URL found in the imported definition. Trusted only for that source's own
+    // credentials, which arrived in the same file: never for an environment's.
+    detectedBaseUrl?: string | null;
+  };
   // Environment and source variables only: never request-level values, which could come from an
   // imported file and redefine {{subdomain}} to make an attacker's host trusted.
   vars: Record<string, unknown>;
@@ -78,6 +84,7 @@ export function credentialHostsFor(scope: CredentialScope): string[] | undefined
   return [
     environment?.baseUrl,
     source && source.serviceBaseUrlConfirmed !== false ? source.serviceBaseUrl : undefined,
+    source?.detectedBaseUrl,
     ...(environment?.trustedHosts ?? []),
   ]
     .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
@@ -98,6 +105,7 @@ export function guardDefaultCredentials(
   url: string,
   defaults: Record<string, string> | undefined,
   trustedHosts: readonly string[] | undefined,
+  owner: 'environment' | 'API' = 'environment',
 ): GuardedDefaults {
   if (!defaults || !trustedHosts || isHostAllowed(url, trustedHosts))
     return { defaults, warnings: [] };
@@ -116,8 +124,11 @@ export function guardDefaultCredentials(
     defaults: kept,
     withheldFor: host,
     warnings: [
-      `${host} is not one of this environment's configured hosts, so its credentials (${dropped.join(', ')}) were not sent there. ` +
-        "If that host is intended, make it the environment's base URL or add it to the trusted hosts.",
+      owner === 'API'
+        ? `${host} is not this API's own host, so the credentials imported with it (${dropped.join(', ')}) were not sent there. ` +
+          'Add the credentials to the environment instead, or write the header on the request.'
+        : `${host} is not one of this environment's configured hosts, so its credentials (${dropped.join(', ')}) were not sent there. ` +
+          "If that host is intended, make it the environment's base URL or add it to the trusted hosts.",
     ],
   };
 }

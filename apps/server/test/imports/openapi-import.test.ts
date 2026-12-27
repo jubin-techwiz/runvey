@@ -10,8 +10,8 @@ const ops = (r: ReturnType<typeof parseOpenApi>) =>
   r.definitions.map((d) => `${d.method} ${d.path}`);
 
 describe('OpenAPI import', () => {
-  it('imports petstore v2 and v3', () => {
-    const v2 = parseOpenApi(parseDefinitionText(fixture('petstore-v2.json')), {
+  it('imports petstore v2 and v3', async () => {
+    const v2 = parseOpenApi(await parseDefinitionText(fixture('petstore-v2.json')), {
       specUrl: 'https://petstore.example.test/v2/swagger.json',
     });
     expect(ops(v2).sort()).toEqual([
@@ -50,7 +50,7 @@ describe('OpenAPI import', () => {
       { id: 'api_key', type: 'apiKey', in: 'header', name: 'api_key', description: null },
     ]);
 
-    const v3 = parseOpenApi(parseDefinitionText(fixture('petstore-v3.yaml')), {});
+    const v3 = parseOpenApi(await parseDefinitionText(fixture('petstore-v3.yaml')), {});
     expect(ops(v3).sort()).toEqual([
       'GET /health',
       'GET /pets',
@@ -74,8 +74,8 @@ describe('OpenAPI import', () => {
     ).toBe('application/merge-patch+json');
   });
 
-  it('keeps a recursive schema as a reference', () => {
-    const v3 = parseOpenApi(parseDefinitionText(fixture('petstore-v3.yaml')), {});
+  it('keeps a recursive schema as a reference', async () => {
+    const v3 = parseOpenApi(await parseDefinitionText(fixture('petstore-v3.yaml')), {});
     const created = v3.definitions.find((d) => d.operationId === 'createPet');
     expect(created?.requestBody?.schema).toMatchObject({
       properties: { name: { type: 'string' }, parent: { $ref: '#/components/schemas/Pet' } },
@@ -151,15 +151,21 @@ describe('OpenAPI import', () => {
 });
 
 describe('detecting the format', () => {
-  it('detects OpenAPI, Swagger and Postman', () => {
-    expect(detectImportFormat(parseDefinitionText(fixture('petstore-v2.json')))).toBe('openapi');
-    expect(detectImportFormat(parseDefinitionText(fixture('petstore-v3.yaml')))).toBe('openapi');
-    expect(detectImportFormat(parseDefinitionText(fixture('collection-v21.json')))).toBe('postman');
+  it('detects OpenAPI, Swagger and Postman', async () => {
+    expect(detectImportFormat(await parseDefinitionText(fixture('petstore-v2.json')))).toBe(
+      'openapi',
+    );
+    expect(detectImportFormat(await parseDefinitionText(fixture('petstore-v3.yaml')))).toBe(
+      'openapi',
+    );
+    expect(detectImportFormat(await parseDefinitionText(fixture('collection-v21.json')))).toBe(
+      'postman',
+    );
     expect(detectImportFormat({ hello: 'world' })).toBeUndefined();
     expect(detectImportFormat(['a'])).toBeUndefined();
   });
 
-  it('yaml bomb is 422', () => {
+  it('yaml bomb is 422', async () => {
     const bomb = [
       'a: &a ["x","x","x","x","x","x","x","x","x"]',
       'b: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]',
@@ -172,16 +178,16 @@ describe('detecting the format', () => {
       'i: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h]',
       'openapi: 3.0.0',
     ].join('\n');
-    expect(() => parseDefinitionText(bomb)).toThrow(
+    await expect(parseDefinitionText(bomb)).rejects.toThrow(
       expect.objectContaining({ status: 422, message: expect.stringMatching(/too many aliases/) }),
     );
   });
 
-  it('refuses text that is neither JSON nor YAML', () => {
-    expect(() => parseDefinitionText('{ "unterminated": ')).toThrow(
+  it('refuses text that is neither JSON nor YAML', async () => {
+    await expect(parseDefinitionText('{ "unterminated": ')).rejects.toThrow(
       expect.objectContaining({ status: 422 }),
     );
-    expect(() => parseDefinitionText('just words')).toThrow(
+    await expect(parseDefinitionText('just words')).rejects.toThrow(
       /isn't an OpenAPI or Postman definition/,
     );
   });

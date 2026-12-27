@@ -54,8 +54,8 @@ export function toApiSource(row: SourceRow): ApiSource {
 }
 
 // The text as a definition: parsed, recognised and read. Throws InvalidDefinitionError (422).
-export function parseImport(raw: string, specUrl?: string): ParsedImport {
-  const doc = parseDefinitionText(raw);
+export async function parseImport(raw: string, specUrl?: string): Promise<ParsedImport> {
+  const doc = await parseDefinitionText(raw);
   switch (detectImportFormat(doc)) {
     case 'openapi':
       return parseOpenApi(doc, specUrl ? { specUrl } : {});
@@ -87,7 +87,7 @@ export class ImportService {
   async discover(url: string): Promise<DiscoverResponse> {
     const fetched = await guardedGetText(this.guard, url);
     try {
-      const parsed = parseImport(fetched.raw, fetched.finalUrl);
+      const parsed = await parseImport(fetched.raw, fetched.finalUrl);
       return {
         kind: 'definition',
         type: parsed.type,
@@ -107,7 +107,7 @@ export class ImportService {
     const fetched = await guardedGetText(this.guard, url);
     let parsed: ParsedImport;
     try {
-      parsed = parseImport(fetched.raw, fetched.finalUrl);
+      parsed = await parseImport(fetched.raw, fetched.finalUrl);
     } catch (err) {
       const found = await this.groupsIn(url, fetched, err);
       throw new InvalidDefinitionError(
@@ -125,7 +125,7 @@ export class ImportService {
     if (Buffer.byteLength(content) > MAX_SPEC_BYTES)
       throw new ResponseTooLargeError(MAX_SPEC_BYTES);
     return this.save(
-      parseImport(content),
+      await parseImport(content),
       content,
       origin,
       origin === 'file' ? (fileName ?? null) : null,

@@ -84,6 +84,39 @@ describe('unlisted routes', () => {
     await owner.get('/api/secret').expect(200, { ok: true });
   });
 
+  // Express matches paths case-insensitively by default; the permission check must never be
+  // skipped because a path's case differs from the table's.
+  it('no route is reachable by changing the case of its path', async () => {
+    t = await makeAuthApp();
+    const { agent: owner } = await setUpOwner(t);
+    const member = await invitePerson(t, owner, 'member-two');
+    const variants = (path: string) => [
+      path.toUpperCase(),
+      path.replace(/\/([a-z])/g, (_m, c: string) => `/${c.toUpperCase()}`),
+    ];
+    const reached: string[] = [];
+    for (const [key, level] of Object.entries(ROUTE_LEVELS)) {
+      if (level === 'public') continue;
+      const [method = '', pattern = ''] = key.split(' ');
+      const path = pattern.replace(/:[A-Za-z]+/g, 'x');
+      for (const variant of variants(path)) {
+        const call = (agent: ReturnType<typeof request.agent> | ReturnType<typeof request>) =>
+          (agent as ReturnType<typeof request>)
+            [method.toLowerCase() as 'get'](`/api${variant}`)
+            .send({});
+        const anonymous = await call(request(t.app));
+        if (anonymous.status < 300)
+          reached.push(`anonymous ${method} ${variant} → ${anonymous.status}`);
+        if (level === 'instance') {
+          const asMember = await call(member.agent);
+          if (asMember.status < 300)
+            reached.push(`member ${method} ${variant} → ${asMember.status}`);
+        }
+      }
+    }
+    expect(reached).toEqual([]);
+  });
+
   it('an unknown api path is still 404', async () => {
     t = await makeAuthApp();
     await request(t.app).get('/api/nothing-here').expect(404);

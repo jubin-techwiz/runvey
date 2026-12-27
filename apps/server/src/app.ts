@@ -28,6 +28,9 @@ import type { Keyring } from './security/encryption.ts';
 import { createNetGuard } from './security/net-guard.ts';
 import { serveWeb } from './web/serve-web.ts';
 
+// The routes mounted with a larger body parser after authorization (prefixes, as Express matches).
+const LARGE_BODY_PATH = /^\/api\/(imports|try|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
+
 export type CreateAppOptions = {
   db: DbHandle;
   // Encrypts stored secrets (see security/encryption.ts): the configured key, from initEncryption.
@@ -81,11 +84,12 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.disable('x-powered-by');
   app.set('trust proxy', env.RUNVEY_TRUST_PROXY);
   app.use(securityHeaders);
-  // Pasted definitions (import, re-import) may be up to 30 MB (MAX_SPEC_BYTES) plus JSON escaping; every other body 1 MB.
-  app.use(['/api/imports', '/api/sources/:id/reimport/preview'], express.json({ limit: '32mb' }));
-  // A Try request body may be up to 10 MB.
-  app.use('/api/try', express.json({ limit: '11mb' }));
-  app.use(express.json({ limit: '1mb' }));
+  // Every body up to 1 MB, except the routes allowed larger ones: those are read only once the
+  // caller is signed in and allowed (below), so nobody can make Runvey parse 32 MB anonymously.
+  const smallJson = express.json({ limit: '1mb' });
+  app.use((req, res, next) =>
+    LARGE_BODY_PATH.test(req.path) ? next() : smallJson(req, res, next),
+  );
   app.use(
     pinoHttp({
       logger,
@@ -111,6 +115,10 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       ...(opts.extraRouteLevels ? { extraLevels: opts.extraRouteLevels } : {}),
     }),
   );
+  // Pasted definitions (import, re-import) may be up to 30 MB (MAX_SPEC_BYTES) plus JSON escaping.
+  api.use(['/imports', '/sources/:id/reimport/preview'], express.json({ limit: '32mb' }));
+  // A Try request body may be up to 10 MB.
+  api.use('/try', express.json({ limit: '11mb' }));
   api.use(
     authRouter({
       db: opts.db.db,

@@ -7,7 +7,7 @@ import type {
 import type { AuditSink } from '../auth/audit.ts';
 import { requireWorkspace } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
-import { badRequest, conflict, notFound } from '../errors.ts';
+import { badRequest, conflict, notFound, preconditionFailed } from '../errors.ts';
 import {
   EnvironmentRepository,
   type EnvironmentRow,
@@ -25,6 +25,7 @@ import {
   restoreHeaderMap,
   restoreVariables,
 } from '../security/secret-fields.ts';
+import { interpolateString } from '../util/interpolate.ts';
 
 const MAX_ENVIRONMENTS = 100;
 const DUPLICATE = 'An environment with this name already exists.';
@@ -55,13 +56,24 @@ const holdsSecrets = (row: EnvironmentRow) => {
   );
 };
 
+// Where an environment sends its credentials, both as written and with its variables filled in:
+// a base URL of https://{{host}} moves when the variable host changes.
+const STALE =
+  'Someone saved this environment after you opened it. Reload it to see their changes, then make yours again.';
+
 const destinations = (e: {
-  baseUrl?: string | undefined;
+  baseUrl?: string | null | undefined;
   trustedHosts?: readonly string[] | undefined;
-}) => ({
-  ...(e.baseUrl !== undefined ? { baseUrl: e.baseUrl } : {}),
-  ...(e.trustedHosts !== undefined ? { trustedHosts: [...e.trustedHosts].sort() } : {}),
-});
+  variables: ReadonlyArray<{ name: string; value: string }>;
+}) => {
+  const vars = Object.fromEntries(e.variables.map((v) => [v.name, v.value]));
+  const hosts = e.trustedHosts ? [...e.trustedHosts].sort() : [];
+  return {
+    baseUrl: e.baseUrl ?? null,
+    trustedHosts: hosts,
+    resolved: [e.baseUrl ?? '', ...hosts].map((h) => interpolateString(h, vars)),
+  };
+};
 
 function assertTrustedHosts(hosts: readonly string[] | undefined) {
   const bad = hosts?.find((h) => !parsePattern(h));
@@ -112,19 +124,29 @@ export class EnvironmentService {
 
   async update(id: string, input: UpdateEnvironmentRequest): Promise<Environment> {
     const stored = await this.require(id);
+    const expected = input.expectedUpdatedAt ? new Date(input.expectedUpdatedAt) : undefined;
+    if (expected && expected.getTime() !== stored.updatedAt.getTime())
+      throw preconditionFailed(STALE);
     assertTrustedHosts(input.trustedHosts);
+    const variables =
+      input.variables === undefined
+        ? undefined
+        : restoreVariables(input.variables, stored.variables);
     assertMayRedirectCredentials(
       requireWorkspace().role,
       holdsSecrets(stored),
       destinations(stored),
-      destinations(input),
+      destinations({
+        baseUrl: input.baseUrl === undefined ? stored.baseUrl : input.baseUrl,
+        trustedHosts: input.trustedHosts ?? stored.trustedHosts,
+        variables: variables ?? stored.variables,
+      }),
       'environment',
     );
     const patch: Partial<EnvironmentRow> = {};
     if (input.name !== undefined) patch.name = input.name;
     if (input.baseUrl !== undefined) patch.baseUrl = input.baseUrl;
-    if (input.variables !== undefined)
-      patch.variables = restoreVariables(input.variables, stored.variables);
+    if (variables !== undefined) patch.variables = variables;
     if (input.defaultHeaders !== undefined) {
       patch.defaultHeaders = restoreHeaderMap(input.defaultHeaders, stored.defaultHeaders);
     }
@@ -132,8 +154,9 @@ export class EnvironmentService {
     if (input.allowInsecureTls !== undefined) patch.allowInsecureTls = input.allowInsecureTls;
     if (input.trustedHosts !== undefined) patch.trustedHosts = input.trustedHosts;
     if (input.protected !== undefined) patch.protected = input.protected;
-    const row = await this.unique(() => this.repo.change(id, patch));
-    if (!row) throw notFound('No such environment.');
+    // The version is checked again in the update itself, so two saves at once can't both win.
+    const row = await this.unique(() => this.repo.change(id, patch, expected));
+    if (!row) throw expected ? preconditionFailed(STALE) : notFound('No such environment.');
     this.record('environment.updated', id);
     return toEnvironment(row);
   }

@@ -94,11 +94,19 @@ export class TryService {
     const source = await this.sourceOf(input.apiId);
 
     // Values: the source's, then the environment's on top.
-    const layers = [...(source?.sourceVariables ?? []), ...(env?.variables ?? [])];
+    const layers = [
+      ...(source?.sourceVariables ?? []).map((v) => ({ v, from: 'source' as const })),
+      ...(env?.variables ?? []).map((v) => ({ v, from: 'environment' as const })),
+    ];
     const ctx: Record<string, string> = {};
+    const sourceCtx: Record<string, string> = {};
     const secretNames = new Set<string>();
-    for (const v of layers) {
+    // Which record a variable's value came from, so its secret goes only to that record's hosts.
+    const origin = new Map<string, 'source' | 'environment'>();
+    for (const { v, from } of layers) {
       ctx[v.name] = v.value;
+      if (from === 'source') sourceCtx[v.name] = v.value;
+      origin.set(v.name, from);
       if (isSecretVariable(v)) secretNames.add(v.name);
       else secretNames.delete(v.name);
     }
@@ -115,25 +123,48 @@ export class TryService {
     url = withQuery(url, interpolate(input.query, safeCtx));
 
     const rawDefaults = mergeHeaders(source?.sourceDefaultHeaders, env?.defaultHeaders);
-    const credentialHosts = credentialHostsFor({
-      ...(env ? { environment: { baseUrl: env.baseUrl, trustedHosts: env.trustedHosts } } : {}),
-      // A source's base URL counts once a person set it; the one detected in the file doesn't.
-      ...(source ? { source: { serviceBaseUrl: source.serviceBaseUrl } } : {}),
-      vars: ctx,
-    });
-    const guarded = guardDefaultCredentials(
+    // Each record's credentials go only to that record's hosts. Otherwise anyone who can create an
+    // environment could point it at their own server and receive an imported API's token.
+    const environmentHosts = env
+      ? credentialHostsFor({
+          environment: { baseUrl: env.baseUrl, trustedHosts: env.trustedHosts },
+          vars: ctx,
+        })
+      : undefined;
+    const sourceHosts = source
+      ? credentialHostsFor({
+          source: {
+            serviceBaseUrl: source.serviceBaseUrl,
+            detectedBaseUrl: source.detectedBaseUrl,
+          },
+          vars: sourceCtx,
+        })
+      : undefined;
+    const guardedSource = guardDefaultCredentials(
       url,
-      interpolate(rawDefaults, safeCtx),
-      credentialHosts,
+      interpolate(source?.sourceDefaultHeaders, safeCtx),
+      sourceHosts,
+      'API',
+    );
+    const guardedEnv = guardDefaultCredentials(
+      url,
+      interpolate(env?.defaultHeaders, safeCtx),
+      environmentHosts,
     );
     const outcome = applySecretMarkers(
       {
         url,
-        headers: mergeHeaders(guarded.defaults, interpolate(input.headers, safeCtx)),
+        headers: mergeHeaders(
+          guardedSource.defaults,
+          guardedEnv.defaults,
+          interpolate(input.headers, safeCtx),
+        ),
         body: input.body === undefined ? undefined : interpolateString(input.body, safeCtx),
       },
       markers,
-      { credentialHosts },
+      {
+        credentialHosts: (name) => (origin.get(name) === 'source' ? sourceHosts : environmentHosts),
+      },
     );
     const sent = outcome.request;
     for (const [name, value] of Object.entries(sent.headers)) {
@@ -148,7 +179,8 @@ export class TryService {
       ...unresolvedWarning(
         findUnresolved([input.url, input.query, input.headers, input.body, rawDefaults], ctx),
       ),
-      ...guarded.warnings,
+      ...guardedSource.warnings,
+      ...guardedEnv.warnings,
       ...outcome.warnings,
     ];
 
@@ -172,7 +204,7 @@ export class TryService {
     const textual = !contentType || TEXTUAL.test(contentType);
     const known = new KnownSecrets();
     known.register(outcome.sent);
-    known.register(layers.filter((v) => secretNames.has(v.name)).map((v) => v.value));
+    known.register(layers.filter(({ v }) => secretNames.has(v.name)).map(({ v }) => v.value));
     known.register(
       Object.entries(mergeHeaders(interpolate(rawDefaults, ctx), input.headers))
         .filter(([k]) => !isBenignHeaderName(k))

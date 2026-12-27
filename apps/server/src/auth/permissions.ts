@@ -97,7 +97,8 @@ const compile = (levels: Readonly<Record<string, Level>>): Compiled[] =>
     const source = pattern
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       .replace(/\/:[A-Za-z]+/g, '/[^/]+');
-    return { key, method, re: new RegExp(`^${source}/?$`), level };
+    // Case-insensitive, as Express routes are: a path must never dodge its level by case.
+    return { key, method, re: new RegExp(`^${source}/?$`, 'i'), level };
   });
 
 const BASE = compile(ROUTE_LEVELS);

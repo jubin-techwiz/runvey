@@ -119,6 +119,9 @@ export const UpdateEnvironmentRequest = z
     allowInsecureTls: fields.allowInsecureTls.optional(),
     trustedHosts: fields.trustedHosts.optional(),
     protected: fields.protected.optional(),
+    // The updatedAt of the copy being edited. When it is no longer current, the save is refused
+    // (412) instead of overwriting someone else's changes.
+    expectedUpdatedAt: z.iso.datetime().optional(),
   })
   .meta({ id: 'UpdateEnvironmentRequest' });
 export type UpdateEnvironmentRequest = z.infer<typeof UpdateEnvironmentRequest>;

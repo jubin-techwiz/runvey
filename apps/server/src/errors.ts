@@ -21,5 +21,7 @@ export const unauthenticated = (message = 'Sign in to continue.') =>
 export const forbidden = (message: string) => new HttpError(403, 'FORBIDDEN', message);
 export const conflict = (message: string) => new HttpError(409, 'CONFLICT', message);
 export const gone = (message: string) => new HttpError(410, 'GONE', message);
+export const preconditionFailed = (message: string) =>
+  new HttpError(412, 'PRECONDITION_FAILED', message);
 export const rateLimited = (message: string) => new HttpError(429, 'RATE_LIMITED', message);
 export const unavailable = (message: string) => new HttpError(503, 'UNAVAILABLE', message);
