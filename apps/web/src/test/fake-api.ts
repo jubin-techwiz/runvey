@@ -37,6 +37,7 @@ export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
   'GET /api/apis': () => ({ body: { apis: [], total: 0 } }),
   'GET /api/apis/tags': () => ({ body: { tags: [] } }),
   'GET /api/tests': () => ({ body: { tests: [], total: 0 } }),
+  'GET /api/runs': () => ({ body: { runs: [], total: 0 } }),
 };
 
 export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {

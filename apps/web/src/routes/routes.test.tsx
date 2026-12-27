@@ -25,7 +25,7 @@ const PAGES = [
     path: '/runs',
     title: 'Runs',
     empty: 'No runs yet',
-    body: 'Runs appear here when you run a test, a schedule fires or CI calls Runvey.',
+    body: 'Run a test to see its result here.',
   },
   {
     path: '/tests',

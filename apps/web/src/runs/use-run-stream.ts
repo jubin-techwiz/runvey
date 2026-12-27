@@ -10,6 +10,8 @@ export type RunStream = {
   run: RunSummary | null;
   // Keyed by step path, "2" or "2.0" for a step inside a nested workflow.
   steps: Map<string, LiveStep>;
+  // Names from step-start and step-skip, for steps that have not finished.
+  names: Map<string, string>;
   progress: Map<string, StepProgress>;
   // A suite's members, by the test they run.
   children: Map<string, RunSummary>;
@@ -22,6 +24,7 @@ export type RunStream = {
 const EMPTY: RunStream = {
   run: null,
   steps: new Map(),
+  names: new Map(),
   progress: new Map(),
   children: new Map(),
   current: null,
@@ -37,8 +40,9 @@ export function applyEvent(s: RunStream, e: RunEvent): RunStream {
       return { ...s, run: e.run };
     case 'step-start': {
       const steps = new Map(s.steps).set(pathKey(e.path), 'running');
+      const names = new Map(s.names).set(pathKey(e.path), e.name);
       const top = e.path.length === 1 ? { index: e.path[0] ?? 0, total: e.total } : s.current;
-      return { ...s, steps, current: top };
+      return { ...s, steps, names, current: top };
     }
     case 'step-progress': {
       const progress = new Map(s.progress).set(pathKey(e.path), {
@@ -60,7 +64,11 @@ export function applyEvent(s: RunStream, e: RunEvent): RunStream {
       };
     }
     case 'step-skip':
-      return { ...s, steps: new Map(s.steps).set(pathKey(e.path), e.disabled ? 'off' : 'skipped') };
+      return {
+        ...s,
+        steps: new Map(s.steps).set(pathKey(e.path), e.disabled ? 'off' : 'skipped'),
+        names: new Map(s.names).set(pathKey(e.path), e.name),
+      };
     case 'child-start':
     case 'child-complete':
       return { ...s, children: new Map(s.children).set(e.run.refId, e.run) };
