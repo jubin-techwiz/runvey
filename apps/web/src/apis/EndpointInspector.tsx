@@ -23,7 +23,8 @@ export function EndpointInspector({
   id: string;
   label: string;
   onClose: () => void;
-  onTry: () => void;
+  // Left out for viewers, who cannot send requests.
+  onTry?: (() => void) | undefined;
 }) {
   const workspaceId = useCurrentWorkspaceId();
   const endpoint = useQuery(apiQuery(workspaceId, id));
@@ -114,10 +115,12 @@ export function EndpointInspector({
             </section>
           ) : null}
           <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-            <Button onClick={onTry}>
-              <Play aria-hidden="true" />
-              Try this endpoint
-            </Button>
+            {onTry ? (
+              <Button onClick={onTry}>
+                <Play aria-hidden="true" />
+                Try this endpoint
+              </Button>
+            ) : null}
             <ComingSoonAction label="Generate tests" />
           </div>
         </>

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type FakeHandler, installFakeApi } from '@/test/fake-api.ts';
+import { type FakeHandler, installFakeApi, PERSONAL_WORKSPACE } from '@/test/fake-api.ts';
 import {
   GET_ORDERS,
   LIVE,
@@ -403,20 +403,94 @@ describe('try', () => {
     expect(api.calls.filter((c) => c.path === '/api/try')).toHaveLength(1);
   });
 
-  it('production asks to confirm before sending', async () => {
+  it('production confirm names the environment, method and URL', async () => {
     const api = apiServer({ 'POST /api/try': () => ({ body: tryResponse() }) }, 'e2');
     await renderApp('/apis/s1?tab=try&endpoint=a1');
     const u = userEvent.setup();
     await u.click(await within(main()).findByRole('button', { name: 'Send' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Send to production?' });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Send GET https://api.example.com/orders to Live?',
+    });
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
     expect(api.calls.some((c) => c.path === '/api/try')).toBe(false);
-    await u.click(within(dialog).getByRole('button', { name: 'Send to production' }));
+    await u.click(within(dialog).getByRole('button', { name: 'Send to Live' }));
     await waitFor(() =>
       expect(api.calls.find((c) => c.path === '/api/try')?.body).toMatchObject({
         environmentId: 'e2',
         confirmProduction: true,
       }),
     );
+  });
+
+  it('path parameter rows follow the URL', async () => {
+    apiServer();
+    await renderApp('/apis/s1?tab=try&endpoint=a1');
+    const u = userEvent.setup();
+    const url = await within(main()).findByLabelText('URL');
+    // In user.type, "{{" types one "{".
+    const typeUrl = async (text: string) => {
+      await u.clear(url);
+      await u.type(url, text.replaceAll('{', '{{'));
+      expect(url).toHaveValue(text);
+    };
+    await u.click(within(main()).getByRole('tab', { name: /Path/ }));
+    await typeUrl('/orders/{orderId}/items/{itemId}');
+    expect(within(main()).getByLabelText('Path parameter orderId')).toBeInTheDocument();
+    expect(within(main()).getByLabelText('Path parameter itemId')).toBeInTheDocument();
+    await typeUrl('/orders/{orderId}');
+    expect(within(main()).getByLabelText('Path parameter orderId')).toBeInTheDocument();
+    expect(within(main()).queryByLabelText('Path parameter itemId')).toBeNull();
+    // {{variables}} come from the environment; they are not path parameters
+    await typeUrl('/orders/{{orderId}}');
+    expect(within(main()).queryByLabelText('Path parameter orderId')).toBeNull();
+  });
+
+  it('try sends path parameters', async () => {
+    const api = apiServer({
+      'GET /api/apis/a3': () => ({
+        body: {
+          ...GET_ORDERS,
+          ...ORDER_ENDPOINTS[2],
+          parameters: [
+            {
+              name: 'customerId',
+              in: 'path',
+              required: true,
+              description: null,
+              schema: { type: 'string' },
+              example: 'cus_1',
+            },
+          ],
+        },
+      }),
+      'POST /api/try': () => ({ body: tryResponse() }),
+    });
+    await renderApp('/apis/s1?tab=try&endpoint=a3');
+    const u = userEvent.setup();
+    await u.click(await within(main()).findByRole('tab', { name: /Path/ }));
+    const param = within(main()).getByLabelText('Path parameter customerId');
+    expect(param).toHaveValue('cus_1');
+    await u.clear(param);
+    await u.type(param, 'cus_42');
+    await u.click(within(main()).getByRole('button', { name: 'Send' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.path === '/api/try')?.body).toMatchObject({
+        url: '/customers/{customerId}',
+        pathParams: { customerId: 'cus_42' },
+      }),
+    );
+  });
+
+  it('viewers do not see Try or Run', async () => {
+    apiServer({
+      'GET /api/workspaces': () => ({
+        body: { workspaces: [{ ...PERSONAL_WORKSPACE, role: 'viewer' }] },
+      }),
+    });
+    await renderApp('/apis/s1?endpoint=a1');
+    await within(main()).findByRole('tab', { name: 'Endpoints' });
+    expect(within(main()).queryByRole('tab', { name: 'Try' })).toBeNull();
+    expect(within(main()).queryByRole('button', { name: /Try/ })).toBeNull();
   });
 
   it('a truncated response says so', async () => {

@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
 import { useDocumentTitle } from '@/lib/document-title.ts';
 import { isTestKind, kindLabel } from '@/tests/kind.ts';
+import { TestCaseEditor } from '@/tests/TestCaseEditor.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
 
@@ -52,6 +53,8 @@ function TestPage() {
       />
     );
   }
+  if (kind === 'test-case' && 'request' in test.data)
+    return <TestCaseEditor key={test.data.id} test={test.data} />;
   return (
     <header className="border-b border-border px-6 py-4">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-text">

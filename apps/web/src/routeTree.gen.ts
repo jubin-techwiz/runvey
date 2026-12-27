@@ -20,6 +20,7 @@ import { Route as ApisImportRouteImport } from './routes/apis.import'
 import { Route as AutomationIndexRouteImport } from './routes/automation.index'
 import { Route as HelpIndexRouteImport } from './routes/help.index'
 import { Route as RunsIndexRouteImport } from './routes/runs.index'
+import { Route as RunsRunIdRouteImport } from './routes/runs.$runId'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAboutRouteImport } from './routes/settings.about'
 import { Route as SettingsEnvironmentsRouteImport } from './routes/settings.environments'
@@ -85,6 +86,11 @@ const RunsIndexRoute = RunsIndexRouteImport.update({
   path: '/runs/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RunsRunIdRoute = RunsRunIdRouteImport.update({
+  id: '/runs/$runId',
+  path: '/runs/$runId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -139,6 +145,7 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/apis/$apiId': typeof ApisApiIdRoute
   '/apis/import': typeof ApisImportRoute
+  '/runs/$runId': typeof RunsRunIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/environments': typeof SettingsEnvironmentsRoute
   '/settings/members': typeof SettingsMembersRoute
@@ -160,6 +167,7 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/apis/$apiId': typeof ApisApiIdRoute
   '/apis/import': typeof ApisImportRoute
+  '/runs/$runId': typeof RunsRunIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/environments': typeof SettingsEnvironmentsRoute
   '/settings/members': typeof SettingsMembersRoute
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/apis/$apiId': typeof ApisApiIdRoute
   '/apis/import': typeof ApisImportRoute
+  '/runs/$runId': typeof RunsRunIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/environments': typeof SettingsEnvironmentsRoute
   '/settings/members': typeof SettingsMembersRoute
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/apis/$apiId'
     | '/apis/import'
+    | '/runs/$runId'
     | '/settings/about'
     | '/settings/environments'
     | '/settings/members'
@@ -228,6 +238,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/apis/$apiId'
     | '/apis/import'
+    | '/runs/$runId'
     | '/settings/about'
     | '/settings/environments'
     | '/settings/members'
@@ -250,6 +261,7 @@ export interface FileRouteTypes {
     | '/setup'
     | '/apis/$apiId'
     | '/apis/import'
+    | '/runs/$runId'
     | '/settings/about'
     | '/settings/environments'
     | '/settings/members'
@@ -273,6 +285,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   ApisApiIdRoute: typeof ApisApiIdRoute
   ApisImportRoute: typeof ApisImportRoute
+  RunsRunIdRoute: typeof RunsRunIdRoute
   TestsTestIdRoute: typeof TestsTestIdRoute
   ToolsToolIdRoute: typeof ToolsToolIdRoute
   ApisIndexRoute: typeof ApisIndexRoute
@@ -359,6 +372,13 @@ declare module '@tanstack/react-router' {
       path: '/runs'
       fullPath: '/runs/'
       preLoaderRoute: typeof RunsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/runs/$runId': {
+      id: '/runs/$runId'
+      path: '/runs/$runId'
+      fullPath: '/runs/$runId'
+      preLoaderRoute: typeof RunsRunIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/': {
@@ -457,6 +477,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   ApisApiIdRoute: ApisApiIdRoute,
   ApisImportRoute: ApisImportRoute,
+  RunsRunIdRoute: RunsRunIdRoute,
   TestsTestIdRoute: TestsTestIdRoute,
   ToolsToolIdRoute: ToolsToolIdRoute,
   ApisIndexRoute: ApisIndexRoute,

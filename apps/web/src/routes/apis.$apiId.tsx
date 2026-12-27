@@ -91,11 +91,14 @@ function ApiNotFound() {
 
 function ApiDetail({ source }: { source: ApiSource }) {
   useDocumentTitle(source.name);
-  const { tab = 'endpoints', endpoint: endpointId } = Route.useSearch();
+  const { tab: asked = 'endpoints', endpoint: endpointId } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const queryClient = useQueryClient();
   const workspaceId = useCurrentWorkspaceId();
   const workspace = useCurrentWorkspace();
+  const canWrite = workspace?.role !== 'viewer';
+  // Viewers cannot send requests, so a link to Try opens the endpoints.
+  const tab: Tab = asked === 'try' && !canWrite ? 'endpoints' : asked;
   const environment = useCurrentEnvironment();
   const endpoints = useQuery(endpointsQuery(workspaceId, source.id));
   const selected = useQuery({
@@ -106,7 +109,6 @@ function ApiDetail({ source }: { source: ApiSource }) {
   const [reimportOpen, setReimportOpen] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const canWrite = workspace?.role !== 'viewer';
 
   const go = (search: DetailSearch) => void navigate({ search });
   const showPreview = (p: ReimportPreview) => {
@@ -168,7 +170,7 @@ function ApiDetail({ source }: { source: ApiSource }) {
             id={inspected.id}
             label={`${inspected.method} ${inspected.path}`}
             onClose={() => go({ tab: 'endpoints' })}
-            onTry={() => go({ tab: 'try', endpoint: inspected.id })}
+            onTry={canWrite ? () => go({ tab: 'try', endpoint: inspected.id }) : undefined}
           />
         ) : null}
       </div>
@@ -231,7 +233,7 @@ function ApiDetail({ source }: { source: ApiSource }) {
       >
         <TabsList aria-label={`${source.name} sections`}>
           <TabsTrigger value="endpoints">Endpoints</TabsTrigger>
-          <TabsTrigger value="try">Try</TabsTrigger>
+          {canWrite ? <TabsTrigger value="try">Try</TabsTrigger> : null}
           <TabsTrigger value="changes">
             Changes
             {preview && !preview.changes.unchanged ? (
@@ -259,7 +261,7 @@ function ApiDetail({ source }: { source: ApiSource }) {
           {endpointBody}
         </TabsContent>
         <TabsContent value="try" className="pt-4">
-          {endpointId && selected.isPending ? (
+          {!canWrite ? null : endpointId && selected.isPending ? (
             <Skeleton className="h-48 w-full" />
           ) : (
             <TryPanel

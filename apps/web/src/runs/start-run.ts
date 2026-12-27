@@ -8,6 +8,9 @@ export type StartRunOptions = {
   // The environment the person expects it to run on; a protected one is confirmed before sending.
   // Omitted: the server picks (the test's own, then the selected one).
   environment?: { id: string; protected: boolean } | null;
+  // With no explicit environment: the one the server is expected to pick (the test's own, else
+  // the selected one) is protected, so ask before sending rather than after a refusal.
+  likelyProtected?: boolean;
   // Asks the person; resolves true to go ahead. Used for production.
   confirm: () => Promise<boolean>;
   variables?: Record<string, string>;
@@ -32,7 +35,8 @@ export async function startRun(target: RunTarget, opts: StartRunOptions): Promis
     return started.runId;
   };
 
-  if (opts.environment?.protected) return (await opts.confirm()) ? send(true) : null;
+  if (opts.environment?.protected || (opts.environment === undefined && opts.likelyProtected))
+    return (await opts.confirm()) ? send(true) : null;
   try {
     return await send(false);
   } catch (err) {
