@@ -8,8 +8,9 @@ import { authenticate, originCheck } from './auth/middleware.ts';
 import { authorize, type Level } from './auth/permissions.ts';
 import { SessionService } from './auth/sessions.ts';
 import type { SetupCode } from './auth/setup.ts';
-import { type Env, netPolicyFrom } from './config/env.ts';
+import { type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
+import { RunService } from './execution/run-service.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
@@ -22,11 +23,13 @@ import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
+import { runsRouter } from './routes/runs.ts';
 import { testsRouter } from './routes/tests.ts';
 import { tryRouter } from './routes/try.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
 import { createNetGuard } from './security/net-guard.ts';
+import { EnvironmentService } from './services/environment-service.ts';
 import { TestLibraryService } from './services/test-library-service.ts';
 import { serveWeb } from './web/serve-web.ts';
 
@@ -142,6 +145,15 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   const library = new TestLibraryService(opts.db.db, opts.keyring);
   api.use(testsRouter({ db: opts.db.db, keyring: opts.keyring, library }));
+  const runs = new RunService({
+    db: opts.db.db,
+    keyring: opts.keyring,
+    guard,
+    environments: new EnvironmentService(opts.db.db, opts.keyring, audit),
+    settings: runSettingsFrom(env),
+    logger,
+  });
+  api.use(runsRouter({ runs }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);

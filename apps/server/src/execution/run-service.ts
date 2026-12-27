@@ -1,0 +1,397 @@
+import type {
+  Run,
+  RunEvent,
+  RunList,
+  RunListQuery,
+  RunStep,
+  RunSummary,
+  StartedRun,
+  StartRunRequest,
+  SuiteMember,
+  TestKind,
+} from '@runvey/contracts';
+import type { Logger } from 'pino';
+import type { RunSettings } from '../config/env.ts';
+import { asSystem, requireWorkspace, runInContext } from '../context/request-context.ts';
+import type { Db } from '../db/client.ts';
+import { conflict, notFound } from '../errors.ts';
+import type { EnvironmentRow } from '../repositories/environment-repository.ts';
+import { RunRepository, type RunRow } from '../repositories/run-repository.ts';
+import {
+  SuiteRepository,
+  type SuiteRow,
+  TestCaseRepository,
+  type TestCaseRow,
+  WorkflowRepository,
+  type WorkflowRow,
+} from '../repositories/test-repositories.ts';
+import type { Keyring } from '../security/encryption.ts';
+import type { NetGuard } from '../security/net-guard.ts';
+import type { EnvironmentService } from '../services/environment-service.ts';
+import { PRODUCTION_CONFIRM } from '../services/try-service.ts';
+import { runSequence, runTestCase } from './executor.ts';
+import { RequestRunner } from './request-runner.ts';
+import { createRunBudget } from './run-budget.ts';
+import { createRunContext } from './run-context.ts';
+import { type RunEnvironmentChoice, resolveRunEnvironment } from './run-environment.ts';
+import { RunQueue } from './run-queue.ts';
+import { createStepRegistry, type StepIo, type StepRegistry } from './step-registry.ts';
+
+// Where live run events go (the SSE hub, task 10).
+export type RunEvents = {
+  publish(runId: string, event: RunEvent): void;
+  // No more events for this run.
+  finish(runId: string): void;
+};
+export const noRunEvents: RunEvents = { publish() {}, finish() {} };
+
+export const DELETED_MEMBER = 'This test was deleted.';
+export const ENVIRONMENT_GONE = 'The environment this run used was deleted before it started.';
+export const RUN_BROKE = 'Runvey could not finish this run. The server log has the details.';
+const FAILURE_CHARS = 300;
+const ACTIVE = new Set(['queued', 'running']);
+
+type Target =
+  | { kind: 'test-case'; row: TestCaseRow }
+  | { kind: 'workflow'; row: WorkflowRow }
+  | { kind: 'suite'; row: SuiteRow };
+type SingleTarget = Exclude<Target, { kind: 'suite' }>;
+type RunCounts = RunSummary['counts'];
+type RunFailure = NonNullable<RunSummary['failure']>;
+type Outcome = { status: RunRow['status']; counts: RunCounts; failure: RunFailure | null };
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+const cut = (s: string) => (s.length > FAILURE_CHARS ? `${s.slice(0, FAILURE_CHARS - 1)}…` : s);
+const broke = (s: RunStep) => s.status === 'failed' || s.status === 'error';
+
+export function toRunSummary(row: RunRow): RunSummary {
+  return {
+    id: row.id,
+    kind: row.kind,
+    refId: row.refId,
+    refName: row.refName,
+    runNumber: row.runNumber,
+    status: row.status,
+    trigger: row.trigger,
+    environment: row.environment ?? null,
+    environmentSource: row.environmentSource,
+    startedAt: iso(row.startedAt),
+    finishedAt: iso(row.finishedAt),
+    durationMs: row.durationMs,
+    counts: row.counts,
+    failure: row.failure ?? null,
+    parentRunId: row.parentRunId,
+    startedBy: row.startedBy ? { id: row.startedBy, name: row.startedByName ?? '' } : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+// Why a step didn't pass, in one line: its error, else its first failed assertion, else what
+// broke inside the workflow it ran.
+function reasonOf(step: RunStep): string {
+  const assertion = step.assertions.find((a) => !a.passed);
+  const child = step.children.find(broke);
+  return (
+    step.error ??
+    assertion?.detail ??
+    assertion?.name ??
+    (child ? reasonOf(child) : 'This step did not pass.')
+  );
+}
+
+function outcomeOf(steps: RunStep[], cancelled: boolean): Outcome {
+  const counted = steps.filter((s) => !s.disabled);
+  const counts = {
+    total: counted.length,
+    passed: counted.filter((s) => s.status === 'passed').length,
+    failed: counted.filter(broke).length,
+    skipped: counted.filter((s) => s.status === 'skipped').length,
+  };
+  const first = steps.find(broke);
+  const failure = first
+    ? { stepIndex: first.index, stepName: first.name, message: cut(reasonOf(first)) }
+    : null;
+  const status = cancelled ? 'cancelled' : counts.failed > 0 ? 'failed' : 'passed';
+  return { status, counts, failure };
+}
+
+// At start-up, before Runvey listens: runs a stopped server left queued or running.
+export function recoverInterruptedRuns(db: Db): Promise<number> {
+  return asSystem('mark runs interrupted by a restart', () =>
+    new RunRepository(db).markInterrupted(),
+  );
+}
+
+// Starts runs (a queued row first, so the caller can follow it at once), executes them in the
+// background through the queue, stores each step masked as it completes, and cancels them.
+export class RunService {
+  private readonly runs: RunRepository;
+  private readonly testCases: TestCaseRepository;
+  private readonly workflows: WorkflowRepository;
+  private readonly suites: SuiteRepository;
+  private readonly environments: EnvironmentService;
+  private readonly registry: StepRegistry;
+  private readonly queue: RunQueue;
+  private readonly settings: RunSettings;
+  private readonly events: RunEvents;
+  private readonly logger: Logger | undefined;
+
+  constructor(deps: {
+    db: Db;
+    keyring: Keyring;
+    guard: NetGuard;
+    environments: EnvironmentService;
+    settings: RunSettings;
+    events?: RunEvents;
+    logger?: Logger;
+  }) {
+    this.runs = new RunRepository(deps.db);
+    this.testCases = new TestCaseRepository(deps.db);
+    this.workflows = new WorkflowRepository(deps.db);
+    this.suites = new SuiteRepository(deps.db);
+    this.environments = deps.environments;
+    this.settings = deps.settings;
+    this.events = deps.events ?? noRunEvents;
+    this.logger = deps.logger;
+    this.registry = createStepRegistry({
+      runner: new RequestRunner(deps),
+      loadWorkflow: async (id) => (await this.workflows.findByIds([id]))[0],
+    });
+    this.queue = new RunQueue(deps.settings.maxConcurrent, (err, runId) =>
+      this.logger?.error({ err, runId }, 'run job failed'),
+    );
+  }
+
+  async start(userId: string, input: StartRunRequest, requestId?: string): Promise<StartedRun> {
+    const target = await this.target(input.target.kind, input.target.id);
+    if (!target) throw notFound('No such test.');
+    const choice = await resolveRunEnvironment(this.environments, {
+      explicit: input.environmentId,
+      item: target.kind === 'suite' ? null : target.row.environmentId,
+      userId,
+    });
+    if (choice.env?.protected && !input.confirmProduction) throw conflict(PRODUCTION_CONFIRM);
+
+    const run = await this.createRun(target, choice, userId, null);
+    const ctx = requireWorkspace('Runs');
+    const variables = input.variables ?? {};
+    this.queue.enqueue(run.id, (signal) =>
+      runInContext(ctx, () =>
+        this.execute(run, target, choice.env?.id ?? null, variables, signal, requestId),
+      ),
+    );
+    return { runId: run.id };
+  }
+
+  async cancel(id: string): Promise<void> {
+    const row = await this.runs.find(id);
+    if (!row) throw notFound('No such run.');
+    if (!ACTIVE.has(row.status)) throw conflict('This run has already finished.');
+    // A suite's member runs inside the suite's job: cancelling it cancels the suite.
+    const where = this.queue.cancel(row.parentRunId ?? row.id);
+    if (where === 'running') return;
+    // Never started (or no job here any more): it ends now.
+    const ended = await this.runs.setStatus(id, { status: 'cancelled', finishedAt: new Date() });
+    if (ended) this.events.publish(id, { type: 'run-complete', run: toRunSummary(ended) });
+    this.events.finish(id);
+  }
+
+  async get(id: string): Promise<Run> {
+    const run = await this.runs.get(id);
+    if (!run) throw notFound('No such run.');
+    return {
+      ...toRunSummary(run),
+      steps: run.steps as RunStep[],
+      children: run.children.map(toRunSummary),
+    };
+  }
+
+  async list(query: RunListQuery): Promise<RunList> {
+    const { rows, total } = await this.runs.page(query);
+    return { runs: rows.map(toRunSummary), total };
+  }
+
+  async delete(id: string): Promise<void> {
+    const row = await this.runs.find(id);
+    if (!row) throw notFound('No such run.');
+    if (ACTIVE.has(row.status)) throw conflict('Cancel this run before deleting it.');
+    await this.runs.delete(id);
+  }
+
+  private async target(kind: TestKind, id: string): Promise<Target | undefined> {
+    if (kind === 'test-case') {
+      const row = (await this.testCases.findByIds([id]))[0];
+      return row && { kind, row };
+    }
+    if (kind === 'workflow') {
+      const row = (await this.workflows.findByIds([id]))[0];
+      return row && { kind, row };
+    }
+    const row = (await this.suites.findByIds([id]))[0];
+    return row && { kind, row };
+  }
+
+  private async createRun(
+    target: Target,
+    choice: RunEnvironmentChoice,
+    userId: string | null,
+    parentRunId: string | null,
+  ): Promise<RunRow> {
+    const env = choice.env;
+    return this.runs.create({
+      kind: target.kind,
+      refId: target.row.id,
+      refName: target.row.name,
+      runNumber: await this.runs.nextRunNumber(target.row.id),
+      status: 'queued',
+      environment: env ? { id: env.id, name: env.name, protected: env.protected } : null,
+      environmentSource: choice.source,
+      parentRunId,
+      startedBy: userId,
+    });
+  }
+
+  // The job: everything after the run row exists. Never throws; a run that breaks ends `error`.
+  private async execute(
+    run: RunRow,
+    target: Target,
+    environmentId: string | null,
+    variables: Record<string, string>,
+    signal: AbortSignal,
+    requestId: string | undefined,
+  ): Promise<void> {
+    const started = new Date();
+    try {
+      const env = environmentId
+        ? await this.environments.forUse(environmentId).catch(() => undefined)
+        : undefined;
+      if (environmentId && !env) {
+        const failure = { stepIndex: -1, stepName: '', message: ENVIRONMENT_GONE };
+        await this.finish(run.id, started, { status: 'error', counts: run.counts, failure });
+      } else if (target.kind === 'suite') {
+        await this.executeSuite(run, target.row, env, variables, signal);
+      } else {
+        await this.executeOne(run, target, env, variables, signal);
+      }
+    } catch (err) {
+      this.logger?.error({ err, runId: run.id, requestId }, 'run failed');
+      const failure = { stepIndex: -1, stepName: '', message: RUN_BROKE };
+      await this.finish(run.id, started, { status: 'error', counts: run.counts, failure }).catch(
+        (e: unknown) => this.logger?.error({ err: e, runId: run.id }, 'could not record a run'),
+      );
+    } finally {
+      this.events.finish(run.id);
+      await this.runs
+        .prune(this.settings.historyLimit)
+        .catch((err: unknown) => this.logger?.warn({ err }, 'could not prune run history'));
+    }
+  }
+
+  private async begin(id: string): Promise<Date> {
+    const startedAt = new Date();
+    const row = await this.runs.setStatus(id, { status: 'running', startedAt });
+    if (row) this.events.publish(id, { type: 'run-start', run: toRunSummary(row) });
+    return startedAt;
+  }
+
+  private async finish(id: string, startedAt: Date, outcome: Outcome): Promise<RunRow | undefined> {
+    const finishedAt = new Date();
+    const row = await this.runs.setStatus(id, {
+      ...outcome,
+      finishedAt,
+      durationMs: finishedAt.getTime() - startedAt.getTime(),
+    });
+    if (row) this.events.publish(id, { type: 'run-complete', run: toRunSummary(row) });
+    return row;
+  }
+
+  private async executeOne(
+    run: RunRow,
+    target: SingleTarget,
+    env: EnvironmentRow | undefined,
+    variables: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<RunRow | undefined> {
+    const startedAt = await this.begin(run.id);
+    const workflow = target.kind === 'workflow' ? target.row : undefined;
+    const ctx = createRunContext({
+      env,
+      workflowVars: workflow?.variables ?? [],
+      runtimeVars: variables,
+      callers: workflow ? [{ id: workflow.id, name: workflow.name }] : [],
+    });
+    // Each top-level step is stored as soon as it completes, already masked.
+    let writes = Promise.resolve();
+    const io: StepIo = {
+      emit: (event) => {
+        this.events.publish(run.id, event);
+        if (event.type === 'step-complete' && event.path.length === 1) {
+          const index = event.path[0] as number;
+          writes = writes.then(() => this.runs.putStep(run.id, index, event.step));
+        }
+      },
+      signal,
+      budget: createRunBudget(this.settings),
+      path: [],
+      registry: this.registry,
+    };
+    const steps =
+      target.kind === 'test-case'
+        ? [await runTestCase(target.row, ctx, io)]
+        : await runSequence(target.row.steps, ctx, io);
+    await writes;
+    for (const step of steps.filter((s) => s.status === 'skipped')) {
+      await this.runs.putStep(run.id, step.index, step);
+    }
+    return this.finish(run.id, startedAt, outcomeOf(steps, signal.aborted));
+  }
+
+  // Every member runs, in order, as a member run on the suite's environment.
+  private async executeSuite(
+    run: RunRow,
+    suite: SuiteRow,
+    env: EnvironmentRow | undefined,
+    variables: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const startedAt = await this.begin(run.id);
+    const members: SuiteMember[] = suite.members;
+    const counts = { total: members.length, passed: 0, failed: 0, skipped: 0 };
+    let failure: RunFailure | null = null;
+    for (const [index, member] of members.entries()) {
+      if (signal.aborted) {
+        counts.skipped += 1;
+        continue;
+      }
+      const target = (await this.target(member.kind, member.id)) as SingleTarget | undefined;
+      if (!target) {
+        counts.failed += 1;
+        failure ??= { stepIndex: index, stepName: 'A deleted test', message: DELETED_MEMBER };
+        continue;
+      }
+      const child = await this.createRun(
+        target,
+        env ? { env, source: 'explicit' } : { source: 'explicit' },
+        run.startedBy,
+        run.id,
+      );
+      this.events.publish(run.id, { type: 'child-start', run: toRunSummary(child) });
+      const done = await this.executeOne(child, target, env, variables, signal);
+      this.events.finish(child.id);
+      if (!done) continue;
+      this.events.publish(run.id, { type: 'child-complete', run: toRunSummary(done) });
+      if (done.status === 'passed') counts.passed += 1;
+      else if (done.status === 'cancelled') counts.skipped += 1;
+      else {
+        counts.failed += 1;
+        failure ??= {
+          stepIndex: index,
+          stepName: done.refName,
+          message: done.failure?.message ?? 'This test did not pass.',
+        };
+      }
+    }
+    const status = signal.aborted ? 'cancelled' : counts.failed > 0 ? 'failed' : 'passed';
+    await this.finish(run.id, startedAt, { status, counts, failure });
+  }
+}

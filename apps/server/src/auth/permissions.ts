@@ -88,6 +88,12 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /suites/:id': 'read',
   'PATCH /suites/:id': 'write',
   'DELETE /suites/:id': 'write',
+  // Running sends with the workspace's stored credentials, like Try.
+  'POST /runs': 'write',
+  'GET /runs': 'read',
+  'GET /runs/:id': 'read',
+  'POST /runs/:id/cancel': 'write',
+  'DELETE /runs/:id': 'write',
   // Choosing which environment you work against is yours to do, even as a viewer.
   'GET /preferences/environment': 'read',
   'PUT /preferences/environment': 'read',

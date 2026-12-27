@@ -56,6 +56,12 @@ const EnvSchema = z.object({
         .filter(Boolean),
     ),
   RUNVEY_MAX_RESPONSE_MB: z.coerce.number().positive().max(1024).default(25),
+  // Runs. Steps count nested workflows' steps; history is top-level runs kept per workspace.
+  RUNVEY_RUN_MAX_STEPS: z.coerce.number().int().min(1).max(20_000).default(2000),
+  RUNVEY_RUN_MAX_DEPTH: z.coerce.number().int().min(1).max(50).default(10),
+  RUNVEY_RUN_MAX_SECONDS: z.coerce.number().int().min(10).max(86_400).default(1800),
+  RUNVEY_MAX_CONCURRENT_RUNS: z.coerce.number().int().min(1).max(32).default(4),
+  RUNVEY_RUN_HISTORY_LIMIT: z.coerce.number().int().min(50).max(100_000).default(1000),
   // Encryption of stored secrets (see security/encryption.ts). Without either, a key is generated
   // once in RUNVEY_DATA_DIR.
   RUNVEY_ENCRYPTION_KEY_FILE: z.string().min(1).optional(),
@@ -97,6 +103,24 @@ export function netPolicyFrom(env: Env): NetPolicy {
     blockPrivateNetworks: env.RUNVEY_BLOCK_PRIVATE_NETWORKS,
     allowedPrivateHosts: env.RUNVEY_ALLOWED_PRIVATE_HOSTS,
     maxResponseBytes: Math.round(env.RUNVEY_MAX_RESPONSE_MB * 1024 * 1024),
+  };
+}
+
+export type RunSettings = {
+  maxSteps: number;
+  maxDepth: number;
+  maxSeconds: number;
+  maxConcurrent: number;
+  historyLimit: number;
+};
+
+export function runSettingsFrom(env: Env): RunSettings {
+  return {
+    maxSteps: env.RUNVEY_RUN_MAX_STEPS,
+    maxDepth: env.RUNVEY_RUN_MAX_DEPTH,
+    maxSeconds: env.RUNVEY_RUN_MAX_SECONDS,
+    maxConcurrent: env.RUNVEY_MAX_CONCURRENT_RUNS,
+    historyLimit: env.RUNVEY_RUN_HISTORY_LIMIT,
   };
 }
 

@@ -5,6 +5,7 @@ import { SetupCode } from './auth/setup.ts';
 import { keyOptionsFrom, loadEnv } from './config/env.ts';
 import { createDb } from './db/client.ts';
 import { migrateDb } from './db/migrate.ts';
+import { recoverInterruptedRuns } from './execution/run-service.ts';
 import { createLogger } from './logger.ts';
 import { UserRepository } from './repositories/user-repository.ts';
 import { initEncryption } from './security/encryption.ts';
@@ -20,6 +21,10 @@ if (db.kind === 'pglite') {
 }
 await migrateDb(db);
 logger.info('database migrations applied');
+
+// Runs a stopped server left queued or running can never finish: they read error.
+const interrupted = await recoverInterruptedRuns(db.db);
+if (interrupted > 0) logger.warn({ interrupted }, 'marked runs interrupted by a restart');
 
 const { keyring, source: keySource } = await initEncryption(db, keyOptionsFrom(env));
 if (keySource === 'generated' || keySource === 'data-dir-file') {
