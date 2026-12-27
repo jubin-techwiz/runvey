@@ -4,6 +4,7 @@ import { useRestoreFocus } from '@/lib/restore-focus.ts';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/ui/sheet.tsx';
 import { EnvironmentSwitcher } from './EnvironmentSwitcher.tsx';
 import { NavList } from './NavList.tsx';
+import { SettingsNav, useInSettings } from './SettingsNav.tsx';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher.tsx';
 
 // Below md the sidebar is hidden: the drawer carries the navigation and the workspace
@@ -11,6 +12,7 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher.tsx';
 export function MobileNav() {
   const [open, setOpen] = useState(false);
   const restoreFocus = useRestoreFocus(open);
+  const inSettings = useInSettings();
   return (
     <>
       <button
@@ -33,7 +35,11 @@ export function MobileNav() {
             <WorkspaceSwitcher />
             <EnvironmentSwitcher />
           </div>
-          <NavList onNavigate={() => setOpen(false)} />
+          {inSettings ? (
+            <SettingsNav onNavigate={() => setOpen(false)} />
+          ) : (
+            <NavList onNavigate={() => setOpen(false)} />
+          )}
         </SheetContent>
       </Sheet>
     </>

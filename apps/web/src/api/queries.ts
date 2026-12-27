@@ -3,7 +3,10 @@ import {
   type ApiQuery,
   AuthState,
   EnvironmentList,
+  MemberCandidateList,
+  MemberList,
   SelectedEnvironment,
+  SessionList,
   SourceList,
   TagList,
   WorkspaceList,
@@ -29,6 +32,35 @@ export const workspacesQuery = queryOptions({
   queryKey: ['workspaces'],
   queryFn: ({ signal }) =>
     api('GET', '/workspaces', { schema: WorkspaceList, workspaceId: null, signal }),
+});
+
+export const membersQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['members', workspaceId],
+    queryFn: ({ signal }) =>
+      api('GET', `/workspaces/${workspaceId}/members`, {
+        schema: MemberList,
+        workspaceId,
+        signal,
+      }),
+    enabled: workspaceId !== null,
+  });
+
+export const memberCandidatesQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['member-candidates', workspaceId],
+    queryFn: ({ signal }) =>
+      api('GET', `/workspaces/${workspaceId}/member-candidates`, {
+        schema: MemberCandidateList,
+        workspaceId,
+        signal,
+      }),
+    enabled: workspaceId !== null,
+  });
+
+export const sessionsQuery = queryOptions({
+  queryKey: ['auth-sessions'],
+  queryFn: ({ signal }) => api('GET', '/auth/sessions', { schema: SessionList, signal }),
 });
 
 export const environmentsQuery = (workspaceId: string | null) =>
@@ -71,6 +103,19 @@ export function useCurrentWorkspaceId(): string | null {
 }
 
 export const useSession = () => useQuery(sessionQuery);
+
+// The signed-in person; only for pages behind the session guard.
+export function useSignedInUser() {
+  const { data } = useSession();
+  return data?.state === 'signed-in' ? data.user : null;
+}
+
+// The workspace the app is working in, from the cached list.
+export function useCurrentWorkspace() {
+  const id = useCurrentWorkspaceId();
+  const { data } = useWorkspaces();
+  return data?.workspaces.find((w) => w.id === id) ?? null;
+}
 export const useWorkspaces = () => useQuery(workspacesQuery);
 export const useEnvironments = () => useQuery(environmentsQuery(useCurrentWorkspaceId()));
 export const useSelectedEnvironment = () =>

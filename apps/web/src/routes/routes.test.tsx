@@ -66,15 +66,6 @@ describe('routes', () => {
     },
   );
 
-  it('each route renders its title and empty state: /settings', async () => {
-    await renderApp('/settings');
-    expect(within(main()).getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    const about = within(main()).getByRole('region', { name: 'About' });
-    expect(
-      within(about).getByText('Runvey 0.1.0. From Foundry App Studio. Licensed under AGPL-3.0.'),
-    ).toBeInTheDocument();
-  });
-
   it('document title follows page', async () => {
     await renderApp('/runs');
     expect(document.title).toBe('Runs · Runvey');

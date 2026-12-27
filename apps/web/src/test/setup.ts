@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { setCurrentWorkspace } from '@/api/client.ts';
+import { clearToasts } from '@/components/Toaster.tsx';
 import { installFakeApi } from './fake-api.ts';
 
 // jsdom lacks the layout APIs that cmdk and Radix call; stub them for tests only.
@@ -22,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   setCurrentWorkspace(null);
+  clearToasts();
   if (typeof document === 'undefined') return;
   cleanup();
   localStorage.clear();

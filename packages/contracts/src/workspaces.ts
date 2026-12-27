@@ -15,7 +15,7 @@ export type WorkspaceStatus = z.infer<typeof WorkspaceStatus>;
 // The request header that names the workspace a call is for. Without it: the caller's personal one.
 export const WORKSPACE_HEADER = 'x-runvey-workspace';
 
-const WorkspaceName = z
+export const WorkspaceName = z
   .string()
   .transform((v) => v.replace(/\s+/g, ' ').trim())
   .pipe(
@@ -24,7 +24,10 @@ const WorkspaceName = z
       .min(1, 'Give the workspace a name.')
       .max(80, 'Use at most 80 characters for the name.'),
   );
-const Description = z.string().trim().max(500, 'Use at most 500 characters for the description.');
+export const WorkspaceDescription = z
+  .string()
+  .trim()
+  .max(500, 'Use at most 500 characters for the description.');
 
 export const Workspace = z
   .object({
@@ -48,12 +51,15 @@ export const WorkspaceList = z
 export type WorkspaceList = z.infer<typeof WorkspaceList>;
 
 export const CreateWorkspaceRequest = z
-  .object({ name: WorkspaceName, description: Description.optional() })
+  .object({ name: WorkspaceName, description: WorkspaceDescription.optional() })
   .meta({ id: 'CreateWorkspaceRequest' });
 export type CreateWorkspaceRequest = z.infer<typeof CreateWorkspaceRequest>;
 
 export const UpdateWorkspaceRequest = z
-  .object({ name: WorkspaceName.optional(), description: Description.nullable().optional() })
+  .object({
+    name: WorkspaceName.optional(),
+    description: WorkspaceDescription.nullable().optional(),
+  })
   .meta({ id: 'UpdateWorkspaceRequest' });
 export type UpdateWorkspaceRequest = z.infer<typeof UpdateWorkspaceRequest>;
 

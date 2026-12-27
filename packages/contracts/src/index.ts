@@ -83,8 +83,10 @@ export {
   UserStatus,
   WORKSPACE_HEADER,
   Workspace,
+  WorkspaceDescription,
   WorkspaceKind,
   WorkspaceList,
+  WorkspaceName,
   WorkspaceRole,
   WorkspaceStatus,
 } from './workspaces.ts';

@@ -12,12 +12,18 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as ApisIndexRouteImport } from './routes/apis.index'
 import { Route as AutomationIndexRouteImport } from './routes/automation.index'
 import { Route as HelpIndexRouteImport } from './routes/help.index'
 import { Route as RunsIndexRouteImport } from './routes/runs.index'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsAboutRouteImport } from './routes/settings.about'
+import { Route as SettingsEnvironmentsRouteImport } from './routes/settings.environments'
+import { Route as SettingsMembersRouteImport } from './routes/settings.members'
+import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
+import { Route as SettingsWorkspaceRouteImport } from './routes/settings.workspace'
 import { Route as TestsIndexRouteImport } from './routes/tests.index'
 import { Route as ToolsToolIdRouteImport } from './routes/tools.$toolId'
 
@@ -34,6 +40,11 @@ const AcceptInviteRoute = AcceptInviteRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -62,9 +73,34 @@ const RunsIndexRoute = RunsIndexRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsAboutRoute = SettingsAboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsEnvironmentsRoute = SettingsEnvironmentsRouteImport.update({
+  id: '/environments',
+  path: '/environments',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsMembersRoute = SettingsMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsProfileRoute = SettingsProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => SettingsRoute,
+} as any)
+const SettingsWorkspaceRoute = SettingsWorkspaceRouteImport.update({
+  id: '/workspace',
+  path: '/workspace',
+  getParentRoute: () => SettingsRoute,
 } as any)
 const TestsIndexRoute = TestsIndexRouteImport.update({
   id: '/tests/',
@@ -81,7 +117,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/setup': typeof SetupRoute
+  '/settings/about': typeof SettingsAboutRoute
+  '/settings/environments': typeof SettingsEnvironmentsRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/profile': typeof SettingsProfileRoute
+  '/settings/workspace': typeof SettingsWorkspaceRoute
   '/tools/$toolId': typeof ToolsToolIdRoute
   '/apis/': typeof ApisIndexRoute
   '/automation/': typeof AutomationIndexRoute
@@ -95,6 +137,11 @@ export interface FileRoutesByTo {
   '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
+  '/settings/about': typeof SettingsAboutRoute
+  '/settings/environments': typeof SettingsEnvironmentsRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/profile': typeof SettingsProfileRoute
+  '/settings/workspace': typeof SettingsWorkspaceRoute
   '/tools/$toolId': typeof ToolsToolIdRoute
   '/apis': typeof ApisIndexRoute
   '/automation': typeof AutomationIndexRoute
@@ -108,7 +155,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
+  '/settings': typeof SettingsRouteWithChildren
   '/setup': typeof SetupRoute
+  '/settings/about': typeof SettingsAboutRoute
+  '/settings/environments': typeof SettingsEnvironmentsRoute
+  '/settings/members': typeof SettingsMembersRoute
+  '/settings/profile': typeof SettingsProfileRoute
+  '/settings/workspace': typeof SettingsWorkspaceRoute
   '/tools/$toolId': typeof ToolsToolIdRoute
   '/apis/': typeof ApisIndexRoute
   '/automation/': typeof AutomationIndexRoute
@@ -123,7 +176,13 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite'
     | '/login'
+    | '/settings'
     | '/setup'
+    | '/settings/about'
+    | '/settings/environments'
+    | '/settings/members'
+    | '/settings/profile'
+    | '/settings/workspace'
     | '/tools/$toolId'
     | '/apis/'
     | '/automation/'
@@ -137,6 +196,11 @@ export interface FileRouteTypes {
     | '/accept-invite'
     | '/login'
     | '/setup'
+    | '/settings/about'
+    | '/settings/environments'
+    | '/settings/members'
+    | '/settings/profile'
+    | '/settings/workspace'
     | '/tools/$toolId'
     | '/apis'
     | '/automation'
@@ -149,7 +213,13 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite'
     | '/login'
+    | '/settings'
     | '/setup'
+    | '/settings/about'
+    | '/settings/environments'
+    | '/settings/members'
+    | '/settings/profile'
+    | '/settings/workspace'
     | '/tools/$toolId'
     | '/apis/'
     | '/automation/'
@@ -163,13 +233,13 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcceptInviteRoute: typeof AcceptInviteRoute
   LoginRoute: typeof LoginRoute
+  SettingsRoute: typeof SettingsRouteWithChildren
   SetupRoute: typeof SetupRoute
   ToolsToolIdRoute: typeof ToolsToolIdRoute
   ApisIndexRoute: typeof ApisIndexRoute
   AutomationIndexRoute: typeof AutomationIndexRoute
   HelpIndexRoute: typeof HelpIndexRoute
   RunsIndexRoute: typeof RunsIndexRoute
-  SettingsIndexRoute: typeof SettingsIndexRoute
   TestsIndexRoute: typeof TestsIndexRoute
 }
 
@@ -194,6 +264,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -233,10 +310,45 @@ declare module '@tanstack/react-router' {
     }
     '/settings/': {
       id: '/settings/'
-      path: '/settings'
+      path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof SettingsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/about': {
+      id: '/settings/about'
+      path: '/about'
+      fullPath: '/settings/about'
+      preLoaderRoute: typeof SettingsAboutRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/environments': {
+      id: '/settings/environments'
+      path: '/environments'
+      fullPath: '/settings/environments'
+      preLoaderRoute: typeof SettingsEnvironmentsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/members': {
+      id: '/settings/members'
+      path: '/members'
+      fullPath: '/settings/members'
+      preLoaderRoute: typeof SettingsMembersRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/profile': {
+      id: '/settings/profile'
+      path: '/profile'
+      fullPath: '/settings/profile'
+      preLoaderRoute: typeof SettingsProfileRouteImport
+      parentRoute: typeof SettingsRoute
+    }
+    '/settings/workspace': {
+      id: '/settings/workspace'
+      path: '/workspace'
+      fullPath: '/settings/workspace'
+      preLoaderRoute: typeof SettingsWorkspaceRouteImport
+      parentRoute: typeof SettingsRoute
     }
     '/tests/': {
       id: '/tests/'
@@ -255,17 +367,39 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface SettingsRouteChildren {
+  SettingsAboutRoute: typeof SettingsAboutRoute
+  SettingsEnvironmentsRoute: typeof SettingsEnvironmentsRoute
+  SettingsMembersRoute: typeof SettingsMembersRoute
+  SettingsProfileRoute: typeof SettingsProfileRoute
+  SettingsWorkspaceRoute: typeof SettingsWorkspaceRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+}
+
+const SettingsRouteChildren: SettingsRouteChildren = {
+  SettingsAboutRoute: SettingsAboutRoute,
+  SettingsEnvironmentsRoute: SettingsEnvironmentsRoute,
+  SettingsMembersRoute: SettingsMembersRoute,
+  SettingsProfileRoute: SettingsProfileRoute,
+  SettingsWorkspaceRoute: SettingsWorkspaceRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+}
+
+const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
+  SettingsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcceptInviteRoute: AcceptInviteRoute,
   LoginRoute: LoginRoute,
+  SettingsRoute: SettingsRouteWithChildren,
   SetupRoute: SetupRoute,
   ToolsToolIdRoute: ToolsToolIdRoute,
   ApisIndexRoute: ApisIndexRoute,
   AutomationIndexRoute: AutomationIndexRoute,
   HelpIndexRoute: HelpIndexRoute,
   RunsIndexRoute: RunsIndexRoute,
-  SettingsIndexRoute: SettingsIndexRoute,
   TestsIndexRoute: TestsIndexRoute,
 }
 export const routeTree = rootRouteImport
