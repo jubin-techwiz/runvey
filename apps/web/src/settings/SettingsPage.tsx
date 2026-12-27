@@ -1,21 +1,30 @@
 import type { ReactNode } from 'react';
 import { useDocumentTitle } from '@/lib/document-title.ts';
+import { cn } from '@/lib/utils.ts';
 
 // One Settings section: its title, a line about what it covers, and its content.
 export function SettingsPage({
   title,
   description,
   actions,
+  wide = false,
   children,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
+  // Two-column sections (a list beside an editor) get more room.
+  wide?: boolean;
   children: ReactNode;
 }) {
   useDocumentTitle(`${title} · Settings`);
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-6 md:px-8">
+    <div
+      className={cn(
+        'mx-auto flex w-full flex-col gap-6 px-6 py-6 md:px-8',
+        wide ? 'max-w-5xl' : 'max-w-3xl',
+      )}
+    >
       <header className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold tracking-tight text-text">{title}</h1>
