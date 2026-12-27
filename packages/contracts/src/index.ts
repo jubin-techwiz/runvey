@@ -69,6 +69,7 @@ export {
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
 export { HealthResponse, ReadyResponse } from './health.ts';
 export { buildOpenApiDocument, type OpenApiDocument } from './openapi.ts';
+export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, passwordProblem } from './password-rules.ts';
 export {
   AddMemberRequest,
   CreateInvitationRequest,

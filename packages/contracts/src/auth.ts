@@ -39,7 +39,7 @@ export type AuthState = z.infer<typeof AuthState>;
 
 export const SetupRequest = z
   .object({
-    setupCode: z.string().trim().min(1).max(64),
+    setupCode: z.string().trim().min(1, 'Enter the setup code').max(64),
     username: Username,
     displayName: DisplayName,
     password: Password,
