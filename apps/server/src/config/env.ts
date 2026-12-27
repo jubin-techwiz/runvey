@@ -1,4 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+// The web build sits beside the server in the monorepo: apps/server/dist/config → apps/web/dist.
+export function webDistDirFrom(moduleUrl: string): string {
+  return fileURLToPath(new URL('../../../web/dist', moduleUrl));
+}
 
 const LogLevel = z.enum(['fatal', 'error', 'warn', 'info', 'debug']);
 
@@ -12,7 +18,7 @@ const EnvSchema = z.object({
   WEB_DIST_DIR: z
     .string()
     .min(1)
-    .default(new URL('../../../web/dist', import.meta.url).pathname),
+    .default(webDistDirFrom(import.meta.url)),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

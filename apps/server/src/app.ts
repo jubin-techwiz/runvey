@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import express, { type Express, Router } from 'express';
+import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env.ts';
 import { createLogger } from './logger.ts';
@@ -14,6 +15,8 @@ export type CreateAppOptions = {
   startedAt?: number;
   // Mounts extra routes on the /api router before the API 404 and error handlers.
   extend?: (api: Router) => void;
+  // Where logs go; standard output when omitted. Tests pass a collector.
+  logDestination?: DestinationStream;
 };
 
 function packageVersion(): string {
@@ -31,7 +34,7 @@ function packageVersion(): string {
 export function createApp(env: Env, opts: CreateAppOptions = {}): Express {
   const version = opts.version ?? packageVersion();
   const startedAt = opts.startedAt ?? Date.now();
-  const logger = createLogger(env);
+  const logger = createLogger(env, opts.logDestination);
 
   const app = express();
   app.disable('x-powered-by');

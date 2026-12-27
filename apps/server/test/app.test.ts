@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HealthResponse } from '@runvey/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { loadEnv } from '../src/config/env.ts';
+import { loadEnv, webDistDirFrom } from '../src/config/env.ts';
 
 const env = loadEnv({ LOG_LEVEL: 'fatal' });
 
@@ -98,5 +98,67 @@ describe('web serving', () => {
 describe('env', () => {
   it('env rejects bad port', () => {
     expect(() => loadEnv({ PORT: 'abc' })).toThrow(/PORT/);
+  });
+});
+
+describe('web serving edge cases', () => {
+  function webDir(parent = tmpdir()) {
+    const dir = mkdtempSync(join(parent, 'web-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root></div>');
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'assets', 'app-1a2b3c.js'), 'console.log(1)');
+    return dir;
+  }
+  const appFor = (dir: string) =>
+    createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: dir }));
+
+  it('serves the app from a folder inside a dot-directory', async () => {
+    const hidden = mkdtempSync(join(tmpdir(), '.hidden-'));
+    const res = await request(appFor(webDir(hidden)))
+      .get('/runs')
+      .set('Accept', 'text/html');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('id=root');
+  });
+
+  it('answers HEAD on a deep link like GET', async () => {
+    const res = await request(appFor(webDir())).head('/runs').set('Accept', 'text/html');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+  });
+
+  it('never caches index.html, and caches hashed assets for good', async () => {
+    const app = appFor(webDir());
+    for (const path of ['/', '/index.html', '/runs']) {
+      const res = await request(app).get(path).set('Accept', 'text/html');
+      expect(res.headers['cache-control'], path).toBe('no-cache');
+    }
+    const asset = await request(app).get('/assets/app-1a2b3c.js');
+    expect(asset.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+  });
+});
+
+describe('logging', () => {
+  it('redacts credentials from request logs', async () => {
+    const lines: string[] = [];
+    const app = createApp(loadEnv({ LOG_LEVEL: 'info' }), {
+      logDestination: { write: (line: string) => lines.push(line) },
+    });
+    await request(app)
+      .get('/api/health')
+      .set('Authorization', 'Basic c2VjcmV0')
+      .set('Cookie', 'sid=topsecret');
+    const out = lines.join('');
+    expect(out).toContain('/api/health');
+    expect(out).not.toContain('c2VjcmV0');
+    expect(out).not.toContain('topsecret');
+  });
+});
+
+describe('env paths', () => {
+  it('decodes the default web folder path', () => {
+    expect(webDistDirFrom('file:///srv/my%20apps/runvey/apps/server/dist/config/env.js')).toBe(
+      '/srv/my apps/runvey/apps/web/dist',
+    );
   });
 });
