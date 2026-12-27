@@ -27,7 +27,7 @@ export function Wordmark() {
   return (
     <span className="flex items-center gap-2">
       <LogoMark />
-      <span className="text-[15px] font-semibold tracking-tight text-text">runvey</span>
+      <span className="text-[15px] font-[650] tracking-[-0.02em] text-text">runvey</span>
     </span>
   );
 }

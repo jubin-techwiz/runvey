@@ -1,4 +1,9 @@
-# Runvey
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/logo-dark.svg">
+    <img src="apps/web/public/logo.svg" alt="Runvey" height="40">
+  </picture>
+</h1>
 
 Runvey is a self-hosted, open-source tool for end-to-end testing of APIs and the browser flows around them, with AI help.
 

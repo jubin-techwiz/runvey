@@ -1,46 +1,47 @@
-/* The only place colours live (ADR-0002). Values are a placeholder until the brand palette is approved. */
+/* The only place colours live (ADR-0002). Runvey brand palette: Tide, chosen by the owner
+   on 2026-12-27 (docs/brand/README.md). Change values here only; the contrast test guards them. */
 :root {
   color-scheme: light;
   --background: #ffffff;
-  --surface: #f8f9fa;
+  --surface: #f6f8f9;
   --surface-raised: #ffffff;
-  --surface-hover: #f1f3f5;
-  --border: #c4c9d0;
-  --text: #111418;
-  --text-muted: #59606a;
-  --accent: #3b5bdb;
+  --surface-hover: #edf1f3;
+  --border: #c3cbd1;
+  --text: #0f1a1f;
+  --text-muted: #53616b;
+  --accent: #0b6e78;
   --accent-foreground: #ffffff;
-  --focus: #3b5bdb;
-  --success: #1e7d3c;
+  --focus: #0b6e78;
+  --success: #2b7a3b;
   --success-foreground: #ffffff;
-  --warning: #a35200;
+  --warning: #9c5200;
   --warning-foreground: #ffffff;
-  --danger: #c92a2a;
+  --danger: #c22b32;
   --danger-foreground: #ffffff;
-  --info: #1864ab;
+  --info: #2f5fa8;
   --info-foreground: #ffffff;
-  --overlay: #11141880;
+  --overlay: #0f1a1f80;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0f1115;
-  --surface: #151820;
-  --surface-raised: #1c2029;
-  --surface-hover: #232836;
-  --border: #3a4150;
-  --text: #eef0f3;
-  --text-muted: #a3abb8;
-  --accent: #8ea2ff;
-  --accent-foreground: #0f1115;
-  --focus: #8ea2ff;
-  --success: #4cc38a;
-  --success-foreground: #0f1115;
-  --warning: #f0a94b;
-  --warning-foreground: #0f1115;
-  --danger: #ff8787;
-  --danger-foreground: #0f1115;
-  --info: #74c0fc;
-  --info-foreground: #0f1115;
+  --background: #0c1215;
+  --surface: #11191d;
+  --surface-raised: #172126;
+  --surface-hover: #1e2a30;
+  --border: #34444c;
+  --text: #e8eef0;
+  --text-muted: #9db0b8;
+  --accent: #4fd1d9;
+  --accent-foreground: #062a2e;
+  --focus: #4fd1d9;
+  --success: #5cc98a;
+  --success-foreground: #0c1215;
+  --warning: #f2b35b;
+  --warning-foreground: #0c1215;
+  --danger: #ff8a8f;
+  --danger-foreground: #0c1215;
+  --info: #8ab4f8;
+  --info-foreground: #0c1215;
   --overlay: #000000a6;
 }
