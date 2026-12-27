@@ -123,6 +123,8 @@ export function TryPanel({
       ...(endpoint ? { apiId: endpoint.id } : {}),
       method,
       url: url.trim(),
+      // Path parameter inputs come with the shared request editor (M2 task 13).
+      pathParams: {},
       headers: toRecord(headers),
       query: toRecord(query),
       ...(body && method !== 'GET' && method !== 'HEAD' ? { body } : {}),

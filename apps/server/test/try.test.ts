@@ -140,6 +140,12 @@ describe('try an endpoint', () => {
     });
   });
 
+  it('path params in try', async () => {
+    const environmentId = await environment();
+    await send({ url: '/pets/{petId}', pathParams: { petId: 'a b' }, environmentId }).expect(200);
+    expect(a.seen[0]?.url).toBe('/pets/a%20b');
+  });
+
   it('uses the selected environment when none is named, and none when null', async () => {
     const environmentId = await environment();
     await owner.put('/api/preferences/environment').send({ environmentId }).expect(200);

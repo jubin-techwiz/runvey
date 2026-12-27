@@ -328,6 +328,11 @@ export const TryRequest = z
     method: HttpMethod,
     // A full URL, or a path joined to the environment's base URL. {{variables}} are filled in.
     url: z.string().trim().min(1, 'Enter a URL or a path.').max(8192),
+    // Values for {name} parts of the URL's path, encoded when sent.
+    pathParams: z
+      .record(z.string().min(1).max(128), z.string().max(8192))
+      .refine((m) => Object.keys(m).length <= 50, 'Use at most 50 path parameters')
+      .default({}),
     headers: z
       .record(HeaderName, HeaderValue)
       .refine((m) => Object.keys(m).length <= 100, 'Use at most 100 headers')

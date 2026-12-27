@@ -1,0 +1,59 @@
+import type { RunStep } from '@runvey/contracts';
+import type { KnownSecrets } from '../security/known-secrets.ts';
+import { isSensitiveName, REDACTED } from '../security/redact.ts';
+import { toCurl } from './curl.ts';
+
+export const HIDDEN_DETAILS = 'Details were hidden because they could not be checked for secrets.';
+
+const redactByName = (headers: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(headers).map(([k, v]) => [k, isSensitiveName(k) && v !== '' ? REDACTED : v]),
+  );
+
+function maskOne(step: RunStep, known: KnownSecrets): RunStep {
+  const scrubbed = known.mask(step);
+  const request = scrubbed.request
+    ? { ...scrubbed.request, headers: redactByName(scrubbed.request.headers) }
+    : null;
+  const response = scrubbed.response
+    ? { ...scrubbed.response, headers: redactByName(scrubbed.response.headers) }
+    : null;
+  return {
+    ...scrubbed,
+    request,
+    response,
+    // Rebuilt from the masked request, so it can't hold what the request no longer shows.
+    curl: request ? toCurl(request) : null,
+    extracted: Object.fromEntries(
+      Object.entries(scrubbed.extracted).map(([k, v]) => [k, isSensitiveName(k) ? REDACTED : v]),
+    ),
+    children: scrubbed.children.map((c) => maskOne(c, known)),
+  };
+}
+
+// What a run may store or stream about a step: credential headers read [REDACTED] and every
+// secret value the run used is scrubbed everywhere. If that can't be done, only the step's name,
+// status and timing are kept (fail closed).
+export function maskStep(step: RunStep, known: KnownSecrets): RunStep {
+  try {
+    return maskOne(step, known);
+  } catch {
+    return {
+      index: step.index,
+      stepId: step.stepId,
+      name: step.name,
+      type: step.type,
+      status: step.status,
+      durationMs: step.durationMs,
+      request: null,
+      response: null,
+      assertions: [],
+      extracted: {},
+      warnings: [],
+      error: HIDDEN_DETAILS,
+      curl: null,
+      poll: null,
+      children: [],
+    };
+  }
+}
