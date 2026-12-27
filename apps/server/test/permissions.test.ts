@@ -5,6 +5,7 @@ import { createApp } from '../src/app.ts';
 import { levelFor, listRoutes, ROUTE_LEVELS, roleAllows } from '../src/auth/permissions.ts';
 import { type AuthTestApp, invitePerson, makeAuthApp, setUpOwner } from './support/auth.ts';
 import { testEnv } from './support/env.ts';
+import { testKeyring } from './support/keyring.ts';
 import { noDb } from './support/no-db.ts';
 
 describe('route permission table', () => {
@@ -33,7 +34,7 @@ describe('route permission table', () => {
   });
 
   it('every api route is listed', () => {
-    const app = createApp(testEnv, { db: noDb });
+    const app = createApp(testEnv, { db: noDb, keyring: testKeyring });
     const routes = listRoutes(app.locals.apiRouter);
     expect(routes.length).toBeGreaterThan(10);
     const unlisted = routes
@@ -43,7 +44,7 @@ describe('route permission table', () => {
   });
 
   it('every listed level is a route', () => {
-    const app = createApp(testEnv, { db: noDb });
+    const app = createApp(testEnv, { db: noDb, keyring: testKeyring });
     const registered = new Set(
       listRoutes(app.locals.apiRouter).map((r) => `${r.method} ${r.path}`),
     );

@@ -6,6 +6,7 @@ import { loadEnv } from '../src/config/env.ts';
 import { type DbHandle, selectRows } from '../src/db/client.ts';
 import { createTestDb } from './support/db.ts';
 import { testEnv } from './support/env.ts';
+import { testKeyring } from './support/keyring.ts';
 
 describe('database', () => {
   let handle: DbHandle;
@@ -25,7 +26,9 @@ describe('database', () => {
   });
 
   it('ready is 200 with a database', async () => {
-    const res = await request(createApp(testEnv, { db: handle })).get('/api/ready');
+    const res = await request(createApp(testEnv, { db: handle, keyring: testKeyring })).get(
+      '/api/ready',
+    );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'ready' });
   });
@@ -35,7 +38,9 @@ describe('readiness without a database', () => {
   it('ready is 503 when the database is down', async () => {
     const down = await createTestDb();
     await down.close();
-    const res = await request(createApp(testEnv, { db: down })).get('/api/ready');
+    const res = await request(createApp(testEnv, { db: down, keyring: testKeyring })).get(
+      '/api/ready',
+    );
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ status: 'not-ready', checks: { database: 'down' } });
   });

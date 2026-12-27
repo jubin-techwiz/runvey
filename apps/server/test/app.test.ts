@@ -8,25 +8,30 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadEnv, webDistDirFrom } from '../src/config/env.ts';
 import { notFound } from '../src/errors.ts';
+import { testKeyring } from './support/keyring.ts';
 import { noDb } from './support/no-db.ts';
 
 const env = loadEnv({ DATABASE_URL: 'pglite:memory', LOG_LEVEL: 'fatal' });
 
 describe('api', () => {
   it('health ok', async () => {
-    const res = await request(createApp(env, { db: noDb, version: '9.9.9' })).get('/api/health');
+    const res = await request(
+      createApp(env, { db: noDb, keyring: testKeyring, version: '9.9.9' }),
+    ).get('/api/health');
     expect(res.status).toBe(200);
     expect(HealthResponse.parse(res.body).version).toBe('9.9.9');
   });
 
   it('openapi served', async () => {
-    const res = await request(createApp(env, { db: noDb })).get('/api/openapi.json');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get(
+      '/api/openapi.json',
+    );
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.1.0');
   });
 
   it('unknown api is json 404', async () => {
-    const res = await request(createApp(env, { db: noDb })).get('/api/nope');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get('/api/nope');
     expect(res.status).toBe(404);
     expect(res.headers['content-type']).toMatch(/application\/json/);
     expect(res.body).toEqual({
@@ -37,6 +42,7 @@ describe('api', () => {
   it('errors never leak stack', async () => {
     const app = createApp(env, {
       db: noDb,
+      keyring: testKeyring,
       extraRouteLevels: { 'GET /boom': 'public' },
       extend: (api) => {
         api.get('/boom', () => {
@@ -51,7 +57,9 @@ describe('api', () => {
   });
 
   it('security headers', async () => {
-    const res = await request(createApp(env, { db: noDb })).get('/api/health');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get(
+      '/api/health',
+    );
     const csp = res.headers['content-security-policy'];
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
@@ -68,7 +76,9 @@ describe('csp', () => {
     const hash = createHash('sha256')
       .update(inline[0] ?? '')
       .digest('base64');
-    const res = await request(createApp(env, { db: noDb })).get('/api/health');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get(
+      '/api/health',
+    );
     expect(res.headers['content-security-policy']).toContain(`script-src 'self' 'sha256-${hash}'`);
   });
 });
@@ -84,7 +94,7 @@ describe('web serving', () => {
         SERVE_WEB: 'true',
         WEB_DIST_DIR: dir,
       }),
-      { db: noDb },
+      { db: noDb, keyring: testKeyring },
     );
     const page = await request(app).get('/tools/diff-studio').set('Accept', 'text/html');
     expect(page.status).toBe(200);
@@ -104,7 +114,7 @@ describe('web serving', () => {
         SERVE_WEB: 'true',
         WEB_DIST_DIR: dir,
       }),
-      { db: noDb },
+      { db: noDb, keyring: testKeyring },
     );
     const page = await request(app).get('/apis').set('Accept', 'text/html');
     expect(page.status).toBe(200);
@@ -137,7 +147,7 @@ describe('web serving edge cases', () => {
         SERVE_WEB: 'true',
         WEB_DIST_DIR: dir,
       }),
-      { db: noDb },
+      { db: noDb, keyring: testKeyring },
     );
 
   it('serves the app from a folder inside a dot-directory', async () => {
@@ -177,7 +187,7 @@ describe('web serving startup', () => {
           SERVE_WEB: 'true',
           WEB_DIST_DIR: empty,
         }),
-        { db: noDb },
+        { db: noDb, keyring: testKeyring },
       ),
     ).toThrow(/index\.html not found/);
   });
@@ -192,7 +202,7 @@ describe('web serving startup', () => {
         SERVE_WEB: 'true',
         WEB_DIST_DIR: dir,
       }),
-      { db: noDb },
+      { db: noDb, keyring: testKeyring },
     );
     writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root>v2</div>');
     const res = await request(app).get('/runs').set('Accept', 'text/html');
@@ -207,6 +217,7 @@ describe('logging', () => {
     const lines: string[] = [];
     const app = createApp(loadEnv({ DATABASE_URL: 'pglite:memory', LOG_LEVEL: 'info' }), {
       db: noDb,
+      keyring: testKeyring,
       logDestination: { write: (line: string) => lines.push(line) },
     });
     await request(app)
@@ -232,6 +243,7 @@ describe('errors', () => {
   it('HttpError becomes the error envelope', async () => {
     const app = createApp(env, {
       db: noDb,
+      keyring: testKeyring,
       extraRouteLevels: { 'GET /missing': 'public' },
       extend: (api) => {
         api.get('/missing', () => {
@@ -247,6 +259,7 @@ describe('errors', () => {
   it('oversized JSON body is 413', async () => {
     const app = createApp(env, {
       db: noDb,
+      keyring: testKeyring,
       extraRouteLevels: { 'POST /echo': 'public' },
       extend: (api) => {
         api.post('/echo', (_req, res) => {

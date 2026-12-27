@@ -18,6 +18,15 @@ export {
   Username,
   UserSummary,
 } from './auth.ts';
+export {
+  CreateEnvironmentRequest,
+  Environment,
+  EnvironmentList,
+  MASKED_VALUE,
+  SelectedEnvironment,
+  UpdateEnvironmentRequest,
+  Variable,
+} from './environments.ts';
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
 export { HealthResponse, ReadyResponse } from './health.ts';
 export { buildOpenApiDocument, type OpenApiDocument } from './openapi.ts';

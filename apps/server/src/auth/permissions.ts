@@ -54,6 +54,14 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'DELETE /workspaces/:id/members/:userId': 'manage',
   'POST /workspaces/:id/invitations': 'manage',
   'GET /users': 'instance',
+  'GET /environments': 'read',
+  'POST /environments': 'write',
+  'GET /environments/:id': 'read',
+  'PATCH /environments/:id': 'write',
+  'DELETE /environments/:id': 'write',
+  // Choosing which environment you work against is yours to do, even as a viewer.
+  'GET /preferences/environment': 'read',
+  'PUT /preferences/environment': 'read',
 };
 
 // The only write an archived workspace accepts.

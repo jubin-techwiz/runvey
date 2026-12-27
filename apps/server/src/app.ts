@@ -16,14 +16,18 @@ import { securityHeaders } from './middleware/security-headers.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
 import { authRouter } from './routes/auth.ts';
+import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
+import type { Keyring } from './security/encryption.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 export type CreateAppOptions = {
   db: DbHandle;
+  // Encrypts stored secrets (see security/encryption.ts): the configured key, from initEncryption.
+  keyring: Keyring;
   // The first-run setup code, while the instance has no accounts (see auth/setup.ts).
   setupCode?: SetupCode;
   // Where security events go; the server log when omitted.
@@ -109,6 +113,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
   api.use(workspacesRouter({ db: opts.db.db, env, audit }));
+  api.use(environmentsRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);

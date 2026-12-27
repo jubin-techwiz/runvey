@@ -47,12 +47,14 @@ const sweep = setInterval(() => {
 }, 10 * 60_000);
 sweep.unref();
 
-const server = createApp(env, { db, sessions, ...(setupCode ? { setupCode } : {}) }).listen(
-  env.PORT,
-  () => {
-    logger.info(`Runvey listening on :${env.PORT}`);
-  },
-);
+const server = createApp(env, {
+  db,
+  keyring,
+  sessions,
+  ...(setupCode ? { setupCode } : {}),
+}).listen(env.PORT, () => {
+  logger.info(`Runvey listening on :${env.PORT}`);
+});
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {

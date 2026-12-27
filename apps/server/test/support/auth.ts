@@ -8,6 +8,7 @@ import { loadEnv } from '../../src/config/env.ts';
 import type { DbHandle } from '../../src/db/client.ts';
 import { createTestDb } from './db.ts';
 import { testEnv } from './env.ts';
+import { testKeyring } from './keyring.ts';
 
 export const OWNER = {
   username: 'owner',
@@ -36,6 +37,7 @@ export async function makeAuthApp(
     : testEnv;
   const app = createApp(env, {
     db,
+    keyring: testKeyring,
     setupCode,
     audit: { record: (e) => events.push(e) },
     ...(extend ? { extend } : {}),
