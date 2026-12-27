@@ -1,0 +1,11 @@
+# Installed by `pnpm install` (the root `prepare` script). See docs/development/hygiene.md.
+pre-commit:
+  commands:
+    banned-terms:
+      run: node scripts/check-banned-terms.mjs --staged
+    secrets:
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+commit-msg:
+  commands:
+    banned-terms:
+      run: node scripts/check-banned-terms.mjs --message-file {1}

@@ -1,0 +1,80 @@
+# Run Runvey in Docker
+
+Runvey ships as one container image. The image holds the API server and the web app, and listens on port 4000.
+
+> **Before the first release** no image is published yet. Build it from this repository with the commands below. From the first release on, `ghcr.io/jubin-techwiz/runvey` carries a tag for each version and `latest`.
+
+## Run it
+
+With Docker Compose, from the repository root:
+
+```sh
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+Open <http://localhost:4000>. The Compose file publishes the port on the loopback address only, so other machines can't reach Runvey until you put a reverse proxy in front of it (see [Security defaults](#security-defaults)). To check that it is healthy:
+
+```sh
+curl http://localhost:4000/api/health
+# {"status":"ok","version":"0.1.0","uptimeSeconds":12}
+```
+
+Without Compose:
+
+```sh
+docker build -t runvey:local .
+docker run -d --name runvey -p 127.0.0.1:4000:4000 --restart unless-stopped runvey:local
+```
+
+## Change the port
+
+The container always listens on 4000 inside. Change the **host** side of the port mapping:
+
+```yaml
+# deploy/docker-compose.yml
+    ports:
+      - "127.0.0.1:8080:4000"   # Runvey on http://localhost:8080
+```
+
+or `docker run -p 127.0.0.1:8080:4000 …`.
+
+To listen on a different port inside the container, for example behind a proxy that expects one, set `PORT` and map to it:
+
+```sh
+docker run -d -e PORT=5000 -p 127.0.0.1:5000:5000 runvey:local
+```
+
+The built-in health check always calls port 4000, so it reports unhealthy if you change `PORT`. Change the port mapping instead where you can.
+
+## Settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PORT` | `4000` | Port the server listens on inside the container. |
+| `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info` or `debug`. Logs are JSON on standard output. |
+| `SERVE_WEB` | `true` in the image | Serve the web app as well as the API. |
+
+## Upgrade
+
+Runvey follows semantic versioning. Read the [changelog](../../CHANGELOG.md) before a major version upgrade.
+
+```sh
+# Compose, using a published image
+RUNVEY_TAG=0.2.0 docker compose -f deploy/docker-compose.yml pull
+RUNVEY_TAG=0.2.0 docker compose -f deploy/docker-compose.yml up -d
+
+# Compose, building from a newer checkout
+git pull
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+Pin `RUNVEY_TAG` to a version in production. `latest` moves with every release.
+
+M0 stores no data, so an upgrade only replaces the container. From M1, Runvey keeps its data in Postgres, and this page will cover backups and migrations.
+
+## Security defaults
+
+- The server runs as the unprivileged user `runvey` (uid 10001). The application files are owned by root and are read-only to that user.
+- The Compose file also makes the container's filesystem read-only, drops all Linux capabilities and blocks privilege escalation. Keep these settings if you write your own Compose file or Kubernetes manifest.
+- The image is built for `linux/amd64` and `linux/arm64`.
+- Put Runvey behind a TLS-terminating reverse proxy before exposing it beyond your machine. M0 has no sign-in. Sign-in arrives in M1.

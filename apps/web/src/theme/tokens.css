@@ -1,0 +1,47 @@
+/* The only place colours live (ADR-0002). Runvey brand palette: Tide, chosen by the owner
+   on 2026-12-27 (docs/brand/README.md). Change values here only; the contrast test guards them. */
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --surface: #f6f8f9;
+  --surface-raised: #ffffff;
+  --surface-hover: #edf1f3;
+  --border: #c3cbd1;
+  --text: #0f1a1f;
+  --text-muted: #53616b;
+  --accent: #0b6e78;
+  --accent-foreground: #ffffff;
+  --focus: #0b6e78;
+  --success: #2b7a3b;
+  --success-foreground: #ffffff;
+  --warning: #9c5200;
+  --warning-foreground: #ffffff;
+  --danger: #c22b32;
+  --danger-foreground: #ffffff;
+  --info: #2f5fa8;
+  --info-foreground: #ffffff;
+  --overlay: #0f1a1f80;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0c1215;
+  --surface: #11191d;
+  --surface-raised: #172126;
+  --surface-hover: #1e2a30;
+  --border: #34444c;
+  --text: #e8eef0;
+  --text-muted: #9db0b8;
+  --accent: #4fd1d9;
+  --accent-foreground: #062a2e;
+  --focus: #4fd1d9;
+  --success: #5cc98a;
+  --success-foreground: #0c1215;
+  --warning: #f2b35b;
+  --warning-foreground: #0c1215;
+  --danger: #ff8a8f;
+  --danger-foreground: #0c1215;
+  --info: #8ab4f8;
+  --info-foreground: #0c1215;
+  --overlay: #000000a6;
+}

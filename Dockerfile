@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1.7
+# Runvey container image: build with pnpm, run only compiled output as a non-root user.
+
+ARG NODE_IMAGE=node:24-bookworm-slim
+
+FROM ${NODE_IMAGE} AS base
+ENV PNPM_HOME=/pnpm \
+    PATH=/pnpm:$PATH \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    CI=true
+RUN corepack enable
+WORKDIR /repo
+
+# Download every package in the lockfile once; later stages install offline from this store.
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm fetch --frozen-lockfile
+
+FROM deps AS build
+COPY . .
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --offline --frozen-lockfile && pnpm build
+# A self-contained server folder with production dependencies only.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm --filter @runvey/server deploy --prod --legacy /out
+
+FROM ${NODE_IMAGE} AS runtime
+LABEL org.opencontainers.image.title="Runvey" \
+      org.opencontainers.image.description="Self-hosted API and browser testing with AI help" \
+      org.opencontainers.image.source="https://github.com/jubin-techwiz/runvey" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+ENV NODE_ENV=production \
+    SERVE_WEB=true \
+    PORT=4000 \
+    WEB_DIST_DIR=/app/web
+RUN groupadd --system --gid 10001 runvey \
+ && useradd --system --uid 10001 --gid runvey --no-create-home --shell /usr/sbin/nologin runvey
+WORKDIR /app
+# Files stay owned by root: the runvey user can read the app but not change it.
+COPY --from=build /out/ ./
+COPY --from=build /repo/apps/web/dist ./web
+COPY LICENSE ./
+USER 10001:10001
+EXPOSE 4000
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/index.js"]
