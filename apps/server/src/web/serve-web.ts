@@ -1,4 +1,5 @@
-import { basename, extname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import express, { type RequestHandler, Router } from 'express';
 
 // Serves the built SPA. Any GET or HEAD for an HTML page without a file extension gets
@@ -15,6 +16,15 @@ const NO_CACHE = 'no-cache';
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 export function serveWeb(distDir: string): Router {
+  // Read once: deep links are served from memory, with no disk access per request.
+  // A missing build is a deployment error, so fail at startup, not on every page.
+  const indexPath = join(distDir, 'index.html');
+  if (!existsSync(indexPath)) {
+    throw new Error(
+      `Web app not built: index.html not found in ${distDir}. Run pnpm build, or set SERVE_WEB=false.`,
+    );
+  }
+  const indexHtml = readFileSync(indexPath, 'utf8');
   const router = Router();
   router.use(
     express.static(distDir, {
@@ -36,8 +46,7 @@ export function serveWeb(distDir: string): Router {
       return;
     }
     res.setHeader('Cache-Control', NO_CACHE);
-    // `root` keeps send's dotfile rule to the request path, not the install folder.
-    res.sendFile('index.html', { root: distDir });
+    res.type('html').send(indexHtml);
   };
   router.use(fallback);
   return router;

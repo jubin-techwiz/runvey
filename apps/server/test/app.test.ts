@@ -59,7 +59,7 @@ describe('api', () => {
 describe('csp', () => {
   it('allows exactly the inline theme script in web/index.html', async () => {
     const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
-    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? '');
+    const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script\s*>/gi)].map((m) => m[1] ?? '');
     expect(inline).toHaveLength(1);
     const hash = createHash('sha256')
       .update(inline[0] ?? '')
@@ -135,6 +135,26 @@ describe('web serving edge cases', () => {
     }
     const asset = await request(app).get('/assets/app-1a2b3c.js');
     expect(asset.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+  });
+});
+
+describe('web serving startup', () => {
+  it('fails fast when the web build is missing', () => {
+    const empty = mkdtempSync(join(tmpdir(), 'web-empty-'));
+    expect(() =>
+      createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: empty })),
+    ).toThrow(/index\.html not found/);
+  });
+
+  it('serves the index read at startup', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'web-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root>v1</div>');
+    const app = createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: dir }));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root>v2</div>');
+    const res = await request(app).get('/runs').set('Accept', 'text/html');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.text).toContain('v1');
   });
 });
 
