@@ -2,7 +2,7 @@
 
 Runvey ships as one container image. The image holds the API server and the web app, and listens on port 4000.
 
-> **Before the first release** no image is published yet. Build it from this repository with the commands below. From the first release on, `ghcr.io/runvey/runvey` carries a tag for each version and `latest`.
+> **Before the first release** no image is published yet. Build it from this repository with the commands below. From the first release on, `ghcr.io/jubin-techwiz/runvey` carries a tag for each version and `latest`.
 
 ## Run it
 

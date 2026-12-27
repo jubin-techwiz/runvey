@@ -28,7 +28,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 FROM ${NODE_IMAGE} AS runtime
 LABEL org.opencontainers.image.title="Runvey" \
       org.opencontainers.image.description="Self-hosted API and browser testing with AI help" \
-      org.opencontainers.image.source="https://github.com/runvey/runvey" \
+      org.opencontainers.image.source="https://github.com/jubin-techwiz/runvey" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 ENV NODE_ENV=production \
     SERVE_WEB=true \

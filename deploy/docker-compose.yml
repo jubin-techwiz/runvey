@@ -2,7 +2,7 @@
 # Usage: docker compose -f deploy/docker-compose.yml up -d
 services:
   runvey:
-    image: ghcr.io/runvey/runvey:${RUNVEY_TAG:-latest}
+    image: ghcr.io/jubin-techwiz/runvey:${RUNVEY_TAG:-latest}
     build: ..
     ports:
       # Loopback only: M0 has no sign-in. Put a TLS reverse proxy in front to share it.
