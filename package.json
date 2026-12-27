@@ -10,12 +10,16 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "test": "vitest run scripts && pnpm -r test",
     "build": "pnpm -r build",
-    "e2e": "playwright test -c e2e/playwright.config.ts"
+    "e2e": "playwright test -c e2e/playwright.config.ts",
+    "hygiene": "node scripts/check-banned-terms.mjs",
+    "prepare": "lefthook install"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "typescript": "5.9.3"
+    "lefthook": "2.3.3",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }
