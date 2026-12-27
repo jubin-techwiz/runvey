@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const PORT = 4100;
+export const STATE_DIR = path.resolve(import.meta.dirname, '.state');
+// The owner's signed-in browser state, saved by the journey and reused by the other specs.
+export const OWNER_STATE = path.join(STATE_DIR, 'owner.json');
+
+export type RunState = { setupCode: string; apiBase: string; apiId?: string };
+
+export function readState(): RunState {
+  return JSON.parse(fs.readFileSync(path.join(STATE_DIR, 'run.json'), 'utf8')) as RunState;
+}
+
+export function writeState(patch: Partial<RunState>): void {
+  const file = path.join(STATE_DIR, 'run.json');
+  fs.writeFileSync(file, JSON.stringify({ ...readState(), ...patch }));
+}

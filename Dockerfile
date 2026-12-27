@@ -33,9 +33,14 @@ LABEL org.opencontainers.image.title="Runvey" \
 ENV NODE_ENV=production \
     SERVE_WEB=true \
     PORT=4000 \
-    WEB_DIST_DIR=/app/web
+    WEB_DIST_DIR=/app/web \
+    RUNVEY_DATA_DIR=/data
 RUN groupadd --system --gid 10001 runvey \
- && useradd --system --uid 10001 --gid runvey --no-create-home --shell /usr/sbin/nologin runvey
+ && useradd --system --uid 10001 --gid runvey --no-create-home --shell /usr/sbin/nologin runvey \
+ && mkdir /data && chown runvey:runvey /data && chmod 700 /data
+# The only place the server writes (files and, if none is configured, the encryption key).
+# Mount a named volume here and back it up with the database.
+VOLUME ["/data"]
 WORKDIR /app
 # Files stay owned by root: the runvey user can read the app but not change it.
 COPY --from=build /out/ ./

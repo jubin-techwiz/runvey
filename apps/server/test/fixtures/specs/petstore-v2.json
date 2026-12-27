@@ -1,0 +1,100 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Petstore (Swagger 2.0)", "version": "1.0.0" },
+  "host": "petstore.example.test",
+  "basePath": "/v2",
+  "schemes": ["https"],
+  "securityDefinitions": {
+    "api_key": { "type": "apiKey", "name": "api_key", "in": "header" }
+  },
+  "security": [{ "api_key": [] }],
+  "paths": {
+    "/pet": {
+      "post": {
+        "tags": ["pet"],
+        "operationId": "addPet",
+        "summary": "Add a pet",
+        "consumes": ["application/json"],
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": { "$ref": "#/definitions/Pet" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "Added", "schema": { "$ref": "#/definitions/Pet" } }
+        }
+      },
+      "put": {
+        "tags": ["pet"],
+        "operationId": "updatePet",
+        "summary": "Update a pet",
+        "parameters": [
+          {
+            "in": "body",
+            "name": "body",
+            "required": true,
+            "schema": { "$ref": "#/definitions/Pet" }
+          }
+        ],
+        "responses": { "200": { "description": "Updated" } }
+      }
+    },
+    "/pet/{petId}": {
+      "parameters": [{ "name": "petId", "in": "path", "required": true, "type": "integer" }],
+      "get": {
+        "tags": ["pet"],
+        "operationId": "getPetById",
+        "summary": "Find a pet by id",
+        "responses": {
+          "200": { "description": "The pet", "schema": { "$ref": "#/definitions/Pet" } },
+          "404": { "description": "No such pet" }
+        }
+      },
+      "delete": {
+        "tags": ["pet"],
+        "operationId": "deletePet",
+        "responses": { "204": { "description": "Deleted" } }
+      }
+    },
+    "/pet/{petId}/photo": {
+      "post": {
+        "tags": ["pet"],
+        "operationId": "uploadPhoto",
+        "consumes": ["multipart/form-data"],
+        "parameters": [
+          { "name": "petId", "in": "path", "required": true, "type": "integer" },
+          { "name": "file", "in": "formData", "type": "file" }
+        ],
+        "responses": { "200": { "description": "Uploaded" } }
+      }
+    },
+    "/store/inventory": {
+      "get": {
+        "tags": ["store"],
+        "operationId": "getInventory",
+        "parameters": [
+          { "name": "status", "in": "query", "type": "string", "enum": ["available", "sold"] }
+        ],
+        "responses": { "200": { "description": "Counts by status" } }
+      }
+    }
+  },
+  "definitions": {
+    "Category": {
+      "type": "object",
+      "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+    },
+    "Pet": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string", "example": "Rex" },
+        "category": { "$ref": "#/definitions/Category" }
+      }
+    }
+  }
+}

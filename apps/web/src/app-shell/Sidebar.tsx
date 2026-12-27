@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { LogoMark, Wordmark } from './Logo.tsx';
 import { NavList } from './NavList.tsx';
+import { SettingsNav, useInSettings } from './SettingsNav.tsx';
 
 const STORAGE_KEY = 'runvey.sidebar';
 
@@ -26,6 +27,17 @@ export function Sidebar() {
     }
   };
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const inSettings = useInSettings();
+  if (inSettings) {
+    return (
+      <aside className="hidden w-56 shrink-0 flex-col gap-3 border-r bg-surface p-2 md:flex">
+        <div className="flex h-9 items-center px-1.5">
+          <Wordmark />
+        </div>
+        <SettingsNav />
+      </aside>
+    );
+  }
   return (
     <aside
       className={cn(

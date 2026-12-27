@@ -31,7 +31,23 @@ pnpm build
 pnpm e2e
 ```
 
+`pnpm test` runs the server's database tests on embedded PGlite. Set `TEST_DATABASE_URL` to an empty Postgres database to run them on Postgres, as CI does. `pnpm e2e` builds Runvey and starts it on port 4100. It uses an in-memory database unless `E2E_DATABASE_URL` names an empty Postgres database.
+
 Hooks installed by `pnpm install` check every commit for secrets and banned terms; see [docs/development/hygiene.md](docs/development/hygiene.md).
+
+## Run from source
+
+The server needs a database. Start Postgres, then the server and the web app:
+
+```bash
+docker run -d --name runvey-dev-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=runvey -e POSTGRES_PASSWORD=runvey -e POSTGRES_DB=runvey postgres:18-alpine
+cp apps/server/.env.example apps/server/.env   # DATABASE_URL points at that database
+pnpm --filter @runvey/server dev               # API on http://localhost:4000
+pnpm --filter @runvey/web dev                  # web app on http://localhost:5173
+```
+
+Until the owner account exists, the server log prints a line ending in `Setup code: …`. Open <http://localhost:5173> and enter that code. To try Runvey without Postgres, set `DATABASE_URL=pglite:memory` in `apps/server/.env`; everything is lost when the server stops.
 
 ## Decisions
 

@@ -1,11 +1,10 @@
 import { createDocument } from 'zod-openapi';
-import { ErrorEnvelope } from './errors.ts';
-import { HealthResponse } from './health.ts';
-
-const errorResponse = {
-  description: 'Error',
-  content: { 'application/json': { schema: ErrorEnvelope } },
-};
+import { apisPaths } from './apis-paths.ts';
+import { authPaths } from './auth-paths.ts';
+import { environmentsPaths } from './environments-paths.ts';
+import { HealthResponse, ReadyResponse } from './health.ts';
+import { errorResponse } from './openapi-helpers.ts';
+import { workspacesPaths } from './workspaces-paths.ts';
 
 export type OpenApiDocument = ReturnType<typeof createDocument>;
 
@@ -14,6 +13,10 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
     openapi: '3.1.0',
     info: { title: 'Runvey API', version: opts.version },
     paths: {
+      ...authPaths,
+      ...workspacesPaths,
+      ...environmentsPaths,
+      ...apisPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',
@@ -23,6 +26,21 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
               content: { 'application/json': { schema: HealthResponse } },
             },
             default: errorResponse,
+          },
+        },
+      },
+      '/api/ready': {
+        get: {
+          summary: 'Readiness check: the database answers',
+          responses: {
+            '200': {
+              description: 'Ready to serve requests',
+              content: { 'application/json': { schema: ReadyResponse } },
+            },
+            '503': {
+              description: 'A dependency is down',
+              content: { 'application/json': { schema: ReadyResponse } },
+            },
           },
         },
       },

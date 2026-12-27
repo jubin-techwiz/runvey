@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderShell } from '@/test/render.tsx';
+import { renderApp, renderShell } from '@/test/render.tsx';
 
 describe('AppShell', () => {
   beforeEach(() => {
@@ -115,10 +115,12 @@ describe('focus returns after an overlay closes', () => {
   });
 
   it('mobile drawer holds the workspace and environment controls', async () => {
-    await renderShell('/');
-    await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    await renderApp('/');
+    await userEvent.click(await screen.findByRole('button', { name: 'Menu' }));
     const drawer = await screen.findByRole('dialog', { name: 'Runvey' });
-    expect(within(drawer).getByRole('button', { name: 'Workspace: Personal' })).toBeInTheDocument();
+    expect(
+      await within(drawer).findByRole('button', { name: 'Workspace: Personal' }),
+    ).toBeInTheDocument();
     expect(
       within(drawer).getByRole('button', { name: 'Environment: No environment' }),
     ).toBeInTheDocument();

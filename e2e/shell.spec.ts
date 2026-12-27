@@ -1,4 +1,4 @@
-import { expect, PAGES, test, useStoredTheme } from './fixtures.ts';
+import { expect, PAGES, test, useStoredTheme, watchCsp } from './fixtures.ts';
 
 test('theme applies before first paint', async ({ page }) => {
   await useStoredTheme(page, 'dark');
@@ -10,11 +10,7 @@ test('theme applies before first paint', async ({ page }) => {
 });
 
 test('no content security policy violations', async ({ page }) => {
-  const violations: string[] = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error' && /Content Security Policy/i.test(msg.text()))
-      violations.push(msg.text());
-  });
+  const violations = watchCsp(page);
   for (const path of PAGES) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

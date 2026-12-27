@@ -1,0 +1,132 @@
+import { z } from 'zod';
+
+// Hidden values are shown and sent back as this. Sending it back keeps the saved value.
+export const MASKED_VALUE = '***';
+
+const MAX_VALUE = 65_536;
+
+export const Variable = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .regex(
+        /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/,
+        'Start with a letter or _, then letters, digits, _ . or -',
+      ),
+    value: z.string().max(MAX_VALUE),
+    // Hidden after saving: shown as *** and sent only to the environment's own hosts.
+    secret: z.boolean().default(false),
+  })
+  .meta({ id: 'Variable' });
+export type Variable = z.infer<typeof Variable>;
+
+const Variables = z
+  .array(Variable)
+  .max(200)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    for (const v of list) {
+      if (seen.has(v.name)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Each variable needs a different name: "${v.name}" is used twice.`,
+        });
+        return;
+      }
+      seen.add(v.name);
+    }
+  });
+
+// RFC 9110 token for the name; no line breaks in the value (they would inject headers).
+export const HeaderName = z
+  .string()
+  .regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/, 'Not a valid header name');
+export const HeaderValue = z
+  .string()
+  .max(8192)
+  .regex(/^[^\r\n]*$/, 'A header value cannot contain line breaks');
+
+const Headers = z
+  .record(HeaderName, HeaderValue)
+  .refine((m) => Object.keys(m).length <= 50, 'Use at most 50 default headers');
+
+const BaseUrl = z.union([
+  z.literal(''),
+  z.url({ protocol: /^https?$/, error: 'Use an http:// or https:// address' }),
+]);
+
+const Name = z.string().trim().min(1, 'Give the environment a name.').max(80);
+
+const TrustedHosts = z.array(z.string().trim().min(1).max(253)).max(50);
+
+export const Environment = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    baseUrl: z.string(),
+    variables: z.array(Variable),
+    defaultHeaders: z.record(z.string(), z.string()),
+    requestTimeoutMs: z.number().int().nullable(),
+    allowInsecureTls: z.boolean(),
+    trustedHosts: z.array(z.string()),
+    protected: z.boolean(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .meta({ id: 'Environment' });
+export type Environment = z.infer<typeof Environment>;
+
+export const EnvironmentList = z
+  .object({ environments: z.array(Environment) })
+  .meta({ id: 'EnvironmentList' });
+export type EnvironmentList = z.infer<typeof EnvironmentList>;
+
+const fields = {
+  baseUrl: BaseUrl,
+  variables: Variables,
+  defaultHeaders: Headers,
+  // Overrides the 30-second default for every request against this environment.
+  requestTimeoutMs: z.number().int().min(100).max(600_000).nullable(),
+  // Skip TLS certificate checks: internal or self-signed APIs only.
+  allowInsecureTls: z.boolean(),
+  trustedHosts: TrustedHosts,
+  protected: z.boolean(),
+};
+
+export const CreateEnvironmentRequest = z
+  .object({
+    name: Name,
+    baseUrl: fields.baseUrl.default(''),
+    variables: fields.variables.default([]),
+    defaultHeaders: fields.defaultHeaders.default({}),
+    requestTimeoutMs: fields.requestTimeoutMs.default(null),
+    allowInsecureTls: fields.allowInsecureTls.default(false),
+    trustedHosts: fields.trustedHosts.default([]),
+    protected: fields.protected.default(false),
+  })
+  .meta({ id: 'CreateEnvironmentRequest' });
+export type CreateEnvironmentRequest = z.infer<typeof CreateEnvironmentRequest>;
+
+// Only the fields sent change. Values sent as *** keep their saved value.
+export const UpdateEnvironmentRequest = z
+  .object({
+    name: Name.optional(),
+    baseUrl: fields.baseUrl.optional(),
+    variables: fields.variables.optional(),
+    defaultHeaders: fields.defaultHeaders.optional(),
+    requestTimeoutMs: fields.requestTimeoutMs.optional(),
+    allowInsecureTls: fields.allowInsecureTls.optional(),
+    trustedHosts: fields.trustedHosts.optional(),
+    protected: fields.protected.optional(),
+    // The updatedAt of the copy being edited. When it is no longer current, the save is refused
+    // (412) instead of overwriting someone else's changes.
+    expectedUpdatedAt: z.iso.datetime().optional(),
+  })
+  .meta({ id: 'UpdateEnvironmentRequest' });
+export type UpdateEnvironmentRequest = z.infer<typeof UpdateEnvironmentRequest>;
+
+export const SelectedEnvironment = z
+  .object({ environmentId: z.string().nullable() })
+  .meta({ id: 'SelectedEnvironment' });
+export type SelectedEnvironment = z.infer<typeof SelectedEnvironment>;

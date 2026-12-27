@@ -2,19 +2,52 @@ import { readFileSync } from 'node:fs';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
-import type { Env } from './config/env.ts';
+import { type AuditSink, logAuditSink } from './auth/audit.ts';
+import { LoginThrottle } from './auth/login-throttle.ts';
+import { authenticate, originCheck } from './auth/middleware.ts';
+import { authorize, type Level } from './auth/permissions.ts';
+import { SessionService } from './auth/sessions.ts';
+import type { SetupCode } from './auth/setup.ts';
+import { type Env, netPolicyFrom } from './config/env.ts';
+import type { DbHandle } from './db/client.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
+import { SessionRepository } from './repositories/session-repository.ts';
+import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
+import { authRouter } from './routes/auth.ts';
+import { catalogRouter } from './routes/catalog.ts';
+import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
+import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
+import { readyRouter } from './routes/ready.ts';
+import { tryRouter } from './routes/try.ts';
+import { workspacesRouter } from './routes/workspaces.ts';
+import type { Keyring } from './security/encryption.ts';
+import { createNetGuard } from './security/net-guard.ts';
 import { serveWeb } from './web/serve-web.ts';
 
+// The routes mounted with a larger body parser after authorization (prefixes, as Express matches).
+const LARGE_BODY_PATH = /^\/api\/(imports|try|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
+
 export type CreateAppOptions = {
+  db: DbHandle;
+  // Encrypts stored secrets (see security/encryption.ts): the configured key, from initEncryption.
+  keyring: Keyring;
+  // The first-run setup code, while the instance has no accounts (see auth/setup.ts).
+  setupCode?: SetupCode;
+  // Where security events go; the server log when omitted.
+  audit?: AuditSink;
+  // Shared with the session sweep in index.ts; created here when omitted.
+  sessions?: SessionService;
   version?: string;
   startedAt?: number;
   // Mounts extra routes on the /api router before the API 404 and error handlers.
   extend?: (api: Router) => void;
+  // The permission levels of the routes `extend` adds (see auth/permissions.ts). Unlisted routes need
+  // instance admin.
+  extraRouteLevels?: Record<string, Level>;
   // Where logs go; standard output when omitted. Tests pass a collector.
   logDestination?: DestinationStream;
 };
@@ -31,15 +64,32 @@ function packageVersion(): string {
     : '0.0.0';
 }
 
-export function createApp(env: Env, opts: CreateAppOptions = {}): Express {
+export function sessionServiceFor(env: Env, db: DbHandle): SessionService {
+  return new SessionService(new SessionRepository(db.db), {
+    idleMs: env.RUNVEY_SESSION_IDLE_MINUTES * 60_000,
+    maxMs: env.RUNVEY_SESSION_MAX_DAYS * 86_400_000,
+  });
+}
+
+export function createApp(env: Env, opts: CreateAppOptions): Express {
   const version = opts.version ?? packageVersion();
   const startedAt = opts.startedAt ?? Date.now();
   const logger = createLogger(env, opts.logDestination);
 
+  const sessions = opts.sessions ?? sessionServiceFor(env, opts.db);
+  const audit = opts.audit ?? logAuditSink(logger);
+  const guard = createNetGuard(netPolicyFrom(env));
+
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', env.RUNVEY_TRUST_PROXY);
   app.use(securityHeaders);
-  app.use(express.json({ limit: '1mb' }));
+  // Every body up to 1 MB, except the routes allowed larger ones: those are read only once the
+  // caller is signed in and allowed (below), so nobody can make Runvey parse 32 MB anonymously.
+  const smallJson = express.json({ limit: '1mb' });
+  app.use((req, res, next) =>
+    LARGE_BODY_PATH.test(req.path) ? next() : smallJson(req, res, next),
+  );
   app.use(
     pinoHttp({
       logger,
@@ -53,11 +103,42 @@ export function createApp(env: Env, opts: CreateAppOptions = {}): Express {
   );
 
   const api = Router();
+  api.use(originCheck(env.RUNVEY_PUBLIC_URL ? [env.RUNVEY_PUBLIC_URL] : []));
   api.use(healthRouter({ version, startedAt }));
+  api.use(readyRouter({ db: opts.db }));
   api.use(openApiRouter({ version }));
+  api.use(authenticate(sessions));
+  api.use(
+    authorize({
+      directory: new WorkspaceDirectory(opts.db.db),
+      apiRouter: api,
+      ...(opts.extraRouteLevels ? { extraLevels: opts.extraRouteLevels } : {}),
+    }),
+  );
+  // Pasted definitions (import, re-import) may be up to 30 MB (MAX_SPEC_BYTES) plus JSON escaping.
+  api.use(['/imports', '/sources/:id/reimport/preview'], express.json({ limit: '32mb' }));
+  // A Try request body may be up to 10 MB.
+  api.use('/try', express.json({ limit: '11mb' }));
+  api.use(
+    authRouter({
+      db: opts.db.db,
+      env,
+      sessions,
+      throttle: new LoginThrottle(),
+      audit,
+      setupCode: opts.setupCode,
+    }),
+  );
+  api.use(workspacesRouter({ db: opts.db.db, env, audit }));
+  api.use(environmentsRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
+  api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
+  api.use(catalogRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
+  api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);
+  // The API router, for the test that every route is in the permission table.
+  app.locals.apiRouter = api;
 
   if (env.SERVE_WEB) app.use(serveWeb(env.WEB_DIST_DIR));
   app.use((_req, res) => {

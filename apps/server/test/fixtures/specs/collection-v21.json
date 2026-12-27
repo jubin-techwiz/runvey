@@ -1,0 +1,71 @@
+{
+  "info": {
+    "_postman_id": "00000000-0000-4000-8000-000000000001",
+    "name": "Orders (Postman)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://orders.example.test" },
+    { "key": "accessToken", "value": "collection-token-value-0001", "type": "secret" },
+    { "key": "pageSize", "value": "20" }
+  ],
+  "item": [
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "List orders",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/orders?page=1&size={{pageSize}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["orders"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "{{pageSize}}" },
+                { "key": "debug", "value": "true", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get order",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/orders/:orderId"
+          }
+        },
+        {
+          "name": "Refunds",
+          "item": [
+            {
+              "name": "Create refund",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "X-Api-Key", "value": "pasted-real-key-0001" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\"orderId\":\"o-1\",\"amount\":10,\"password\":\"hunter2-but-longer\"}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/orders/{{orderId}}/refunds"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ping",
+      "request": { "method": "get", "url": "https://orders.example.test/ping" }
+    }
+  ]
+}

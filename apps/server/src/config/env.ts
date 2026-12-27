@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import type { KeyOptions } from '../security/encryption.ts';
+import type { NetPolicy } from '../security/net-guard.ts';
 
 // The web build sits beside the server in the monorepo: apps/server/dist/config → apps/web/dist.
 export function webDistDirFrom(moduleUrl: string): string {
@@ -8,17 +10,73 @@ export function webDistDirFrom(moduleUrl: string): string {
 
 const LogLevel = z.enum(['fatal', 'error', 'warn', 'info', 'debug']);
 
+const flag = (fallback: 'true' | 'false') =>
+  z
+    .enum(['true', 'false'])
+    .default(fallback)
+    .transform((v) => v === 'true');
+
+// Express's "trust proxy": false, true, a hop count, or a comma-separated list of addresses/subnets.
+const TrustProxy = z
+  .string()
+  .default('false')
+  .transform((v): boolean | number | string => {
+    const value = v.trim();
+    if (value === 'true' || value === 'false') return value === 'true';
+    if (/^\d+$/.test(value)) return Number(value);
+    return value;
+  });
+
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   LOG_LEVEL: LogLevel.default('info'),
-  SERVE_WEB: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
+  SERVE_WEB: flag('false'),
   WEB_DIST_DIR: z
     .string()
     .min(1)
     .default(webDistDirFrom(import.meta.url)),
+  // postgres://… in production; pglite:memory or pglite:<dir> for tests and trying Runvey.
+  DATABASE_URL: z
+    .string({ error: 'Required: a postgres:// URL (or pglite: for local use)' })
+    .regex(
+      /^(postgres(ql)?:\/\/|pglite:)/,
+      'Must start with postgres://, postgresql:// or pglite:',
+    ),
+  // Files Runvey keeps outside the database: uploaded blobs and, if generated, the encryption key.
+  RUNVEY_DATA_DIR: z.string().min(1).default('./data'),
+  // Outbound requests (see security/net-guard.ts). Cloud-metadata addresses are always refused.
+  RUNVEY_BLOCK_PRIVATE_NETWORKS: flag('false'),
+  RUNVEY_ALLOWED_PRIVATE_HOSTS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  RUNVEY_MAX_RESPONSE_MB: z.coerce.number().positive().max(1024).default(25),
+  // Encryption of stored secrets (see security/encryption.ts). Without either, a key is generated
+  // once in RUNVEY_DATA_DIR.
+  RUNVEY_ENCRYPTION_KEY_FILE: z.string().min(1).optional(),
+  RUNVEY_ENCRYPTION_KEY: z.string().min(1).optional(),
+  RUNVEY_ENCRYPTION_KEY_PREV: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean),
+    ),
+  // Sign-in. Cookies are Secure on HTTPS requests ("auto"), always ("true") or never ("false").
+  RUNVEY_SECURE_COOKIES: z.enum(['auto', 'true', 'false']).default('auto'),
+  // Set when Runvey runs behind a reverse proxy, so client addresses and https are read correctly.
+  RUNVEY_TRUST_PROXY: TrustProxy,
+  // The address people open Runvey at, e.g. https://runvey.example.com. Trusted as a request origin.
+  RUNVEY_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
+  RUNVEY_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(43_200).default(720),
+  RUNVEY_SESSION_MAX_DAYS: z.coerce.number().int().min(1).max(365).default(7),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -32,4 +90,22 @@ export function loadEnv(source: NodeJS.ProcessEnv): Env {
     throw new Error(`Invalid environment: ${problems}`);
   }
   return result.data;
+}
+
+export function netPolicyFrom(env: Env): NetPolicy {
+  return {
+    blockPrivateNetworks: env.RUNVEY_BLOCK_PRIVATE_NETWORKS,
+    allowedPrivateHosts: env.RUNVEY_ALLOWED_PRIVATE_HOSTS,
+    maxResponseBytes: Math.round(env.RUNVEY_MAX_RESPONSE_MB * 1024 * 1024),
+  };
+}
+
+export function keyOptionsFrom(env: Env): KeyOptions {
+  const opts: KeyOptions = {
+    previous: env.RUNVEY_ENCRYPTION_KEY_PREV,
+    dataDir: env.RUNVEY_DATA_DIR,
+  };
+  if (env.RUNVEY_ENCRYPTION_KEY_FILE) opts.keyFile = env.RUNVEY_ENCRYPTION_KEY_FILE;
+  if (env.RUNVEY_ENCRYPTION_KEY) opts.key = env.RUNVEY_ENCRYPTION_KEY;
+  return opts;
 }

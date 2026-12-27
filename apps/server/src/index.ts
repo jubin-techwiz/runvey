@@ -1,16 +1,66 @@
-import { createApp } from './app.ts';
-import { loadEnv } from './config/env.ts';
+// First: switches V8 to a linear-time regex engine on runaway backtracking, before any regex runs.
+import './security/regex-safety.ts';
+import { createApp, sessionServiceFor } from './app.ts';
+import { SetupCode } from './auth/setup.ts';
+import { keyOptionsFrom, loadEnv } from './config/env.ts';
+import { createDb } from './db/client.ts';
+import { migrateDb } from './db/migrate.ts';
 import { createLogger } from './logger.ts';
+import { UserRepository } from './repositories/user-repository.ts';
+import { initEncryption } from './security/encryption.ts';
 
 const env = loadEnv(process.env);
 const logger = createLogger(env);
-const server = createApp(env).listen(env.PORT, () => {
+
+const db = await createDb(env.DATABASE_URL, {
+  onPoolError: (err) => logger.error({ err }, 'database connection error'),
+});
+if (db.kind === 'pglite') {
+  logger.warn('Using the embedded database (pglite:). Use Postgres for real data.');
+}
+await migrateDb(db);
+logger.info('database migrations applied');
+
+const { keyring, source: keySource } = await initEncryption(db, keyOptionsFrom(env));
+if (keySource === 'generated' || keySource === 'data-dir-file') {
+  logger.warn(
+    `Secrets are encrypted with a key stored in ${env.RUNVEY_DATA_DIR}. Back it up with the database, ` +
+      'and set RUNVEY_ENCRYPTION_KEY_FILE to keep the key apart from the data.',
+  );
+}
+logger.info({ keyId: keyring.keyId, keySource }, 'encryption key ready');
+
+// First run: no accounts yet. The code is the proof that whoever creates the owner can read this log.
+let setupCode: SetupCode | undefined;
+if ((await new UserRepository(db.db).count()) === 0) {
+  setupCode = SetupCode.generate();
+  logger.warn(
+    `Runvey is not set up yet. Open it in a browser and enter this code. Setup code: ${setupCode.value}`,
+  );
+}
+
+const sessions = sessionServiceFor(env, db);
+const sweep = setInterval(() => {
+  sessions
+    .sweep()
+    .catch((err: unknown) => logger.warn({ err }, 'could not delete expired sessions'));
+}, 10 * 60_000);
+sweep.unref();
+
+const server = createApp(env, {
+  db,
+  keyring,
+  sessions,
+  ...(setupCode ? { setupCode } : {}),
+}).listen(env.PORT, () => {
   logger.info(`Runvey listening on :${env.PORT}`);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
     logger.info({ signal }, 'shutting down');
-    server.close(() => process.exit(0));
+    server.close(() => {
+      db.close().finally(() => process.exit(0));
+    });
   });
 }

@@ -12,9 +12,15 @@ Runvey is a self-hosted, open-source tool for end-to-end testing of APIs and the
 ## Quick start
 
 ```bash
+echo "RUNVEY_DB_PASSWORD=$(openssl rand -hex 24)" > deploy/.env   # once
 docker compose -f deploy/docker-compose.yml up --build
-# open http://localhost:4000
+# open http://localhost:4000 and enter the setup code from the log:
+docker compose -f deploy/docker-compose.yml logs runvey | grep "Setup code"
 ```
+
+This starts Runvey and its Postgres database. See [Run Runvey in Docker](docs/deployment/docker.md) for settings, backups and upgrades.
+
+To run it from source for development, see [Run from source](CONTRIBUTING.md#run-from-source).
 
 ## Documentation
 

@@ -4,6 +4,7 @@ import { CommandPalette, SearchButton } from '@/command/CommandPalette.tsx';
 import { useHotkey } from '@/lib/hotkeys.ts';
 import { AiPanel } from './AiPanel.tsx';
 import { ALL_NAV, type NavItem } from './nav-items.ts';
+import { useRememberAppLocation } from './SettingsNav.tsx';
 import { ShortcutsDialog } from './ShortcutsDialog.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { SkipLink } from './SkipLink.tsx';
@@ -20,6 +21,7 @@ function NavShortcut({ item }: { item: NavItem }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  useRememberAppLocation();
   return (
     <div className="flex h-full min-h-0 bg-background text-text">
       <SkipLink />

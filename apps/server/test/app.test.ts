@@ -7,24 +7,31 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadEnv, webDistDirFrom } from '../src/config/env.ts';
+import { notFound } from '../src/errors.ts';
+import { testKeyring } from './support/keyring.ts';
+import { noDb } from './support/no-db.ts';
 
-const env = loadEnv({ LOG_LEVEL: 'fatal' });
+const env = loadEnv({ DATABASE_URL: 'pglite:memory', LOG_LEVEL: 'fatal' });
 
 describe('api', () => {
   it('health ok', async () => {
-    const res = await request(createApp(env, { version: '9.9.9' })).get('/api/health');
+    const res = await request(
+      createApp(env, { db: noDb, keyring: testKeyring, version: '9.9.9' }),
+    ).get('/api/health');
     expect(res.status).toBe(200);
     expect(HealthResponse.parse(res.body).version).toBe('9.9.9');
   });
 
   it('openapi served', async () => {
-    const res = await request(createApp(env)).get('/api/openapi.json');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get(
+      '/api/openapi.json',
+    );
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.1.0');
   });
 
   it('unknown api is json 404', async () => {
-    const res = await request(createApp(env)).get('/api/nope');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get('/api/nope');
     expect(res.status).toBe(404);
     expect(res.headers['content-type']).toMatch(/application\/json/);
     expect(res.body).toEqual({
@@ -34,6 +41,9 @@ describe('api', () => {
 
   it('errors never leak stack', async () => {
     const app = createApp(env, {
+      db: noDb,
+      keyring: testKeyring,
+      extraRouteLevels: { 'GET /boom': 'public' },
       extend: (api) => {
         api.get('/boom', () => {
           throw new Error('/secret/path boom');
@@ -47,7 +57,9 @@ describe('api', () => {
   });
 
   it('security headers', async () => {
-    const res = await request(createApp(env)).get('/api/health');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get(
+      '/api/health',
+    );
     const csp = res.headers['content-security-policy'];
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
@@ -64,7 +76,9 @@ describe('csp', () => {
     const hash = createHash('sha256')
       .update(inline[0] ?? '')
       .digest('base64');
-    const res = await request(createApp(env)).get('/api/health');
+    const res = await request(createApp(env, { db: noDb, keyring: testKeyring })).get(
+      '/api/health',
+    );
     expect(res.headers['content-security-policy']).toContain(`script-src 'self' 'sha256-${hash}'`);
   });
 });
@@ -73,7 +87,15 @@ describe('web serving', () => {
   it('spa fallback', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'web-'));
     writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root></div>');
-    const app = createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: dir }));
+    const app = createApp(
+      loadEnv({
+        DATABASE_URL: 'pglite:memory',
+        LOG_LEVEL: 'fatal',
+        SERVE_WEB: 'true',
+        WEB_DIST_DIR: dir,
+      }),
+      { db: noDb, keyring: testKeyring },
+    );
     const page = await request(app).get('/tools/diff-studio').set('Accept', 'text/html');
     expect(page.status).toBe(200);
     expect(page.text).toContain('id=root');
@@ -85,7 +107,15 @@ describe('web serving', () => {
   it('spa fallback serves pages whose path only starts with "api"', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'web-'));
     writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root></div>');
-    const app = createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: dir }));
+    const app = createApp(
+      loadEnv({
+        DATABASE_URL: 'pglite:memory',
+        LOG_LEVEL: 'fatal',
+        SERVE_WEB: 'true',
+        WEB_DIST_DIR: dir,
+      }),
+      { db: noDb, keyring: testKeyring },
+    );
     const page = await request(app).get('/apis').set('Accept', 'text/html');
     expect(page.status).toBe(200);
     expect(page.text).toContain('id=root');
@@ -97,7 +127,7 @@ describe('web serving', () => {
 
 describe('env', () => {
   it('env rejects bad port', () => {
-    expect(() => loadEnv({ PORT: 'abc' })).toThrow(/PORT/);
+    expect(() => loadEnv({ DATABASE_URL: 'pglite:memory', PORT: 'abc' })).toThrow(/PORT/);
   });
 });
 
@@ -110,7 +140,15 @@ describe('web serving edge cases', () => {
     return dir;
   }
   const appFor = (dir: string) =>
-    createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: dir }));
+    createApp(
+      loadEnv({
+        DATABASE_URL: 'pglite:memory',
+        LOG_LEVEL: 'fatal',
+        SERVE_WEB: 'true',
+        WEB_DIST_DIR: dir,
+      }),
+      { db: noDb, keyring: testKeyring },
+    );
 
   it('serves the app from a folder inside a dot-directory', async () => {
     const hidden = mkdtempSync(join(tmpdir(), '.hidden-'));
@@ -142,14 +180,30 @@ describe('web serving startup', () => {
   it('fails fast when the web build is missing', () => {
     const empty = mkdtempSync(join(tmpdir(), 'web-empty-'));
     expect(() =>
-      createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: empty })),
+      createApp(
+        loadEnv({
+          DATABASE_URL: 'pglite:memory',
+          LOG_LEVEL: 'fatal',
+          SERVE_WEB: 'true',
+          WEB_DIST_DIR: empty,
+        }),
+        { db: noDb, keyring: testKeyring },
+      ),
     ).toThrow(/index\.html not found/);
   });
 
   it('serves the index read at startup', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'web-'));
     writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root>v1</div>');
-    const app = createApp(loadEnv({ LOG_LEVEL: 'fatal', SERVE_WEB: 'true', WEB_DIST_DIR: dir }));
+    const app = createApp(
+      loadEnv({
+        DATABASE_URL: 'pglite:memory',
+        LOG_LEVEL: 'fatal',
+        SERVE_WEB: 'true',
+        WEB_DIST_DIR: dir,
+      }),
+      { db: noDb, keyring: testKeyring },
+    );
     writeFileSync(join(dir, 'index.html'), '<!doctype html><div id=root>v2</div>');
     const res = await request(app).get('/runs').set('Accept', 'text/html');
     expect(res.status).toBe(200);
@@ -161,7 +215,9 @@ describe('web serving startup', () => {
 describe('logging', () => {
   it('redacts credentials from request logs', async () => {
     const lines: string[] = [];
-    const app = createApp(loadEnv({ LOG_LEVEL: 'info' }), {
+    const app = createApp(loadEnv({ DATABASE_URL: 'pglite:memory', LOG_LEVEL: 'info' }), {
+      db: noDb,
+      keyring: testKeyring,
       logDestination: { write: (line: string) => lines.push(line) },
     });
     await request(app)
@@ -180,5 +236,42 @@ describe('env paths', () => {
     expect(webDistDirFrom('file:///srv/my%20apps/runvey/apps/server/dist/config/env.js')).toBe(
       '/srv/my apps/runvey/apps/web/dist',
     );
+  });
+});
+
+describe('errors', () => {
+  it('HttpError becomes the error envelope', async () => {
+    const app = createApp(env, {
+      db: noDb,
+      keyring: testKeyring,
+      extraRouteLevels: { 'GET /missing': 'public' },
+      extend: (api) => {
+        api.get('/missing', () => {
+          throw notFound('No such thing.');
+        });
+      },
+    });
+    const res = await request(app).get('/api/missing');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: { code: 'NOT_FOUND', message: 'No such thing.' } });
+  });
+
+  it('oversized JSON body is 413', async () => {
+    const app = createApp(env, {
+      db: noDb,
+      keyring: testKeyring,
+      extraRouteLevels: { 'POST /echo': 'public' },
+      extend: (api) => {
+        api.post('/echo', (_req, res) => {
+          res.json({});
+        });
+      },
+    });
+    const res = await request(app)
+      .post('/api/echo')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ blob: 'x'.repeat(1_100_000) }));
+    expect(res.status).toBe(413);
+    expect(res.body.error.code).toBe('PAYLOAD_TOO_LARGE');
   });
 });
