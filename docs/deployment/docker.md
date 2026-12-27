@@ -76,7 +76,7 @@ The built-in health check always calls port 4000, so it reports unhealthy if you
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info` or `debug`. Logs are JSON on standard output. |
 | `SERVE_WEB` | `true` in the image | Serve the web app as well as the API. |
 | `DATABASE_URL` | required | `postgres://user:password@host:5432/database`. Add `?sslmode=require` for a database across a network. `pglite:memory` runs an embedded, throwaway database for trying Runvey. |
-| `RUNVEY_DATA_DIR` | `./data` (`/data` in Compose) | Files kept outside the database. Mount a volume here and back it up with the database. |
+| `RUNVEY_DATA_DIR` | `/data` in the image (`./data` from source) | Files kept outside the database. Mount a volume here and back it up with the database. |
 | `RUNVEY_BLOCK_PRIVATE_NETWORKS` | `false` | `true` stops Runvey from sending requests to localhost and private networks (10.x, 172.16–31.x, 192.168.x, 100.64/10, fc00::/7). Turn it on when people you don't fully trust can write tests. Cloud-metadata and link-local addresses are always refused. |
 | `RUNVEY_ALLOWED_PRIVATE_HOSTS` | empty | Comma-separated host names that may still reach private addresses while they are blocked, for example `staging.internal,*.corp.example`. |
 | `RUNVEY_MAX_RESPONSE_MB` | `25` | Largest response body Runvey reads from an API under test. |
@@ -152,4 +152,5 @@ docker run --rm -v deploy_runvey-data:/data:ro -v "$PWD":/backup alpine \
 - The Compose file also makes the container's filesystem read-only, drops all Linux capabilities and blocks privilege escalation. Keep these settings if you write your own Compose file or Kubernetes manifest.
 - The image is built for `linux/amd64` and `linux/arm64`.
 - Put Runvey behind a TLS-terminating reverse proxy before exposing it beyond your machine, and set `RUNVEY_PUBLIC_URL`, `RUNVEY_TRUST_PROXY` and `RUNVEY_SECURE_COOKIES=true`.
+- Runvey throttles failed sign-ins itself (per username and client address). Limit the overall request rate per client in that proxy, for example with nginx `limit_req` or the caddy-ratelimit plugin.
 - Everyone signs in. Sessions are kept on the server and end on sign-out, password change, or after the idle and total limits. State-changing requests from other sites are refused. Details: [ADR-0008](../adr/0008-accounts-and-cookie-sessions.md).
