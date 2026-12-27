@@ -26,7 +26,12 @@ const OPS: Record<Assertion['type'], { value: string; label: string }[]> = {
   ],
 };
 
-const NEW_ROW: AssertionDraft = { type: 'status', op: 'equals', jsonPath: '', expected: '200' };
+export const NEW_ASSERTION: AssertionDraft = {
+  type: 'status',
+  op: 'equals',
+  jsonPath: '',
+  expected: '200',
+};
 
 export const draftFromAssertion = (a: Assertion): AssertionDraft => ({
   type: a.type,
@@ -59,7 +64,7 @@ export function assertionFromDraft(d: AssertionDraft): Assertion {
 
 // Switching the check keeps what still makes sense and resets the rest.
 function retype(row: AssertionDraft, type: Assertion['type']): AssertionDraft {
-  if (type === 'status') return { ...NEW_ROW };
+  if (type === 'status') return { ...NEW_ASSERTION };
   if (type === 'contains') return { type, op: '', jsonPath: '', expected: '' };
   return { type, op: 'exists', jsonPath: row.jsonPath, expected: '' };
 }
@@ -68,18 +73,23 @@ function retype(row: AssertionDraft, type: Assertion['type']): AssertionDraft {
 export function AssertionsEditor({
   value,
   onChange,
+  rowLabel = 'Assertion',
+  addLabel = 'Add assertion',
+  emptyText = 'No assertions: the test passes whenever the request gets an answer.',
 }: {
   value: AssertionDraft[];
   onChange: (next: AssertionDraft[]) => void;
+  // Names each row's controls ("Assertion 2 check"), so two editors on one page stay apart.
+  rowLabel?: string;
+  addLabel?: string;
+  emptyText?: string;
 }) {
   const set = (i: number, row: AssertionDraft) =>
     onChange(value.map((r, j) => (j === i ? row : r)));
   return (
     <div className="grid gap-2">
       {value.length === 0 ? (
-        <p className="text-sm text-muted-text">
-          No assertions: the test passes whenever the request gets an answer.
-        </p>
+        <p className="text-sm text-muted-text">{emptyText}</p>
       ) : (
         <div className="hidden grid-cols-[9rem_1fr_9rem_1fr_2.25rem] gap-2 text-xs text-muted-text sm:grid">
           <span>Check</span>
@@ -99,7 +109,7 @@ export function AssertionsEditor({
             className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr_9rem_1fr_2.25rem]"
           >
             <NativeSelect
-              aria-label={`Assertion ${n} check`}
+              aria-label={`${rowLabel} ${n} check`}
               value={row.type}
               onChange={(e) => set(i, retype(row, e.currentTarget.value as Assertion['type']))}
             >
@@ -109,7 +119,7 @@ export function AssertionsEditor({
             </NativeSelect>
             {row.type === 'jsonpath' ? (
               <Input
-                aria-label={`Assertion ${n} JSONPath`}
+                aria-label={`${rowLabel} ${n} JSONPath`}
                 className="font-mono"
                 spellCheck={false}
                 placeholder="$.status"
@@ -123,7 +133,7 @@ export function AssertionsEditor({
             )}
             {ops.length > 0 ? (
               <NativeSelect
-                aria-label={`Assertion ${n} operator`}
+                aria-label={`${rowLabel} ${n} operator`}
                 value={row.op}
                 onChange={(e) => set(i, { ...row, op: e.currentTarget.value })}
               >
@@ -138,7 +148,7 @@ export function AssertionsEditor({
             )}
             {needsExpected ? (
               <Input
-                aria-label={`Assertion ${n} expected`}
+                aria-label={`${rowLabel} ${n} expected`}
                 className="font-mono"
                 spellCheck={false}
                 inputMode={row.type === 'status' ? 'numeric' : undefined}
@@ -152,7 +162,7 @@ export function AssertionsEditor({
               type="button"
               variant="ghost"
               size="icon"
-              aria-label={`Remove assertion ${n}`}
+              aria-label={`Remove ${rowLabel.toLowerCase()} ${n}`}
               onClick={() => onChange(value.filter((_, j) => j !== i))}
             >
               <Trash2 aria-hidden="true" />
@@ -165,10 +175,10 @@ export function AssertionsEditor({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => onChange([...value, { ...NEW_ROW }])}
+          onClick={() => onChange([...value, { ...NEW_ASSERTION }])}
         >
           <Plus aria-hidden="true" />
-          Add assertion
+          {addLabel}
         </Button>
       </div>
     </div>

@@ -22,6 +22,7 @@ export function RunConfirmDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   environment: { name: string } | null;
+  // Empty when there is no single request to name (a suite): url then names what runs.
   method: string;
   url: string;
   // "Send" for Try, "Run" for tests.
@@ -33,7 +34,7 @@ export function RunConfirmDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogTitle className="break-all">
-          Send {method} {url} to {name}?
+          {method ? `Send ${method} ${url} to ${name}?` : `Run ${url} on ${name}?`}
         </AlertDialogTitle>
         <AlertDialogDescription>
           {environment?.name ?? 'This'} is a protected environment. This{' '}

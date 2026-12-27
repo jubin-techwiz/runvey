@@ -8,10 +8,12 @@ import { formErrorMessage } from '@/auth/form-errors.ts';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
 import { useDocumentTitle } from '@/lib/document-title.ts';
+import { SuiteEditor } from '@/suites/SuiteEditor.tsx';
 import { isTestKind, kindLabel } from '@/tests/kind.ts';
 import { TestCaseEditor } from '@/tests/TestCaseEditor.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
+import { WorkflowEditor } from '@/workflows/WorkflowEditor.tsx';
 
 type TestSearch = { kind: TestKind };
 
@@ -53,8 +55,10 @@ function TestPage() {
       />
     );
   }
-  if (kind === 'test-case' && 'request' in test.data)
-    return <TestCaseEditor key={test.data.id} test={test.data} />;
+  const data = test.data;
+  if ('request' in data) return <TestCaseEditor key={data.id} test={data} />;
+  if ('steps' in data) return <WorkflowEditor key={data.id} workflow={data} />;
+  if ('members' in data) return <SuiteEditor key={data.id} suite={data} />;
   return (
     <header className="border-b border-border px-6 py-4">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-text">
