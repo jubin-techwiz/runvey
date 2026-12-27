@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { loadEnv } from '../src/config/env.ts';
-import { type DbHandle, selectRows } from '../src/db/client.ts';
+import { createDb, type DbHandle, selectRows } from '../src/db/client.ts';
 import { createTestDb } from './support/db.ts';
 import { testEnv } from './support/env.ts';
 import { testKeyring } from './support/keyring.ts';
@@ -53,5 +53,22 @@ describe('environment', () => {
 
   it('env rejects an unknown database scheme', () => {
     expect(() => loadEnv({ DATABASE_URL: 'mysql://x' })).toThrow(/DATABASE_URL/);
+  });
+});
+
+describe('pglite on disk', () => {
+  it('creates missing parent directories', async () => {
+    const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const root = mkdtempSync(join(tmpdir(), 'runvey-db-'));
+    const target = join(root, 'data', 'db');
+    try {
+      const handle = await createDb(`pglite:${target}`);
+      await handle.close();
+      expect(existsSync(target)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

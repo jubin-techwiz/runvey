@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { type SQL, sql } from 'drizzle-orm';
 import { drizzle as drizzleNodePg } from 'drizzle-orm/node-postgres';
@@ -29,7 +30,10 @@ const PGLITE_PREFIX = 'pglite:';
 export async function createDb(url: string, opts: CreateDbOptions = {}): Promise<DbHandle> {
   if (url.startsWith(PGLITE_PREFIX)) {
     const target = url.slice(PGLITE_PREFIX.length);
-    const client = target === 'memory' || target === '' ? new PGlite() : new PGlite(target);
+    const inMemory = target === 'memory' || target === '';
+    // PGlite creates only the last directory of the path; a fresh checkout has no ./data yet.
+    if (!inMemory) mkdirSync(target, { recursive: true, mode: 0o700 });
+    const client = inMemory ? new PGlite() : new PGlite(target);
     await client.waitReady;
     const db = drizzlePglite({ client, schema });
     return { db, kind: 'pglite', close: () => client.close() };
