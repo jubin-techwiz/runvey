@@ -12,7 +12,7 @@ With Docker Compose, from the repository root:
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-Open <http://localhost:4000>. To check that it is healthy:
+Open <http://localhost:4000>. The Compose file publishes the port on the loopback address only, so other machines can't reach Runvey until you put a reverse proxy in front of it (see [Security defaults](#security-defaults)). To check that it is healthy:
 
 ```sh
 curl http://localhost:4000/api/health
@@ -23,7 +23,7 @@ Without Compose:
 
 ```sh
 docker build -t runvey:local .
-docker run -d --name runvey -p 4000:4000 --restart unless-stopped runvey:local
+docker run -d --name runvey -p 127.0.0.1:4000:4000 --restart unless-stopped runvey:local
 ```
 
 ## Change the port
@@ -33,15 +33,15 @@ The container always listens on 4000 inside. Change the **host** side of the por
 ```yaml
 # deploy/docker-compose.yml
     ports:
-      - "8080:4000"   # Runvey on http://localhost:8080
+      - "127.0.0.1:8080:4000"   # Runvey on http://localhost:8080
 ```
 
-or `docker run -p 8080:4000 …`.
+or `docker run -p 127.0.0.1:8080:4000 …`.
 
 To listen on a different port inside the container, for example behind a proxy that expects one, set `PORT` and map to it:
 
 ```sh
-docker run -d -e PORT=5000 -p 5000:5000 runvey:local
+docker run -d -e PORT=5000 -p 127.0.0.1:5000:5000 runvey:local
 ```
 
 The built-in health check always calls port 4000, so it reports unhealthy if you change `PORT`. Change the port mapping instead where you can.

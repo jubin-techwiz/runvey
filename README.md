@@ -7,7 +7,7 @@ Runvey is a self-hosted, open-source tool for end-to-end testing of APIs and the
 ## Quick start
 
 ```bash
-docker compose -f deploy/docker-compose.yml up
+docker compose -f deploy/docker-compose.yml up --build
 # open http://localhost:4000
 ```
 

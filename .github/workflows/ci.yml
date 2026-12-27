@@ -33,14 +33,20 @@ jobs:
           node-version-file: .nvmrc
       # Pull requests from forks get no secrets, so the list is empty there and the
       # check is skipped. It guards the maintainers' own commits, which always have it.
-      - name: Banned terms (files and every commit message)
+      - name: Banned terms (files, commit messages, author and committer identities)
         if: github.event.pull_request.head.repo.fork != true
         env:
           RUNVEY_BANNED_TERMS: ${{ secrets.RUNVEY_BANNED_TERMS }}
         run: |
           node scripts/check-banned-terms.mjs
-          git log --format=%B > "$RUNNER_TEMP/commit-messages.txt"
-          node scripts/check-banned-terms.mjs --message-file "$RUNNER_TEMP/commit-messages.txt"
+          git log --format='%an <%ae>%n%cn <%ce>%n%B' > "$RUNNER_TEMP/commit-metadata.txt"
+          node scripts/check-banned-terms.mjs --message-file "$RUNNER_TEMP/commit-metadata.txt"
+      - name: Developer Certificate of Origin sign-off
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-dco.mjs "${BASE_SHA}..${HEAD_SHA}"
       - name: Install gitleaks (checksum verified)
         run: |
           cd "$RUNNER_TEMP"

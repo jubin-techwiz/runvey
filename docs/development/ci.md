@@ -4,7 +4,7 @@ Every pull request and every push to `main` runs the **CI** workflow (`.github/w
 
 | Job | What it checks |
 |---|---|
-| Hygiene | Banned terms in every tracked file and every commit message, then gitleaks over the full git history. The gitleaks binary is a pinned version, verified against its published SHA-256 before it runs. |
+| Hygiene | Banned terms in every tracked file, every commit message and every author and committer name and email. On pull requests, the [DCO](#dco-sign-off) sign-off on every commit. Then gitleaks over the full git history. The gitleaks binary is a pinned version, verified against its published SHA-256 before it runs. |
 | Lint, types, tests, build | `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. |
 | End-to-end and accessibility | `pnpm e2e`: Playwright in desktop and phone-width Chromium, with axe WCAG 2.2 AA checks on every page in light and dark. If it fails, the HTML report and traces are uploaded as the `playwright-report` artifact for 7 days. |
 | Container image | Builds the image for `linux/amd64` and `linux/arm64` without pushing it, then loads the amd64 image and runs `scripts/smoke-image.sh` on it. |
@@ -30,7 +30,24 @@ The banned-terms check reads its list from the repository secret `RUNVEY_BANNED_
 - Set it in **Settings → Secrets and variables → Actions**.
 - Set it again in **Settings → Secrets and variables → Dependabot**. Dependabot's pull requests can only read Dependabot secrets, so without it every Dependabot pull request fails Hygiene.
 - With `CI=true` and an empty list the check exits 2, so a missing secret fails CI instead of passing silently.
-- Pull requests from forks get no secrets, so the banned-terms step is skipped for them. gitleaks still runs. The check exists to protect the maintainers' own commits, and those always come from branches in this repository.
+- Pull requests from forks get no secrets, so the banned-terms step is skipped for them. gitleaks and the DCO check still run. The check exists to protect the maintainers' own commits, and those always come from branches in this repository. Before merging a fork's pull request, a maintainer runs `node scripts/check-banned-terms.mjs` locally on its branch. `main` is checked again on every push.
+
+## DCO sign-off
+
+Runvey uses the Developer Certificate of Origin instead of a contributor licence agreement (see CONTRIBUTING.md). On every pull request, `scripts/check-dco.mjs` checks that each non-merge commit has a `Signed-off-by:` line with the commit author's own email, which is what `git commit -s` adds. To fix a branch that fails it:
+
+```sh
+git rebase --signoff origin/main
+git push --force-with-lease
+```
+
+## Secret: `RELEASE_PLEASE_TOKEN`
+
+GitHub does not start workflows for pull requests opened with the default `GITHUB_TOKEN`. Without this secret, the release pull request gets no CI run and so can never show `CI OK`.
+
+- Create a fine-grained token, or a GitHub App installation token, for this repository only, with **Contents: read and write** and **Pull requests: read and write**. Store it as the Actions secret `RELEASE_PLEASE_TOKEN`.
+- Turn on **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
+- Without the secret the workflow falls back to `GITHUB_TOKEN`. Releases still work, but CI won't run on the release pull request. Push an empty commit to that branch to trigger it.
 
 ## Supply-chain rules for workflows
 
