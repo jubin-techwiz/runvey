@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import type { KeyOptions } from '../security/encryption.ts';
 import type { NetPolicy } from '../security/net-guard.ts';
 
 // The web build sits beside the server in the monorepo: apps/server/dist/config → apps/web/dist.
@@ -44,6 +45,19 @@ const EnvSchema = z.object({
         .filter(Boolean),
     ),
   RUNVEY_MAX_RESPONSE_MB: z.coerce.number().positive().max(1024).default(25),
+  // Encryption of stored secrets (see security/encryption.ts). Without either, a key is generated
+  // once in RUNVEY_DATA_DIR.
+  RUNVEY_ENCRYPTION_KEY_FILE: z.string().min(1).optional(),
+  RUNVEY_ENCRYPTION_KEY: z.string().min(1).optional(),
+  RUNVEY_ENCRYPTION_KEY_PREV: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean),
+    ),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -65,4 +79,14 @@ export function netPolicyFrom(env: Env): NetPolicy {
     allowedPrivateHosts: env.RUNVEY_ALLOWED_PRIVATE_HOSTS,
     maxResponseBytes: Math.round(env.RUNVEY_MAX_RESPONSE_MB * 1024 * 1024),
   };
+}
+
+export function keyOptionsFrom(env: Env): KeyOptions {
+  const opts: KeyOptions = {
+    previous: env.RUNVEY_ENCRYPTION_KEY_PREV,
+    dataDir: env.RUNVEY_DATA_DIR,
+  };
+  if (env.RUNVEY_ENCRYPTION_KEY_FILE) opts.keyFile = env.RUNVEY_ENCRYPTION_KEY_FILE;
+  if (env.RUNVEY_ENCRYPTION_KEY) opts.key = env.RUNVEY_ENCRYPTION_KEY;
+  return opts;
 }

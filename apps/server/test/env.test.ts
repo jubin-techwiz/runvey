@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadEnv, netPolicyFrom } from '../src/config/env.ts';
+import { keyOptionsFrom, loadEnv, netPolicyFrom } from '../src/config/env.ts';
 
 const base = { DATABASE_URL: 'pglite:memory' };
 
@@ -30,5 +30,21 @@ describe('network settings', () => {
     expect(() => loadEnv({ ...base, RUNVEY_BLOCK_PRIVATE_NETWORKS: 'yes' })).toThrow(
       /RUNVEY_BLOCK_PRIVATE_NETWORKS/,
     );
+  });
+});
+
+describe('encryption settings', () => {
+  it('passes the key file, key and previous keys through', () => {
+    const env = loadEnv({
+      ...base,
+      RUNVEY_ENCRYPTION_KEY_FILE: '/run/secrets/runvey-key',
+      RUNVEY_ENCRYPTION_KEY_PREV: 'aa, bb',
+      RUNVEY_DATA_DIR: '/data',
+    });
+    expect(keyOptionsFrom(env)).toEqual({
+      keyFile: '/run/secrets/runvey-key',
+      previous: ['aa', 'bb'],
+      dataDir: '/data',
+    });
   });
 });

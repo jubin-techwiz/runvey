@@ -1,0 +1,123 @@
+import { interpolateString } from '../util/interpolate.ts';
+import { isSensitiveName } from './redact.ts';
+
+// Environment and source credentials (Authorization, API keys, cookies) belong to the hosts they
+// were configured for. A request can name any host: an imported or AI-written request to
+// https://evil.example would otherwise carry the environment's real credentials. So default
+// credential headers are attached only when the target is one of the configured hosts (base URLs)
+// or listed under the environment's trusted hosts.
+
+export type HostPattern = {
+  hostname: string;
+  // null means any port.
+  port: string | null;
+  // "*.example.com" matches subdomains of example.com.
+  wildcard: boolean;
+};
+
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//;
+
+export function parsePattern(raw: string): HostPattern | null {
+  const text = raw.trim().toLowerCase();
+  if (!text) return null;
+  const wildcard = text.startsWith('*.');
+  const candidate = wildcard ? text.slice(2) : text;
+  try {
+    // A full URL, "host", or "host:port".
+    const fullUrl = HAS_SCHEME.test(candidate);
+    const u = new URL(fullUrl ? candidate : `http://${candidate}`);
+    const explicitPort = fullUrl || /:\d+(\/|$)/.test(candidate);
+    // In a full URL the port is part of the identity; URL hides default ports, so recover them.
+    const port = explicitPort
+      ? u.port || (u.protocol === 'https:' ? '443' : u.protocol === 'http:' ? '80' : '')
+      : null;
+    return { hostname: u.hostname, port: port || null, wildcard };
+  } catch {
+    return null;
+  }
+}
+
+function targetOf(url: string): { hostname: string; port: string } | null {
+  try {
+    const u = new URL(url);
+    return {
+      hostname: u.hostname.toLowerCase(),
+      port: u.port || (u.protocol === 'https:' ? '443' : '80'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function isHostAllowed(url: string, patterns: readonly string[]): boolean {
+  const t = targetOf(url);
+  if (!t) return false;
+  return patterns.some((raw) => {
+    const p = parsePattern(raw);
+    if (!p) return false;
+    const nameOk = p.wildcard ? t.hostname.endsWith(`.${p.hostname}`) : t.hostname === p.hostname;
+    return nameOk && (p.port === null || p.port === t.port);
+  });
+}
+
+export type CredentialScope = {
+  environment?: { baseUrl?: string | null; trustedHosts?: readonly string[] };
+  source?: { serviceBaseUrl?: string | null; serviceBaseUrlConfirmed?: boolean };
+  // Environment and source variables only: never request-level values, which could come from an
+  // imported file and redefine {{subdomain}} to make an attacker's host trusted.
+  vars: Record<string, unknown>;
+};
+
+// Hosts that may receive this environment's and source's credentials. undefined when neither is
+// involved (nothing stored to protect); [] when one is but no host is configured (trust nothing).
+// A source base URL seeded from an imported definition is not trusted until a user confirms it,
+// because servers[0].url in an imported file is text anyone could have written.
+export function credentialHostsFor(scope: CredentialScope): string[] | undefined {
+  const { environment, source, vars } = scope;
+  if (!environment && !source) return undefined;
+  return [
+    environment?.baseUrl,
+    source && source.serviceBaseUrlConfirmed !== false ? source.serviceBaseUrl : undefined,
+    ...(environment?.trustedHosts ?? []),
+  ]
+    .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+    .map((v) => interpolateString(v, vars).trim())
+    .filter((v) => v !== '' && parsePattern(v) !== null);
+}
+
+export type GuardedDefaults = {
+  defaults: Record<string, string> | undefined;
+  warnings: string[];
+  // Set when credentials were held back: the host they were not sent to.
+  withheldFor?: string;
+};
+
+// Drops credential-looking default headers when the target is not a trusted host. Headers written
+// on the request itself are the caller's explicit choice and are never touched.
+export function guardDefaultCredentials(
+  url: string,
+  defaults: Record<string, string> | undefined,
+  trustedHosts: readonly string[] | undefined,
+): GuardedDefaults {
+  if (!defaults || !trustedHosts || isHostAllowed(url, trustedHosts))
+    return { defaults, warnings: [] };
+  const kept: Record<string, string> = {};
+  const dropped: string[] = [];
+  for (const [k, v] of Object.entries(defaults)) {
+    if (v && isSensitiveName(k)) dropped.push(k);
+    else kept[k] = v;
+  }
+  if (dropped.length === 0) return { defaults, warnings: [] };
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {}
+  return {
+    defaults: kept,
+    withheldFor: host,
+    warnings: [
+      `${host} is not one of this environment's configured hosts, so its credentials (${dropped.join(', ')}) were not sent there. ` +
+        "If that host is intended, make it the environment's base URL or add it to the trusted hosts.",
+    ],
+  };
+}

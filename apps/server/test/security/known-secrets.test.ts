@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { KnownSecrets } from '../../src/security/known-secrets.ts';
+import { REDACTED } from '../../src/security/redact.ts';
+
+describe('known secrets', () => {
+  it('masks registered values wherever they appear, including JSON-escaped forms', () => {
+    const secrets = new KnownSecrets();
+    secrets.register(['Fixture-Value-91', 'pa"ss-Word9']);
+    expect(secrets.mask({ echo: 'reflected Fixture-Value-91', nested: ['pa"ss-Word9'] })).toEqual({
+      echo: `reflected ${REDACTED}`,
+      nested: [REDACTED],
+    });
+  });
+
+  it('does not register short or ordinary values', () => {
+    const secrets = new KnownSecrets();
+    secrets.register(['abc', 'keep-alive', 'application/json', '{{apiToken}}', 42]);
+    expect(secrets.mask({ a: 'keep-alive', b: 'application/json' })).toEqual({
+      a: 'keep-alive',
+      b: 'application/json',
+    });
+  });
+
+  it('returns the same object when nothing matches', () => {
+    const value = { a: 1 };
+    expect(new KnownSecrets().mask(value)).toBe(value);
+  });
+});

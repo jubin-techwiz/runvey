@@ -70,6 +70,23 @@ The built-in health check always calls port 4000, so it reports unhealthy if you
 | `RUNVEY_BLOCK_PRIVATE_NETWORKS` | `false` | `true` stops Runvey from sending requests to localhost and private networks (10.x, 172.16–31.x, 192.168.x, 100.64/10, fc00::/7). Turn it on when people you don't fully trust can write tests. Cloud-metadata and link-local addresses are always refused. |
 | `RUNVEY_ALLOWED_PRIVATE_HOSTS` | empty | Comma-separated host names that may still reach private addresses while they are blocked, for example `staging.internal,*.corp.example`. |
 | `RUNVEY_MAX_RESPONSE_MB` | `25` | Largest response body Runvey reads from an API under test. |
+| `RUNVEY_ENCRYPTION_KEY_FILE` | unset | File holding the 64-hex-character key that encrypts stored secrets. Preferred: mount it read-only from a secret store, outside the data volume. |
+| `RUNVEY_ENCRYPTION_KEY` | unset | The same key as a variable, if you can't mount a file. |
+| `RUNVEY_ENCRYPTION_KEY_PREV` | empty | Comma-separated retired keys that can still decrypt, while you rotate. |
+
+## The encryption key
+
+Runvey encrypts every stored credential (environment variables, default headers, API source credentials) with AES-256-GCM. If you set neither `RUNVEY_ENCRYPTION_KEY_FILE` nor `RUNVEY_ENCRYPTION_KEY`, Runvey generates a key once in `RUNVEY_DATA_DIR/.encryption-key` and logs a warning. That protects database dumps, but not someone who can read both the database and the data volume.
+
+**If you lose the key, stored secrets can't be recovered.** Back it up with the database, and keep it somewhere else. Runvey records which key encrypted its data and refuses to start with a different one, rather than silently creating a new key.
+
+To make a key:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+To rotate: set the new key, put the old one in `RUNVEY_ENCRYPTION_KEY_PREV`, and restart. New and edited secrets use the new key; existing ones stay readable with the old key. Keep the old key listed until every secret has been saved again.
 
 ## Upgrade
 
