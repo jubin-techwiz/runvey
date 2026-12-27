@@ -31,6 +31,8 @@ export {
   SourceType,
   SpecGroup,
   TagList,
+  TryRequest,
+  TryResponse,
   UpdateApiRequest,
 } from './apis.ts';
 export {
@@ -57,6 +59,8 @@ export {
   CreateEnvironmentRequest,
   Environment,
   EnvironmentList,
+  HeaderName,
+  HeaderValue,
   MASKED_VALUE,
   SelectedEnvironment,
   UpdateEnvironmentRequest,

@@ -4,13 +4,15 @@ import type { Readable } from 'node:stream';
 import zlib from 'node:zlib';
 import { HttpError } from '../errors.ts';
 import type { NetGuard } from './net-guard.ts';
+import { isBenignHeaderName } from './secret-fields.ts';
 
 // The one HTTP client for addresses that come from users. Every hop goes through the net guard:
 // the URL is checked before the request (IP literals) and the resolved address at connect time
 // (the guarded agents), so a redirect to a metadata address is refused like a direct request.
 //
-// Redirects are followed here, not by a library, so each hop is checked and credentials are
-// dropped when a redirect leaves the origin (as browsers and curl do). The size cap counts bytes
+// Redirects are followed here, not by a library, so each hop is checked. When a redirect leaves the
+// origin only harmless headers (Accept, Content-Type…) go along: browsers and curl drop Authorization
+// and Cookie, but a credential can sit in any header (X-Api-Key), so here the default is to drop. The size cap counts bytes
 // after decompression, so a small gzip body can't expand past it. One deadline covers the whole
 // exchange, redirects included.
 
@@ -44,13 +46,13 @@ export type GuardedRequestOptions = {
 
 export type GuardedResponse = {
   status: number;
+  statusMessage: string;
   headers: http.IncomingHttpHeaders;
   body: Buffer;
   truncated: boolean;
   finalUrl: string;
 };
 
-const CREDENTIAL_HEADERS = new Set(['authorization', 'cookie', 'proxy-authorization']);
 const BODY_HEADERS = new Set(['content-type', 'content-length', 'transfer-encoding']);
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
@@ -63,6 +65,20 @@ export function formatBytes(n: number): string {
 const without = (headers: Record<string, string>, drop: Set<string>) =>
   Object.fromEntries(Object.entries(headers).filter(([k]) => !drop.has(k.toLowerCase())));
 
+// What may follow a redirect to another origin.
+const harmlessOnly = (headers: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(headers).filter(
+      ([k]) => isBenignHeaderName(k) || k.toLowerCase() === 'content-length',
+    ),
+  );
+
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${ms} ms`;
+  const s = Math.round(ms / 100) / 10;
+  return s === 1 ? '1 second' : `${s} seconds`;
+}
+
 const hasHeader = (headers: Record<string, string>, name: string) =>
   Object.keys(headers).some((k) => k.toLowerCase() === name);
 
@@ -70,9 +86,7 @@ function describeNetworkError(err: unknown, url: URL, timeoutMs: number): HttpEr
   if (err instanceof HttpError) return err;
   const e = err as NodeJS.ErrnoException;
   if (e?.name === 'AbortError') {
-    return new FetchFailedError(
-      `${url.host} didn't answer within ${Math.round(timeoutMs / 1000)} seconds.`,
-    );
+    return new FetchFailedError(`${url.host} didn't answer within ${formatDuration(timeoutMs)}.`);
   }
   switch (e?.code) {
     case 'ENOTFOUND':
@@ -188,7 +202,7 @@ export async function guardedRequest(
         } catch (err) {
           throw err instanceof HttpError ? err : new FetchFailedError('The redirect is not a URL.');
         }
-        if (next.origin !== url.origin) headers = without(headers, CREDENTIAL_HEADERS);
+        if (next.origin !== url.origin) headers = harmlessOnly(headers);
         if (
           (status === 303 && method !== 'HEAD') ||
           ((status === 301 || status === 302) && method === 'POST')
@@ -208,7 +222,14 @@ export async function guardedRequest(
           opts.maxBytes,
           opts.overflow,
         );
-        return { status, headers: res.headers, body: data, truncated, finalUrl: url.toString() };
+        return {
+          status,
+          statusMessage: res.statusMessage ?? '',
+          headers: res.headers,
+          body: data,
+          truncated,
+          finalUrl: url.toString(),
+        };
       } catch (err) {
         if (err instanceof HttpError) throw err;
         if ((err as Error)?.name === 'AbortError') throw describeNetworkError(err, url, timeoutMs);

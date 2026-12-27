@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Variable } from './environments.ts';
+import { HeaderName, HeaderValue, Variable } from './environments.ts';
 
 export const HttpMethod = z
   .enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
@@ -318,3 +318,56 @@ export const ReimportApplyRequest = z
   })
   .meta({ id: 'ReimportApplyRequest' });
 export type ReimportApplyRequest = z.infer<typeof ReimportApplyRequest>;
+
+// ── Try ──────────────────────────────────────────────────────────────────────
+
+export const TryRequest = z
+  .object({
+    // The catalog endpoint this request is for: its source's variables and headers apply.
+    apiId: z.string().max(64).optional(),
+    method: HttpMethod,
+    // A full URL, or a path joined to the environment's base URL. {{variables}} are filled in.
+    url: z.string().trim().min(1, 'Enter a URL or a path.').max(8192),
+    headers: z
+      .record(HeaderName, HeaderValue)
+      .refine((m) => Object.keys(m).length <= 100, 'Use at most 100 headers')
+      .default({}),
+    query: z
+      .record(z.string().min(1).max(512), z.string().max(8192))
+      .refine((m) => Object.keys(m).length <= 100, 'Use at most 100 query parameters')
+      .default({}),
+    body: z
+      .string()
+      .max(10 * 1024 * 1024)
+      .optional(),
+    // Which environment: this one, none (null), or your selected one (omitted).
+    environmentId: z.string().max(64).nullable().optional(),
+    // Required to send to a protected (production) environment.
+    confirmProduction: z.boolean().optional(),
+  })
+  .meta({ id: 'TryRequest' });
+export type TryRequest = z.infer<typeof TryRequest>;
+
+export const TryResponse = z
+  .object({
+    status: z.number().int(),
+    statusText: z.string(),
+    headers: z.record(z.string(), z.string()),
+    // The response body as text, or base64 when it isn't text (bodyEncoding).
+    body: z.string(),
+    bodyEncoding: z.enum(['text', 'base64']),
+    durationMs: z.number().int().nonnegative(),
+    sizeBytes: z.number().int().nonnegative(),
+    // The body was cut at the configured response size limit.
+    truncated: z.boolean(),
+    // What was sent, after variables and default headers. Secret values show as [REDACTED].
+    request: z.object({
+      method: HttpMethod,
+      url: z.string(),
+      headers: z.record(z.string(), z.string()),
+    }),
+    environmentId: z.string().nullable(),
+    warnings: z.array(z.string()),
+  })
+  .meta({ id: 'TryResponse' });
+export type TryResponse = z.infer<typeof TryResponse>;

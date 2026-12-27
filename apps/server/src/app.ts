@@ -22,6 +22,7 @@ import { healthRouter } from './routes/health.ts';
 import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
+import { tryRouter } from './routes/try.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
 import { createNetGuard } from './security/net-guard.ts';
@@ -82,6 +83,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.use(securityHeaders);
   // Pasted definitions (import, re-import) may be up to 30 MB (MAX_SPEC_BYTES) plus JSON escaping; every other body 1 MB.
   app.use(['/api/imports', '/api/sources/:id/reimport/preview'], express.json({ limit: '32mb' }));
+  // A Try request body may be up to 10 MB.
+  app.use('/api/try', express.json({ limit: '11mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use(
     pinoHttp({
@@ -122,6 +125,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(environmentsRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
   api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(catalogRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
+  api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);

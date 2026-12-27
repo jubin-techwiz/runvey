@@ -70,6 +70,8 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /apis/tags': 'read',
   'GET /apis/:id': 'read',
   'PATCH /apis/:id': 'write',
+  // Sends with the workspace's stored credentials.
+  'POST /try': 'write',
   // Choosing which environment you work against is yours to do, even as a viewer.
   'GET /preferences/environment': 'read',
   'PUT /preferences/environment': 'read',

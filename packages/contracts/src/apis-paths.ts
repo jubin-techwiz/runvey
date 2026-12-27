@@ -12,6 +12,8 @@ import {
   ReimportPreviewRequest,
   SourceList,
   TagList,
+  TryRequest,
+  TryResponse,
   UpdateApiRequest,
 } from './apis.ts';
 import { OkResponse } from './auth.ts';
@@ -130,6 +132,16 @@ export const apisPaths: Paths = {
       requestParams: { path: id },
       requestBody: jsonBody(UpdateApiRequest),
       responses: { '200': json(ApiDefinition, 'Updated'), default: errorResponse },
+    },
+  },
+  '/api/try': {
+    post: {
+      tags: catalogTags,
+      summary: 'Send one request',
+      description:
+        "Fills in the environment's variables and default headers. Credentials go only to the environment's hosts; secret values are masked in the answer. A protected environment needs confirmProduction. Network failures are 400 FETCH_FAILED.",
+      requestBody: jsonBody(TryRequest),
+      responses: { '200': json(TryResponse, 'What the endpoint answered'), default: errorResponse },
     },
   },
 };

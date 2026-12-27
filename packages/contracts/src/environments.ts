@@ -39,14 +39,16 @@ const Variables = z
   });
 
 // RFC 9110 token for the name; no line breaks in the value (they would inject headers).
+export const HeaderName = z
+  .string()
+  .regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/, 'Not a valid header name');
+export const HeaderValue = z
+  .string()
+  .max(8192)
+  .regex(/^[^\r\n]*$/, 'A header value cannot contain line breaks');
+
 const Headers = z
-  .record(
-    z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/, 'Not a valid header name'),
-    z
-      .string()
-      .max(8192)
-      .regex(/^[^\r\n]*$/, 'A header value cannot contain line breaks'),
-  )
+  .record(HeaderName, HeaderValue)
   .refine((m) => Object.keys(m).length <= 50, 'Use at most 50 default headers');
 
 const BaseUrl = z.union([
