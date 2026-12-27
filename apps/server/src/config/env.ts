@@ -19,6 +19,15 @@ const EnvSchema = z.object({
     .string()
     .min(1)
     .default(webDistDirFrom(import.meta.url)),
+  // postgres://… in production; pglite:memory or pglite:<dir> for tests and trying Runvey.
+  DATABASE_URL: z
+    .string({ error: 'Required: a postgres:// URL (or pglite: for local use)' })
+    .regex(
+      /^(postgres(ql)?:\/\/|pglite:)/,
+      'Must start with postgres://, postgresql:// or pglite:',
+    ),
+  // Files Runvey keeps outside the database: uploaded blobs and, if generated, the encryption key.
+  RUNVEY_DATA_DIR: z.string().min(1).default('./data'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

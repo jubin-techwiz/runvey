@@ -31,9 +31,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm build && SERVE_WEB=true PORT=${PORT} node apps/server/dist/index.js`,
+    command: `pnpm build && SERVE_WEB=true PORT=${PORT} DATABASE_URL=${process.env.E2E_DATABASE_URL ?? 'pglite:memory'} node apps/server/dist/index.js`,
     cwd: '..',
-    url: `http://localhost:${PORT}/api/health`,
+    url: `http://localhost:${PORT}/api/ready`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

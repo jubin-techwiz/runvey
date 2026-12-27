@@ -1,30 +1,42 @@
 # Run Runvey in Docker
 
-Runvey ships as one container image. The image holds the API server and the web app, and listens on port 4000.
+Runvey ships as one container image. The image holds the API server and the web app, and listens on port 4000. It stores its data in Postgres 16 or newer; the Compose file runs one for you.
 
 > **Before the first release** no image is published yet. Build it from this repository with the commands below. From the first release on, `ghcr.io/jubin-techwiz/runvey` carries a tag for each version and `latest`.
 
 ## Run it
 
-With Docker Compose, from the repository root:
+With Docker Compose, from the repository root. First give the database a password, once:
 
 ```sh
+echo "RUNVEY_DB_PASSWORD=$(openssl rand -hex 24)" > deploy/.env
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
+
+Keep `deploy/.env`: the database volume only opens with that password. Git ignores the file.
 
 Open <http://localhost:4000>. The Compose file publishes the port on the loopback address only, so other machines can't reach Runvey until you put a reverse proxy in front of it (see [Security defaults](#security-defaults)). To check that it is healthy:
 
 ```sh
-curl http://localhost:4000/api/health
+curl http://localhost:4000/api/health   # liveness: the process runs
 # {"status":"ok","version":"0.1.0","uptimeSeconds":12}
+curl http://localhost:4000/api/ready    # readiness: the database answers
+# {"status":"ready"}
 ```
 
-Without Compose:
+Point load balancers and orchestrator readiness probes at `/api/ready`, and liveness probes at `/api/health`.
+
+Without Compose, against a Postgres you already run:
 
 ```sh
 docker build -t runvey:local .
-docker run -d --name runvey -p 127.0.0.1:4000:4000 --restart unless-stopped runvey:local
+docker run -d --name runvey -p 127.0.0.1:4000:4000 --restart unless-stopped \
+  -e DATABASE_URL=postgres://runvey:PASSWORD@db.internal:5432/runvey \
+  -v runvey-data:/data -e RUNVEY_DATA_DIR=/data \
+  runvey:local
 ```
+
+To try Runvey without Postgres, use `-e DATABASE_URL=pglite:memory`. That embedded database lives in memory and is lost when the container stops, so never use it for real data.
 
 ## Change the port
 
@@ -53,6 +65,8 @@ The built-in health check always calls port 4000, so it reports unhealthy if you
 | `PORT` | `4000` | Port the server listens on inside the container. |
 | `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info` or `debug`. Logs are JSON on standard output. |
 | `SERVE_WEB` | `true` in the image | Serve the web app as well as the API. |
+| `DATABASE_URL` | required | `postgres://user:password@host:5432/database`. Add `?sslmode=require` for a database across a network. `pglite:memory` runs an embedded, throwaway database for trying Runvey. |
+| `RUNVEY_DATA_DIR` | `./data` (`/data` in Compose) | Files kept outside the database. Mount a volume here and back it up with the database. |
 
 ## Upgrade
 
@@ -70,7 +84,23 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 Pin `RUNVEY_TAG` to a version in production. `latest` moves with every release.
 
-M0 stores no data, so an upgrade only replaces the container. From M1, Runvey keeps its data in Postgres, and this page will cover backups and migrations.
+Runvey upgrades its database schema itself when it starts: it applies any new migrations, in order, before it accepts requests. Migrations only move forward, so **back up before every upgrade** (below). To go back to an older version, restore the backup taken before the upgrade.
+
+## Back up and restore
+
+Back up the database and the data volume together.
+
+```sh
+# Database (Compose)
+docker compose -f deploy/docker-compose.yml exec -T postgres \
+  pg_dump -U runvey -d runvey --format=custom > runvey-$(date +%F).dump
+
+# Restore into an empty database
+docker compose -f deploy/docker-compose.yml exec -T postgres \
+  pg_restore -U runvey -d runvey --clean --if-exists < runvey-2026-12-27.dump
+```
+
+Copy the `runvey-data` volume (`RUNVEY_DATA_DIR`) with your usual volume backup tool.
 
 ## Security defaults
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke-tests a built Runvey image: it must become healthy, answer /api/health
-# and serve the web app. Usage: scripts/smoke-image.sh <image>. Exit 0 or 1.
+# and /api/ready (migrations applied), and serve the web app. Usage: scripts/smoke-image.sh <image>. Exit 0 or 1.
 set -euo pipefail
 
 image="${1:-}"
@@ -25,7 +25,8 @@ fail() {
 }
 
 # Publish on a random loopback port so parallel runs and a local server don't clash.
-docker run -d --name "$name" -p 127.0.0.1::4000 "$image" >/dev/null
+# The embedded database keeps the smoke test self-contained; it still runs every migration.
+docker run -d --name "$name" -e DATABASE_URL=pglite:memory -p 127.0.0.1::4000 "$image" >/dev/null
 port="$(docker port "$name" 4000/tcp | head -n1 | awk -F: '{print $NF}')"
 [[ -n "$port" ]] || fail "no published port"
 
@@ -42,10 +43,13 @@ base="http://127.0.0.1:${port}"
 code="$(curl -s -o /dev/null -w '%{http_code}' "$base/api/health")"
 [[ "$code" == "200" ]] || fail "/api/health returned $code"
 
+code="$(curl -s -o /dev/null -w '%{http_code}' "$base/api/ready")"
+[[ "$code" == "200" ]] || fail "/api/ready returned $code"
+
 html="$(curl -s -H 'Accept: text/html' "$base/")"
 grep -q 'id="root"' <<<"$html" || fail "/ did not return the web app"
 
 user="$(docker exec "$name" id -u)"
 [[ "$user" == "10001" ]] || fail "runs as uid $user, expected 10001"
 
-echo "smoke-image: OK ($image healthy, health 200, web served, uid 10001)"
+echo "smoke-image: OK ($image healthy, health 200, ready 200, web served, uid 10001)"

@@ -3,14 +3,17 @@ import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './config/env.ts';
+import type { DbHandle } from './db/client.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
 import { healthRouter } from './routes/health.ts';
 import { openApiRouter } from './routes/openapi.ts';
+import { readyRouter } from './routes/ready.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 export type CreateAppOptions = {
+  db: DbHandle;
   version?: string;
   startedAt?: number;
   // Mounts extra routes on the /api router before the API 404 and error handlers.
@@ -31,7 +34,7 @@ function packageVersion(): string {
     : '0.0.0';
 }
 
-export function createApp(env: Env, opts: CreateAppOptions = {}): Express {
+export function createApp(env: Env, opts: CreateAppOptions): Express {
   const version = opts.version ?? packageVersion();
   const startedAt = opts.startedAt ?? Date.now();
   const logger = createLogger(env, opts.logDestination);
@@ -54,6 +57,7 @@ export function createApp(env: Env, opts: CreateAppOptions = {}): Express {
 
   const api = Router();
   api.use(healthRouter({ version, startedAt }));
+  api.use(readyRouter({ db: opts.db }));
   api.use(openApiRouter({ version }));
   opts.extend?.(api);
   api.use(apiNotFound);

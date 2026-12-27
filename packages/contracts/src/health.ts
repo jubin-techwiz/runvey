@@ -9,3 +9,15 @@ export const HealthResponse = z
   .meta({ id: 'HealthResponse' });
 
 export type HealthResponse = z.infer<typeof HealthResponse>;
+
+export const ReadyResponse = z
+  .discriminatedUnion('status', [
+    z.object({ status: z.literal('ready') }),
+    z.object({
+      status: z.literal('not-ready'),
+      checks: z.object({ database: z.enum(['up', 'down']) }),
+    }),
+  ])
+  .meta({ id: 'ReadyResponse' });
+
+export type ReadyResponse = z.infer<typeof ReadyResponse>;

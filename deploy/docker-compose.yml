@@ -1,14 +1,23 @@
-# Runs Runvey on http://localhost:4000. Postgres joins this file in M1.
-# Usage: docker compose -f deploy/docker-compose.yml up -d
+# Runs Runvey on http://localhost:4000 with its Postgres database.
+# Once: echo "RUNVEY_DB_PASSWORD=$(openssl rand -hex 24)" > deploy/.env
+# Then: docker compose -f deploy/docker-compose.yml up -d
 services:
   runvey:
     image: ghcr.io/jubin-techwiz/runvey:${RUNVEY_TAG:-latest}
     build: ..
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://runvey:${RUNVEY_DB_PASSWORD:?Set RUNVEY_DB_PASSWORD in deploy/.env}@postgres:5432/runvey
+      RUNVEY_DATA_DIR: /data
     ports:
-      # Loopback only: M0 has no sign-in. Put a TLS reverse proxy in front to share it.
+      # Loopback only. Put a TLS reverse proxy in front to share it on a network.
       - "127.0.0.1:4000:4000"
+    volumes:
+      - runvey-data:/data
     restart: unless-stopped
-    # Hardening: the app writes nothing to its own filesystem in M0.
+    # Hardening: the app writes only to /data (and /tmp).
     read_only: true
     tmpfs:
       - /tmp
@@ -16,3 +25,23 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: runvey
+      POSTGRES_DB: runvey
+      POSTGRES_PASSWORD: ${RUNVEY_DB_PASSWORD:?Set RUNVEY_DB_PASSWORD in deploy/.env}
+    # No published port: only the runvey service can reach the database.
+    volumes:
+      - runvey-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U runvey -d runvey"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  runvey-data:
+  runvey-db:

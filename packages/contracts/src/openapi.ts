@@ -1,6 +1,6 @@
 import { createDocument } from 'zod-openapi';
 import { ErrorEnvelope } from './errors.ts';
-import { HealthResponse } from './health.ts';
+import { HealthResponse, ReadyResponse } from './health.ts';
 
 const errorResponse = {
   description: 'Error',
@@ -23,6 +23,21 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
               content: { 'application/json': { schema: HealthResponse } },
             },
             default: errorResponse,
+          },
+        },
+      },
+      '/api/ready': {
+        get: {
+          summary: 'Readiness check: the database answers',
+          responses: {
+            '200': {
+              description: 'Ready to serve requests',
+              content: { 'application/json': { schema: ReadyResponse } },
+            },
+            '503': {
+              description: 'A dependency is down',
+              content: { 'application/json': { schema: ReadyResponse } },
+            },
           },
         },
       },

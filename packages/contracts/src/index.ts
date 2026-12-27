@@ -1,3 +1,3 @@
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
-export { HealthResponse } from './health.ts';
+export { HealthResponse, ReadyResponse } from './health.ts';
 export { buildOpenApiDocument, type OpenApiDocument } from './openapi.ts';
