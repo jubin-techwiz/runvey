@@ -75,3 +75,52 @@ describe('AppShell', () => {
     expect(row?.textContent).toContain('R');
   });
 });
+
+describe('focus returns after an overlay closes', () => {
+  beforeEach(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+  });
+
+  async function closeWithEscapeAndExpectFocus(opener: HTMLElement, dialogName: string | RegExp) {
+    await screen.findByRole('dialog', { name: dialogName });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: dialogName })).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+  }
+
+  it('AI panel', async () => {
+    await renderShell('/');
+    const opener = screen.getByRole('button', { name: 'AI assistant' });
+    await userEvent.click(opener);
+    await closeWithEscapeAndExpectFocus(opener, 'AI assistant');
+  });
+
+  it('shortcuts dialog', async () => {
+    await renderShell('/');
+    const opener = screen.getByRole('button', { name: 'Help' });
+    await userEvent.click(opener);
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Keyboard shortcuts' }));
+    // The menu item that opened it is gone, so focus goes back to the menu's button.
+    await closeWithEscapeAndExpectFocus(opener, 'Keyboard shortcuts');
+  });
+
+  it('mobile drawer', async () => {
+    await renderShell('/');
+    const opener = screen.getByRole('button', { name: 'Menu' });
+    expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(opener);
+    expect(opener).toHaveAttribute('aria-expanded', 'true');
+    await closeWithEscapeAndExpectFocus(opener, 'Runvey');
+  });
+
+  it('mobile drawer holds the workspace and environment controls', async () => {
+    await renderShell('/');
+    await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Runvey' });
+    expect(within(drawer).getByRole('button', { name: 'Workspace: Personal' })).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole('button', { name: 'Environment: No environment' }),
+    ).toBeInTheDocument();
+  });
+});

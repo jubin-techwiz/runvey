@@ -1,5 +1,6 @@
 import { useHotkey } from '@/lib/hotkeys.ts';
 import { modKeyLabel } from '@/lib/platform.ts';
+import { useRestoreFocus } from '@/lib/restore-focus.ts';
 import {
   Dialog,
   DialogContent,
@@ -30,9 +31,10 @@ export function ShortcutsDialog({
   onOpenChange: (v: boolean) => void;
 }) {
   useHotkey('shift+/', () => onOpenChange(true));
+  const restoreFocus = useRestoreFocus(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-surface-raised">
+      <DialogContent className="bg-surface-raised" onCloseAutoFocus={restoreFocus}>
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>

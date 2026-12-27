@@ -15,12 +15,15 @@ export function TopBar({
 }) {
   const { toggle } = useAiPanel();
   return (
-    <header className="flex h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-background px-3">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3">
       <MobileNav />
-      <WorkspaceSwitcher />
-      <EnvironmentSwitcher />
+      {/* At phone width these live in the menu drawer instead (MobileNav). */}
+      <div className="hidden items-center gap-2 md:flex">
+        <WorkspaceSwitcher />
+        <EnvironmentSwitcher />
+      </div>
       {/* Production badge slot: shown when the selected environment is marked production (M1). */}
-      <div className="flex-1" />
+      <div className="min-w-0 flex-1" />
       {search}
       <button
         type="button"
