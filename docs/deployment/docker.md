@@ -135,7 +135,16 @@ docker compose -f deploy/docker-compose.yml exec -T postgres \
   pg_restore -U runvey -d runvey --clean --if-exists < runvey-2026-12-27.dump
 ```
 
-Copy the `runvey-data` volume (`RUNVEY_DATA_DIR`) with your usual volume backup tool.
+Copy the `runvey-data` volume (`RUNVEY_DATA_DIR`) with your usual volume backup tool:
+
+```sh
+docker run --rm -v deploy_runvey-data:/data:ro -v "$PWD":/backup alpine \
+  tar czf /backup/runvey-data-$(date +%F).tgz -C /data .
+```
+
+(Compose prefixes volume names with the project name, `deploy` here; `docker volume ls` shows yours.)
+
+**A database backup is useless without its encryption key.** If Runvey generated the key, it is the file `.encryption-key` in the data volume, so the volume backup above holds it. If you set `RUNVEY_ENCRYPTION_KEY_FILE` or `RUNVEY_ENCRYPTION_KEY`, keep a copy of that key with every backup. Restore a database with a different key and Runvey refuses to start; lose the key and every stored secret is gone for good. Store key and database backups apart, so that one stolen backup doesn't give away both.
 
 ## Security defaults
 

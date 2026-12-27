@@ -20,6 +20,8 @@ docker compose -f deploy/docker-compose.yml logs runvey | grep "Setup code"
 
 This starts Runvey and its Postgres database. See [Run Runvey in Docker](docs/deployment/docker.md) for settings, backups and upgrades.
 
+To run it from source for development, see [Run from source](CONTRIBUTING.md#run-from-source).
+
 ## Documentation
 
 Start at [docs/README.md](docs/README.md). Decisions are recorded in [docs/adr](docs/adr/README.md).

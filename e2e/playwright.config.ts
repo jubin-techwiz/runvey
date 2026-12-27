@@ -1,6 +1,5 @@
 import { defineConfig } from '@playwright/test';
-
-const PORT = 4100;
+import { OWNER_STATE, PORT } from './state.ts';
 
 export default defineConfig({
   testDir: '.',
@@ -8,6 +7,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // Builds, then starts a fresh Runvey (PGlite in memory, or Postgres from E2E_DATABASE_URL)
+  // and a fixture API. See global-setup.ts.
+  globalSetup: './global-setup.ts',
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
@@ -16,25 +18,34 @@ export default defineConfig({
   // app would expect Ctrl while ControlOrMeta presses Cmd on a Mac host. Plain Chromium
   // reports the host platform, so shortcuts and their labels match on every OS.
   projects: [
+    // The M1 journey runs first on the fresh instance: it creates the owner (only possible
+    // once) and leaves a workspace, an environment and an imported API for the other specs.
     {
-      name: 'chromium-desktop',
+      name: 'journey',
+      testMatch: /m1\.spec\.ts/,
       use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } },
     },
     {
+      name: 'chromium-desktop',
+      testIgnore: /m1\.spec\.ts/,
+      dependencies: ['journey'],
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
+    {
       name: 'chromium-mobile',
+      testIgnore: /m1\.spec\.ts/,
+      dependencies: ['journey'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },
         hasTouch: true,
         isMobile: true,
+        storageState: OWNER_STATE,
       },
     },
   ],
-  webServer: {
-    command: `pnpm build && SERVE_WEB=true PORT=${PORT} DATABASE_URL=${process.env.E2E_DATABASE_URL ?? 'pglite:memory'} node apps/server/dist/index.js`,
-    cwd: '..',
-    url: `http://localhost:${PORT}/api/ready`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
 });
