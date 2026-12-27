@@ -1,0 +1,46 @@
+/* The only place colours live (ADR-0002). Values are a placeholder until the brand palette is approved. */
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --surface: #f8f9fa;
+  --surface-raised: #ffffff;
+  --surface-hover: #f1f3f5;
+  --border: #c4c9d0;
+  --text: #111418;
+  --text-muted: #59606a;
+  --accent: #3b5bdb;
+  --accent-foreground: #ffffff;
+  --focus: #3b5bdb;
+  --success: #1e7d3c;
+  --success-foreground: #ffffff;
+  --warning: #a35200;
+  --warning-foreground: #ffffff;
+  --danger: #c92a2a;
+  --danger-foreground: #ffffff;
+  --info: #1864ab;
+  --info-foreground: #ffffff;
+  --overlay: #11141880;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0f1115;
+  --surface: #151820;
+  --surface-raised: #1c2029;
+  --surface-hover: #232836;
+  --border: #3a4150;
+  --text: #eef0f3;
+  --text-muted: #a3abb8;
+  --accent: #8ea2ff;
+  --accent-foreground: #0f1115;
+  --focus: #8ea2ff;
+  --success: #4cc38a;
+  --success-foreground: #0f1115;
+  --warning: #f0a94b;
+  --warning-foreground: #0f1115;
+  --danger: #ff8787;
+  --danger-foreground: #0f1115;
+  --info: #74c0fc;
+  --info-foreground: #0f1115;
+  --overlay: #000000a6;
+}

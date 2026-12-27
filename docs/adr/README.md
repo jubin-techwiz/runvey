@@ -5,3 +5,4 @@ Each record states a decision, why it was made and what it costs. Copy [template
 | ADR | Decision | Status | Date |
 |---|---|---|---|
 | [0001](0001-monorepo-and-contracts.md) | A pnpm monorepo, with request and response types defined once in `packages/contracts` | Accepted | 2026-12-27 |
+| [0002](0002-theme-tokens.md) | Colours live only in theme tokens, checked for contrast in both themes | Accepted | 2026-12-27 |
