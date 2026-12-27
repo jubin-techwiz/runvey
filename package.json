@@ -14,7 +14,7 @@
     "build": "pnpm -r build",
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "hygiene": "node scripts/check-banned-terms.mjs",
-    "prepare": "lefthook install"
+    "prepare": "node scripts/prepare.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
