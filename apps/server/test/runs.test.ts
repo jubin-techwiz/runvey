@@ -36,6 +36,10 @@ const server = http.createServer((req, res) => {
     held.then(() => res.writeHead(200).end('ok'));
     return;
   }
+  // A body with a NUL byte and no Content-Type: Postgres text and jsonb can't hold U+0000.
+  if (url === '/nul') return res.writeHead(200).end('a\u0000b');
+  if (url === '/nul-json')
+    return res.writeHead(200, { 'content-type': 'application/json' }).end('{"name":"a\\u0000b"}');
   if (url === '/big') {
     return res.writeHead(200, { 'content-type': 'text/plain' }).end(`${'x'.repeat(BIG)}END-MARK`);
   }
@@ -177,6 +181,18 @@ describe('runs', () => {
     expect(run.steps[0].response.body).toContain('[REDACTED]');
     expect(run.steps[0].curl).toContain('[REDACTED]');
     expect(JSON.stringify((await owner.get('/api/runs').expect(200)).body)).not.toContain(SECRET);
+  });
+
+  it('a run never stores a short or plain-word secret it used', async () => {
+    await setUp();
+    const environmentId = await environment({
+      variables: [{ name: 'apiKey', value: 'letmein', secret: true }],
+    });
+    const id = await testCase({ request: { method: 'GET', url: '/ok?api_key={{apiKey}}' } });
+    const run = await finished(await startCase(id, { environmentId }));
+    expect(run.status).toBe('passed');
+    expect(JSON.stringify(run)).not.toContain('letmein');
+    expect(run.steps[0].request.url).toContain('api_key=[REDACTED]');
   });
 
   it('production needs confirmation to run', async () => {
@@ -351,6 +367,46 @@ describe('runs', () => {
     expect(run.failure.message).toBe('Runvey restarted during this run.');
   });
 
+  it('a cancel that arrives as the run finishes keeps the result', async () => {
+    await setUp();
+    const ws = (await workspacesOf(owner)).personal.id;
+    const repo = new RunRepository(t.db.db);
+    const asOwner = {
+      workspaceId: ws,
+      role: 'owner' as const,
+      actor: { kind: 'system', name: 't' } as const,
+    };
+    const row = await runInWorkspace(asOwner, () =>
+      repo.create({
+        kind: 'test-case',
+        refId: 'x',
+        refName: 'Just finished',
+        runNumber: 1,
+        status: 'running',
+        environment: null,
+        environmentSource: 'none',
+        parentRunId: null,
+        startedBy: null,
+        startedAt: new Date(),
+      }),
+    );
+    // The cancel reads the run while it is still running; it passes before the cancel writes.
+    const original = RunRepository.prototype.find;
+    RunRepository.prototype.find = async function (this: RunRepository, id: string) {
+      const seen = await original.call(this, id);
+      RunRepository.prototype.find = original;
+      await original.call(this, id);
+      await this.setStatus(id, { status: 'passed', finishedAt: new Date() });
+      return seen;
+    };
+    try {
+      await owner.post(`/api/runs/${row.id}/cancel`);
+    } finally {
+      RunRepository.prototype.find = original;
+    }
+    expect(await statusOf(row.id)).toBe('passed');
+  });
+
   it('only N runs execute at once', async () => {
     await setUp({ RUNVEY_MAX_CONCURRENT_RUNS: '1' });
     const environmentId = await environment();
@@ -397,6 +453,62 @@ describe('runs', () => {
     expect(list.total).toBe(50);
     await owner.get(`/api/runs/${ids[0]}`).expect(404);
     await owner.get(`/api/runs/${ids[51]}`).expect(200);
+  });
+
+  const flowOf = async (urls: string[]) =>
+    (
+      await owner
+        .post('/api/workflows')
+        .send({
+          name: 'Steps',
+          steps: urls.map((url, i) => ({
+            id: `s${i}`,
+            name: `step ${i + 1}`,
+            type: 'api',
+            request: { method: 'GET', url },
+            assertions: [{ type: 'status', op: 'equals', expected: 200 }],
+            extracts: url === '/nul-json' ? [{ variable: 'name', jsonPath: '$.name' }] : [],
+          })),
+        })
+        .expect(201)
+    ).body.id as string;
+
+  it('a response with a NUL byte is stored, and the run goes on', async () => {
+    await setUp();
+    const environmentId = await environment();
+    const flow = await flowOf(['/nul', '/nul-json', '/ok']);
+    const runId = (
+      await start({ target: { kind: 'workflow', id: flow }, environmentId }).expect(202)
+    ).body.runId as string;
+    const run = await finished(runId);
+    expect(run.status).toBe('passed');
+    expect(run.steps).toHaveLength(3);
+    expect(run.steps[0].response.body).toBe('a\ufffdb');
+    expect(run.steps[1].extracted).toEqual({ name: 'a\ufffdb' });
+  });
+
+  it('a step that cannot be stored ends the run as an error, and the server keeps answering', async () => {
+    await setUp();
+    const environmentId = await environment();
+    const flow = await flowOf(['/ok', '/ok']);
+    const original = RunRepository.prototype.putStep;
+    let calls = 0;
+    RunRepository.prototype.putStep = function (this: RunRepository, ...args) {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new Error('database went away'));
+      return original.apply(this, args);
+    };
+    try {
+      const runId = (
+        await start({ target: { kind: 'workflow', id: flow }, environmentId }).expect(202)
+      ).body.runId as string;
+      const run = await finished(runId);
+      expect(run.status).toBe('error');
+      expect(run.failure.message).toMatch(/Runvey could not finish this run/i);
+    } finally {
+      RunRepository.prototype.putStep = original;
+    }
+    await owner.get('/api/runs').expect(200);
   });
 
   it('a run can be deleted', async () => {

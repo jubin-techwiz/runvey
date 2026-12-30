@@ -4,10 +4,12 @@ import { isTemplateOrRedacted, REDACTED } from './redact.ts';
 // (X-Trace: {{apiToken}}), but the code that sent a request knows which secret values it used.
 // Register them here and mask them out of anything shown or stored afterwards.
 //
-// Short or ordinary-looking values are skipped: masking "keep-alive" or a 4-character value
-// everywhere would corrupt unrelated text. Those rely on name-based masking.
+// Values sniffed from what was sent (register) must look like secrets: masking "keep-alive"
+// everywhere would corrupt unrelated text. Values someone declared secret (registerDeclared) are
+// masked whatever they look like, from 4 characters up; shorter ones rely on name-based masking.
 
 const MIN_LENGTH = 8;
+const MIN_DECLARED_LENGTH = 4;
 const MAX_LENGTH = 4096;
 const MAX_VALUES = 200;
 
@@ -22,18 +24,26 @@ export class KnownSecrets {
   private readonly known = new Set<string>();
 
   register(values: Iterable<unknown>): void {
-    for (const v of values) {
-      if (typeof v !== 'string' || isTemplateOrRedacted(v) || !looksLikeSecret(v)) continue;
-      this.known.delete(v);
-      this.known.add(v);
-      if (this.known.size > MAX_VALUES)
-        this.known.delete(this.known.values().next().value as string);
-    }
+    for (const v of values) if (typeof v === 'string' && looksLikeSecret(v)) this.add(v);
+  }
+
+  // Values of variables marked secret: masked even when short or a plain word ("letmein").
+  registerDeclared(values: Iterable<unknown>): void {
+    for (const v of values)
+      if (typeof v === 'string' && v.length >= MIN_DECLARED_LENGTH && v.length <= MAX_LENGTH)
+        this.add(v);
+  }
+
+  private add(v: string): void {
+    if (isTemplateOrRedacted(v)) return;
+    this.known.delete(v);
+    this.known.add(v);
+    if (this.known.size > MAX_VALUES) this.known.delete(this.known.values().next().value as string);
   }
 
   // Takes on every value another set registered (one request's secrets into the whole run's).
   absorb(other: KnownSecrets): void {
-    this.register(other.known);
+    for (const v of other.known) this.add(v);
   }
 
   // Replaces every registered value in a JSON-safe value. Returns the input itself when nothing matched.

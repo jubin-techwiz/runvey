@@ -214,6 +214,45 @@ describe('workflow editor', () => {
     expect(within(picker).queryByRole('option', { name: 'Checkout' })).toBeNull();
   });
 
+  it('a nested workflow past the first 100 keeps its name, and search finds more', async () => {
+    server({
+      'GET /api/workflows/w1': () => ({
+        body: {
+          ...WORKFLOW,
+          steps: [
+            {
+              id: 's9',
+              name: 'Pay the old way',
+              type: 'workflow',
+              enabled: true,
+              continueOnFailure: false,
+              workflowId: 'w150',
+            },
+          ],
+        },
+      }),
+      'GET /api/workflows/w150': () => ({ body: { ...WORKFLOW, id: 'w150', name: 'Old pay' } }),
+      'GET /api/tests': (call) => ({
+        body: call.path.includes('q=Refund')
+          ? { tests: [testSummary('w151', 'workflow', 'Refund order')], total: 1 }
+          : { tests: [testSummary('w1', 'workflow', 'Checkout')], total: 150 },
+      }),
+    });
+    await renderApp('/tests/w1?kind=workflow');
+    const u = userEvent.setup();
+    await within(main()).findByRole('list', { name: 'Steps' });
+    await u.click(
+      within(stepsList()).getAllByRole('button', { name: /Pay the old way/ })[0] as HTMLElement,
+    );
+    const inspector = within(main()).getByRole('region', { name: /^Step 1/ });
+    const picker = within(inspector).getByRole('combobox', { name: 'Workflow' });
+    expect(await within(picker).findByRole('option', { name: 'Old pay' })).toBeInTheDocument();
+    expect(picker).toHaveValue('w150');
+    await u.type(within(inspector).getByRole('searchbox', { name: 'Find a workflow' }), 'Refund');
+    expect(await within(picker).findByRole('option', { name: 'Refund order' })).toBeInTheDocument();
+    expect(within(picker).getByRole('option', { name: 'Old pay' })).toBeInTheDocument();
+  });
+
   it('run bar shows live progress and ends with a link', async () => {
     server();
     await renderApp('/tests/w1?kind=workflow');
@@ -277,6 +316,45 @@ describe('workflow editor', () => {
 });
 
 describe('suite editor', () => {
+  it('suite members past the first 100 tests keep their names, and search finds more', async () => {
+    installFakeApi({
+      'GET /api/suites/x1': () => ({
+        body: {
+          id: 'x1',
+          name: 'Nightly',
+          description: '',
+          members: [
+            { kind: 'test-case', id: 't1' },
+            { kind: 'workflow', id: 'w150' },
+          ],
+          ...stamps,
+        },
+      }),
+      'GET /api/workflows/w150': () => ({ body: { ...WORKFLOW, id: 'w150', name: 'Old pay' } }),
+      'GET /api/tests': (call) => ({
+        body: call.path.includes('q=Refund')
+          ? { tests: [testSummary('w151', 'workflow', 'Refund order')], total: 1 }
+          : { tests: [testSummary('t1', 'test-case', 'List orders')], total: 150 },
+      }),
+      'GET /api/runs': () => ({ body: { runs: [], total: 0 } }),
+    });
+    await renderApp('/tests/x1?kind=suite');
+    const u = userEvent.setup();
+    const members = await within(main()).findByRole('list', { name: 'Members' });
+    expect(await within(members).findByRole('link', { name: 'Old pay' })).toBeInTheDocument();
+    expect(within(members).queryByText('A deleted test')).toBeNull();
+    await u.type(within(main()).getByRole('searchbox', { name: 'Find a test' }), 'Refund');
+    const picker = within(main()).getByRole('combobox', { name: 'Add a test' });
+    await within(picker).findByRole('option', { name: /Refund order/ });
+    await u.selectOptions(picker, 'workflow:w151');
+    await u.click(within(main()).getByRole('button', { name: 'Add' }));
+    expect(
+      within(members)
+        .getAllByRole('listitem')
+        .map((li) => li.dataset.memberName),
+    ).toEqual(['List orders', 'Old pay', 'Refund order']);
+  });
+
   it('suite members run in order', async () => {
     const api = installFakeApi({
       'GET /api/suites/x1': () => ({

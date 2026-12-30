@@ -14,14 +14,13 @@ import { RunStatus } from '@/runs/status.tsx';
 import { useRunStream } from '@/runs/use-run-stream.ts';
 import { EditorHeader, RunsOfTest, useRunner } from '@/tests/editor-parts.tsx';
 import { kindIcon, kindLabel, plural } from '@/tests/kind.ts';
+import { PICKER_SIZE, usePickerTests, useTestNames } from '@/tests/test-picker.ts';
 import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
 import { Textarea } from '@/ui/textarea.tsx';
 
-// The picker lists the first page of tests; search on the Tests page finds the rest.
-const PICKER_SIZE = 100;
 const keyOf = (m: SuiteMember) => `${m.kind}:${m.id}`;
 
 // A suite: test cases and workflows that run one after another, every one of them, in order.
@@ -36,6 +35,8 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
   const [name, setName] = useState(suite.name);
   const [description, setDescription] = useState(suite.description);
   const [adding, setAdding] = useState('');
+  // Names of tests added from a search, which the first page of tests may not hold.
+  const [added, setAdded] = useState<ReadonlyMap<string, string>>(new Map());
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   useDocumentTitle(saved.name);
@@ -43,6 +44,13 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
   const tests = useQuery(testsQuery(workspaceId, { pageSize: PICKER_SIZE }));
   const runs = useQuery(runsQuery(workspaceId, { refId: suite.id, pageSize: 20 }));
   const byId = new Map((tests.data?.tests ?? []).map((t) => [t.id, t]));
+  const picker = usePickerTests(workspaceId);
+  const elsewhere = tests.isSuccess
+    ? members.filter((m) => !byId.has(m.id) && !added.has(m.id))
+    : [];
+  const fetched = useTestNames(workspaceId, elsewhere, tests.isSuccess);
+  const nameOf = (id: string) =>
+    byId.get(id)?.name ?? added.get(id) ?? (tests.isSuccess ? fetched.get(id) : undefined);
   const changes = { name, description, members };
   const dirty =
     JSON.stringify(changes) !==
@@ -81,7 +89,7 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
   const stream = useRunStream(runner.runId);
 
   const inSuite = new Set(members.map(keyOf));
-  const options = (tests.data?.tests ?? []).filter(
+  const options = picker.tests.filter(
     (t) => t.kind !== 'suite' && !inSuite.has(`${t.kind}:${t.id}`),
   );
   const move = (from: number, to: number) => {
@@ -94,6 +102,8 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
     const [kind, id] = adding.split(':');
     if ((kind === 'test-case' || kind === 'workflow') && id) {
       setMembers([...members, { kind, id }]);
+      const name = picker.tests.find((t) => t.id === id)?.name;
+      if (name) setAdded(new Map(added).set(id, name));
       setAdding('');
     }
   };
@@ -135,7 +145,8 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
             <ol aria-label="Members" className="grid gap-1">
               {members.map((m, i) => {
                 const test = byId.get(m.id);
-                const label = test?.name ?? 'A deleted test';
+                const name = nameOf(m.id);
+                const label = name ?? (name === undefined ? 'Loading…' : 'A deleted test');
                 const Icon = kindIcon(m.kind);
                 const live = stream.children.get(m.id);
                 const status = live?.status ?? (runner.runId ? null : test?.lastRun?.status);
@@ -150,7 +161,7 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
                     </span>
                     <Icon aria-hidden="true" className="size-4 text-muted-text" />
                     <div className="grid min-w-0 flex-1">
-                      {test ? (
+                      {name ? (
                         <Link
                           to="/tests/$testId"
                           params={{ testId: m.id }}
@@ -204,6 +215,14 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
             </ol>
             {canWrite ? (
               <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  type="search"
+                  aria-label="Find a test"
+                  placeholder="Find a test"
+                  className="w-48"
+                  value={picker.find}
+                  onChange={(e) => picker.setFind(e.currentTarget.value)}
+                />
                 <NativeSelect
                   aria-label="Add a test"
                   className="w-72"

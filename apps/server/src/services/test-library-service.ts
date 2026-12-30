@@ -244,7 +244,7 @@ export class TestLibraryService {
     const stored = await this.require(this.workflows, 'workflow', id);
     const expected = this.expected(stored, expectedUpdatedAt);
     await this.checkEnvironment(patch.environmentId);
-    if (patch.steps) await this.checkSteps(patch.steps, id);
+    if (patch.steps) await this.checkSteps(patch.steps, id, stored.steps);
     return toWorkflow(await this.changed(await this.workflows.change(id, patch, expected)));
   }
 
@@ -263,7 +263,7 @@ export class TestLibraryService {
     const { expectedUpdatedAt, ...patch } = input;
     const stored = await this.require(this.suites, 'suite', id);
     const expected = this.expected(stored, expectedUpdatedAt);
-    if (patch.members) await this.checkMembers(patch.members);
+    if (patch.members) await this.checkMembers(patch.members, stored.members);
     return toSuite(await this.changed(await this.suites.change(id, patch, expected)));
   }
 
@@ -424,23 +424,31 @@ export class TestLibraryService {
     }
   }
 
-  private async checkSteps(steps: WorkflowStep[], selfId?: string) {
+  // New references must exist here. Ones already stored may point at a test deleted since: they
+  // are kept (the run reports it), so they never block a save such as a rename.
+  private async checkSteps(steps: WorkflowStep[], selfId?: string, stored: WorkflowStep[] = []) {
     const nested = [
       ...new Set(steps.flatMap((s) => (s.type === 'workflow' ? [s.workflowId] : []))),
     ];
     if (selfId && nested.includes(selfId)) throw badRequest("A workflow can't run itself.");
+    const kept = new Set(stored.flatMap((s) => (s.type === 'workflow' ? [s.workflowId] : [])));
     const found = new Set((await this.workflows.findByIds(nested)).map((w) => w.id));
-    const missing = steps.find((s) => s.type === 'workflow' && !found.has(s.workflowId));
+    const missing = steps.find(
+      (s) => s.type === 'workflow' && !found.has(s.workflowId) && !kept.has(s.workflowId),
+    );
     if (missing)
       throw badRequest(`Step "${missing.name}" runs a workflow that isn't in this workspace.`);
   }
 
-  private async checkMembers(members: SuiteMember[]) {
+  private async checkMembers(members: SuiteMember[], stored: SuiteMember[] = []) {
+    const kept = new Set(stored.map((m) => `${m.kind}:${m.id}`));
     const caseIds = members.filter((m) => m.kind === 'test-case').map((m) => m.id);
     const flowIds = members.filter((m) => m.kind === 'workflow').map((m) => m.id);
     const cases = new Set((await this.cases.findByIds(caseIds)).map((r) => r.id));
     const flows = new Set((await this.workflows.findByIds(flowIds)).map((r) => r.id));
-    const missing = members.find((m) => !(m.kind === 'test-case' ? cases : flows).has(m.id));
-    if (missing) throw badRequest("A test in this suite isn't in this workspace.");
+    const missing = members.find(
+      (m) => !(m.kind === 'test-case' ? cases : flows).has(m.id) && !kept.has(`${m.kind}:${m.id}`),
+    );
+    if (missing) throw badRequest("A test you added to this suite isn't in this workspace.");
   }
 }

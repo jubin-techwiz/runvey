@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
 import { currentContext } from '../context/request-context.ts';
 import { type Db, rowsOf } from '../db/client.ts';
 import { runCounters, runSteps, runs, users } from '../db/schema/index.ts';
-import { likeContains } from '../util/text.ts';
+import { likeContains, withoutNul } from '../util/text.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
 type RunTableRow = typeof runs.$inferSelect;
@@ -68,7 +68,17 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
   }
 
   async setStatus(id: string, patch: RunPatch): Promise<RunRow | undefined> {
-    const row = await this.update(id, patch);
+    const row = await this.update(
+      id,
+      patch.failure ? { ...patch, failure: withoutNul(patch.failure) } : patch,
+    );
+    return row ? this.find(id) : undefined;
+  }
+
+  // Ends a run only while it is still queued or running: one that finished in the meantime
+  // keeps its result (a cancel that arrives as the run passes changes nothing).
+  async endIfActive(id: string, patch: RunPatch): Promise<RunRow | undefined> {
+    const row = await this.update(id, patch, inArray(runs.status, ['queued', 'running']));
     return row ? this.find(id) : undefined;
   }
 
@@ -77,7 +87,7 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
     const ws = this.workspaceId();
     await this.db.execute(
       sql`insert into ${runSteps} (run_id, workspace_id, index, data)
-          select ${runId}, ${ws}, ${index}, ${JSON.stringify(data)}::jsonb
+          select ${runId}, ${ws}, ${index}, ${JSON.stringify(withoutNul(data))}::jsonb
           where exists (select 1 from ${runs} where id = ${runId} and workspace_id = ${ws})
           on conflict (run_id, index) do update set data = excluded.data`,
     );

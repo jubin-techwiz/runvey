@@ -85,14 +85,14 @@ export class RunContext {
     this.assigned.add(name);
     if (secret) {
       this.secretNames.add(name);
-      this.known.register([value]);
+      this.known.registerDeclared([value]);
     } else this.secretNames.delete(name);
   }
 }
 
 export function createRunContext(input: RunContextInput): RunContext {
   const known = new KnownSecrets();
-  known.register((input.env?.variables ?? []).filter(isSecretVariable).map((v) => v.value));
+  known.registerDeclared((input.env?.variables ?? []).filter(isSecretVariable).map((v) => v.value));
   return new RunContext({
     env: input.env,
     vars: withLayers(asRecord(input.workflowVars), input.runtimeVars),

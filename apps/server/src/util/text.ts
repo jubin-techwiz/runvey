@@ -10,3 +10,13 @@ export function trimTrailingSlashes(text: string): string {
 export function likeContains(q: string): string {
   return `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 }
+
+// Postgres text and jsonb can't hold U+0000, and API responses sometimes carry it. Stored
+// copies show it as U+FFFD (the replacement character) instead of failing the write.
+export function withoutNul<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (_key, v: unknown) =>
+      typeof v === 'string' ? v.replaceAll('\u0000', '\uFFFD') : v,
+    ),
+  ) as T;
+}

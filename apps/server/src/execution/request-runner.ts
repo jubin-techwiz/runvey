@@ -181,7 +181,7 @@ export class RequestRunner {
       if (isSecretVariable(v)) secretNames.add(v.name);
       else secretNames.delete(v.name);
     }
-    known.register(layers.filter(({ v }) => isSecretVariable(v)).map(({ v }) => v.value));
+    known.registerDeclared(layers.filter(({ v }) => isSecretVariable(v)).map(({ v }) => v.value));
     const { ctx: safeCtx, markers } = protectSecretVariables(ctx, (name) => secretNames.has(name));
 
     const rawUrl = interpolateString(spec.url, safeCtx).trim();

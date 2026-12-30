@@ -192,6 +192,32 @@ describe('run detail', () => {
     });
   });
 
+  it('re-run before the environments load still uses the recorded one and asks first', async () => {
+    const api = server({
+      'GET /api/environments': () => ({ status: 503, body: { error: { code: 'UNAVAILABLE' } } }),
+      'GET /api/runs/r48': () => ({
+        body: runDetail({ environment: { id: 'e2', name: 'Live', protected: true } }, STEPS),
+      }),
+      'POST /api/runs': () => ({ status: 202, body: { runId: 'r49' } }),
+      'GET /api/runs/r49': () => ({
+        body: runDetail({ id: 'r49', runNumber: 49, status: 'running' }),
+      }),
+    });
+    await renderApp('/runs/r48');
+    const u = userEvent.setup();
+    await u.click(await within(main()).findByRole('button', { name: 'Re-run' }));
+    const dialog = await screen.findByRole('alertdialog', { name: /to Live\?$/ });
+    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/api/runs')).toBe(false);
+    await u.click(within(dialog).getByRole('button', { name: 'Run on Live' }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.method === 'POST' && c.path === '/api/runs')?.body).toEqual({
+        target: { kind: 'workflow', id: 'w1' },
+        environmentId: 'e2',
+        confirmProduction: true,
+      }),
+    );
+  });
+
   it('re-run with a deleted environment explains', async () => {
     const api = server({
       'GET /api/runs/r48': () => ({

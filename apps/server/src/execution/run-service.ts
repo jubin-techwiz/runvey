@@ -191,8 +191,9 @@ export class RunService {
     const where = this.queue.cancel(row.parentRunId ?? row.id);
     if (where === 'running') return;
     // Never started (or no job here any more): it ends now.
-    const ended = await this.runs.setStatus(id, { status: 'cancelled', finishedAt: new Date() });
-    if (ended) this.emit(ended, { type: 'run-complete', run: toRunSummary(ended) });
+    const ended = await this.runs.endIfActive(id, { status: 'cancelled', finishedAt: new Date() });
+    if (!ended) return; // it finished meanwhile, and its own completion was already sent
+    this.emit(ended, { type: 'run-complete', run: toRunSummary(ended) });
     this.events.complete(id);
   }
 
@@ -331,14 +332,21 @@ export class RunService {
       runtimeVars: variables,
       callers: workflow ? [{ id: workflow.id, name: workflow.name }] : [],
     });
-    // Each top-level step is stored as soon as it completes, already masked.
+    // Each top-level step is stored as soon as it completes, already masked. A write that fails
+    // is kept, not left unhandled (that would stop the server), and ends the run as an error
+    // once its steps are done.
     let writes = Promise.resolve();
+    let writeFailed: unknown = null;
     const io: StepIo = {
       emit: (event) => {
         this.emit(run, event);
         if (event.type === 'step-complete' && event.path.length === 1) {
           const index = event.path[0] as number;
-          writes = writes.then(() => this.runs.putStep(run.id, index, event.step));
+          writes = writes
+            .then(() => this.runs.putStep(run.id, index, event.step))
+            .catch((err: unknown) => {
+              writeFailed ??= err;
+            });
         }
       },
       signal,
@@ -351,6 +359,7 @@ export class RunService {
         ? [await runTestCase(target.row, ctx, io)]
         : await runSequence(target.row.steps, ctx, io);
     await writes;
+    if (writeFailed) throw writeFailed;
     for (const step of steps.filter((s) => s.status === 'skipped')) {
       await this.runs.putStep(run.id, step.index, step);
     }

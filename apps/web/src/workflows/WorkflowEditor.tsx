@@ -23,6 +23,7 @@ import type { ShownStatus } from '@/runs/status.tsx';
 import { useRunStream } from '@/runs/use-run-stream.ts';
 import { EditorHeader, RunsOfTest, tagsOf, useRunner } from '@/tests/editor-parts.tsx';
 import { plural } from '@/tests/kind.ts';
+import { PICKER_SIZE, type TestRef, usePickerTests, useTestNames } from '@/tests/test-picker.ts';
 import { Button } from '@/ui/button.tsx';
 import {
   DropdownMenu,
@@ -58,7 +59,6 @@ const changesOf = (s: Settings, variables: Pair[], steps: StepDraft[]) => ({
   steps: steps.map(stepFromDraft),
 });
 
-const PICKER_SIZE = 100;
 const ENDPOINT_PAGE = 1000;
 
 // A workflow in the List view: its steps on the left, the selected step on the right, and the
@@ -153,12 +153,33 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
     return { status, note: formatDuration(past.durationMs) };
   };
 
-  const names = new Map((workflows.data?.tests ?? []).map((t) => [t.id, t.name]));
-  const pickable = (workflows.data?.tests ?? [])
-    .filter((t) => t.id !== workflow.id)
-    .map((t) => ({ id: t.id, name: t.name }));
+  // Nested workflows past the first page are looked up one by one, so they keep their names.
+  const listed = new Map((workflows.data?.tests ?? []).map((t) => [t.id, t.name]));
+  const elsewhere: TestRef[] = workflows.isSuccess
+    ? [
+        ...new Set(
+          steps.flatMap((s) =>
+            s.type === 'workflow' && s.workflowId && !listed.has(s.workflowId)
+              ? [s.workflowId]
+              : [],
+          ),
+        ),
+      ].map((id) => ({ kind: 'workflow', id }))
+    : [];
+  const fetched = useTestNames(workspaceId, elsewhere, workflows.isSuccess);
+  const names = new Map(listed);
+  for (const [id, name] of fetched) if (name) names.set(id, name);
+  const picker = usePickerTests(workspaceId, 'workflow');
   const selectedIndex = steps.findIndex((s) => s.id === selectedId);
   const selected = steps[selectedIndex];
+  const current = selected?.type === 'workflow' ? selected.workflowId : '';
+  const currentName = current ? names.get(current) : undefined;
+  const pickable = [
+    ...(current && currentName && !picker.tests.some((t) => t.id === current)
+      ? [{ id: current, name: currentName }]
+      : []),
+    ...picker.tests.filter((t) => t.id !== workflow.id).map((t) => ({ id: t.id, name: t.name })),
+  ];
   const add = (type: 'api' | 'transform' | 'workflow') => {
     const step = newStep(type);
     setSteps([...steps, step]);
@@ -276,6 +297,8 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
                     setSelectedId(null);
                   }}
                   workflows={pickable}
+                  findWorkflow={picker.find}
+                  onFindWorkflow={picker.setFind}
                   endpoints={endpoints.data?.apis ?? []}
                   lastRun={
                     (runner.runId

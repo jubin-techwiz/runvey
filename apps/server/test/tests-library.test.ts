@@ -238,6 +238,25 @@ describe('test library', () => {
     // the step still points at it; the run will say it was deleted
     expect((await owner.get(`/api/workflows/${outer.id}`)).body.steps[0].workflowId).toBe(inner.id);
     await owner.get(`/api/workflows/${inner.id}`).expect(404);
+    // a save that keeps the stored reference still works (renaming isn't blocked by it)...
+    const flow = (await owner.get(`/api/workflows/${outer.id}`)).body;
+    await owner
+      .patch(`/api/workflows/${outer.id}`)
+      .send({ name: 'Checkout v2', steps: flow.steps })
+      .expect(200);
+    const smoke = (await owner.get(`/api/suites/${suite.id}`)).body;
+    await owner
+      .patch(`/api/suites/${suite.id}`)
+      .send({ name: 'Smoke v2', members: smoke.members })
+      .expect(200);
+    // ...but a new reference to something that doesn't exist is still refused, and says so
+    const added = await owner
+      .patch(`/api/suites/${suite.id}`)
+      .send({ members: [...smoke.members, { kind: 'workflow', id: crypto.randomUUID() }] })
+      .expect(400);
+    expect(added.body.error.message).toBe(
+      "A test you added to this suite isn't in this workspace.",
+    );
   });
 
   it('re-import shows removed endpoints that tests use', async () => {

@@ -121,7 +121,10 @@ export function RunDetail({ run: stored }: { run: Run }) {
   const onRerun = () => {
     // The environment it ran on was deleted: say so, and let the person pick another.
     if (recorded && environments.isSuccess && !known) return setChoosing(true);
-    void rerun(known ? { id: known.id, name: known.name, protected: known.protected } : null);
+    // Until the list is in (or if it failed), go by what the run recorded: production still asks,
+    // and an environment deleted since answers with the server's error, never "no environment".
+    const target = known ?? recorded;
+    void rerun(target ? { id: target.id, name: target.name, protected: target.protected } : null);
   };
 
   const cancel = async () => {

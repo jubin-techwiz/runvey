@@ -22,6 +22,8 @@ export function StepInspector({
   onChange,
   onRemove,
   workflows,
+  findWorkflow,
+  onFindWorkflow,
   endpoints,
   lastRun,
   readOnly,
@@ -31,6 +33,8 @@ export function StepInspector({
   onChange: (step: StepDraft) => void;
   onRemove: () => void;
   workflows: { id: string; name: string }[];
+  findWorkflow: string;
+  onFindWorkflow: (find: string) => void;
   endpoints: ApiSummary[];
   lastRun: RunStep | null;
   readOnly: boolean;
@@ -135,22 +139,31 @@ export function StepInspector({
         ) : null}
 
         {step.type === 'workflow' ? (
-          <FormField
-            label="Workflow"
-            hint="It runs with a copy of this workflow's variables; what it extracts comes back."
-          >
-            <NativeSelect
-              value={step.workflowId}
-              onChange={(e) => onChange({ ...step, workflowId: e.currentTarget.value })}
+          <div className="grid gap-2">
+            <Input
+              type="search"
+              aria-label="Find a workflow"
+              placeholder="Find a workflow"
+              value={findWorkflow}
+              onChange={(e) => onFindWorkflow(e.currentTarget.value)}
+            />
+            <FormField
+              label="Workflow"
+              hint="It runs with a copy of this workflow's variables; what it extracts comes back."
             >
-              <option value="">Choose a workflow</option>
-              {workflows.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
+              <NativeSelect
+                value={step.workflowId}
+                onChange={(e) => onChange({ ...step, workflowId: e.currentTarget.value })}
+              >
+                <option value="">Choose a workflow</option>
+                {workflows.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+          </div>
         ) : null}
 
         {step.type === 'browser' ? (
