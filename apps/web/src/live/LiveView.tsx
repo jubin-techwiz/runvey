@@ -37,22 +37,32 @@ export function LiveView({ url, interactive }: { url: string; interactive: boole
   const sendRef = useRef(send);
   sendRef.current = send;
 
-  // The wheel listener can't be passive: the page scrolls, not this one.
+  // The wheel listener can't be passive: the page scrolls, not this one. A trackpad sends a tick
+  // every few milliseconds; the ticks of one frame go as one scroll of their total.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !interactive) return;
+    let pending: { x: number; y: number; deltaX: number; deltaY: number } | undefined;
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      if (pending) sendRef.current({ type: 'mouse', action: 'wheel', ...pending });
+      pending = undefined;
+    };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      sendRef.current({
-        type: 'mouse',
-        action: 'wheel',
+      pending = {
         ...point(canvas, e),
-        deltaX: e.deltaX,
-        deltaY: e.deltaY,
-      });
+        deltaX: (pending?.deltaX ?? 0) + e.deltaX,
+        deltaY: (pending?.deltaY ?? 0) + e.deltaY,
+      };
+      frame ||= requestAnimationFrame(flush);
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', onWheel);
+    return () => {
+      canvas.removeEventListener('wheel', onWheel);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [interactive]);
 
   const message =

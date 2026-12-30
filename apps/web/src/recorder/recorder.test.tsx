@@ -202,4 +202,22 @@ describe('recorder', () => {
       { type: 'key', action: 'up', key: 'Enter', code: 'Enter' },
     ]);
   });
+
+  it('scroll ticks within a frame go to the page as one scroll of their total', async () => {
+    await startRecording(server());
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    const ws = FakeWebSocket.latest();
+    act(() => {
+      ws.open();
+      ws.message({ type: 'page', url: 'https://shop.example/' });
+    });
+    const canvas = within(main()).getByRole('img', { name: 'Live view of https://shop.example/' });
+    for (let i = 0; i < 3; i++) {
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaX: 1, deltaY: 10, cancelable: true }));
+    }
+    await waitFor(() => expect(ws.sent).not.toHaveLength(0));
+    expect(ws.sent).toEqual([
+      { type: 'mouse', action: 'wheel', x: 0, y: 0, deltaX: 3, deltaY: 30 },
+    ]);
+  });
 });
