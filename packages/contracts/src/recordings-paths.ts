@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { OkResponse } from './auth.ts';
 import { errorResponse, json, jsonBody, type Paths } from './openapi-helpers.ts';
-import { Recording, RecordingEvent, RecordingReview, StartRecordingRequest } from './recordings.ts';
+import {
+  Recording,
+  RecordingEvent,
+  RecordingReview,
+  SavedRecordingSecrets,
+  SaveRecordingSecretsRequest,
+  StartRecordingRequest,
+} from './recordings.ts';
 
 const tags = ['Recordings'];
 const id = z.object({ id: z.string() });
@@ -54,6 +61,17 @@ export const recordingsPaths: Paths = {
         'A browser step made by rules from what was captured, and proposed variables, extracts and checks to keep or drop. Password fields read {{password}}; the proposed secret variable has no value (set it in the environment). Save it with POST /api/workflows. 409 while still recording.',
       requestParams: { path: id },
       responses: { '200': json(RecordingReview, 'Review'), default: errorResponse },
+    },
+  },
+  '/api/recordings/{id}/secrets': {
+    post: {
+      tags,
+      summary: "Save a recording's passwords to an environment",
+      description:
+        'Each named password variable from the review gets its recorded value as a secret variable of the environment (encrypted at rest; never returned). A name the environment already defines is left as it is and listed in kept. 400 for a name with no recorded value; 404 once the recording is deleted.',
+      requestParams: { path: id },
+      requestBody: jsonBody(SaveRecordingSecretsRequest),
+      responses: { '200': json(SavedRecordingSecrets, 'Saved'), default: errorResponse },
     },
   },
   '/api/recordings/{id}/events/{seq}': {

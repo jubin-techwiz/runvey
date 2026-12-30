@@ -70,7 +70,7 @@ const pathOf = (url: string) => {
 };
 
 // The variable a password field's value becomes: the same value is the same variable.
-function passwordNames(
+export function passwordNames(
   events: RecordedEvent[],
   passwords: ReadonlyMap<number, string>,
 ): Map<number, string> {

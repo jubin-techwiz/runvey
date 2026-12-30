@@ -243,7 +243,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     },
     opts.recorder,
   );
-  api.use(recordingsRouter({ recorder, directory }));
+  api.use(recordingsRouter({ recorder, directory, environments }));
   api.use(
     apiDraftsRouter({
       runs,

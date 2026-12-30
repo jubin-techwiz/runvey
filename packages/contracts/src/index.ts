@@ -122,6 +122,8 @@ export {
   RecordingEvent,
   RecordingReview,
   RecordingStatus,
+  SavedRecordingSecrets,
+  SaveRecordingSecretsRequest,
   StartRecordingRequest,
 } from './recordings.ts';
 export {
