@@ -12,12 +12,13 @@ import type {
   TestKind,
 } from '@runvey/contracts';
 import type { Logger } from 'pino';
+import type { Capture, NetworkCaptures } from '../browser/network-captures.ts';
 import type { RunSessions } from '../browser/run-sessions.ts';
 import { discardScreenshots, type ScreenshotSink } from '../browser/screenshot-sink.ts';
 import type { RunSettings } from '../config/env.ts';
 import { asSystem, requireWorkspace, runInContext } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
-import { conflict, notFound } from '../errors.ts';
+import { conflict, notFound, unavailable } from '../errors.ts';
 import type { RunLiveViews } from '../live/run-live-view.ts';
 import type { EnvironmentRow } from '../repositories/environment-repository.ts';
 import { RunRepository, type RunRow } from '../repositories/run-repository.ts';
@@ -146,6 +147,9 @@ export class RunService {
   private readonly browsers: RunSessions | undefined;
   private readonly screenshots: ScreenshotSink | undefined;
   private readonly live: RunLiveViews | undefined;
+  private readonly captures: NetworkCaptures | undefined;
+  // Called when a run's job is over, for capture().
+  private readonly finished = new Map<string, () => void>();
 
   constructor(deps: {
     db: Db;
@@ -162,6 +166,8 @@ export class RunService {
     browserTimeoutMs?: number;
     // The runs' live views; each ends with its run.
     live?: RunLiveViews;
+    // Runs capturing their browser calls for an API draft.
+    captures?: NetworkCaptures;
     logger?: Logger;
   }) {
     this.runs = new RunRepository(deps.db);
@@ -175,6 +181,7 @@ export class RunService {
     this.browsers = deps.browsers;
     this.screenshots = deps.screenshots;
     this.live = deps.live;
+    this.captures = deps.captures;
     this.registry = createStepRegistry({
       runner: new RequestRunner(deps),
       loadWorkflow: async (id) => (await this.workflows.findByIds([id]))[0],
@@ -187,6 +194,7 @@ export class RunService {
               ...(deps.screenshotsPerStep ? { screenshotsPerStep: deps.screenshotsPerStep } : {}),
               ...(deps.screenshots?.limit ? { screenshotsPerRun: deps.screenshots.limit } : {}),
               ...(deps.live ? { live: deps.live } : {}),
+              ...(deps.captures ? { captures: deps.captures } : {}),
             },
           }
         : {}),
@@ -197,6 +205,36 @@ export class RunService {
   }
 
   async start(userId: string, input: StartRunRequest, requestId?: string): Promise<StartedRun> {
+    return this.launch(userId, input, requestId, false);
+  }
+
+  // Runs a workflow as a normal run that also captures every call its browser makes (up to a
+  // recording's limit), and answers when the run is over with the run and what it captured.
+  async capture(
+    userId: string,
+    input: StartRunRequest,
+    requestId?: string,
+  ): Promise<{ run: RunSummary; capture: Capture }> {
+    if (!this.captures) throw unavailable('Browser steps are not available on this server.');
+    let over: () => void = () => {};
+    const done = new Promise<void>((resolve) => {
+      over = resolve;
+    });
+    const { runId } = await this.launch(userId, input, requestId, true, over);
+    await done;
+    return {
+      run: await this.summary(runId),
+      capture: this.captures.take(runId) ?? { steps: [], droppedApi: 0 },
+    };
+  }
+
+  private async launch(
+    userId: string,
+    input: StartRunRequest,
+    requestId: string | undefined,
+    capture: boolean,
+    onFinished?: () => void,
+  ): Promise<StartedRun> {
     const target = await this.target(input.target.kind, input.target.id);
     if (!target) throw notFound('No such test.');
     const choice = await resolveRunEnvironment(this.environments, {
@@ -207,6 +245,8 @@ export class RunService {
     if (choice.env?.protected && !input.confirmProduction) throw conflict(PRODUCTION_CONFIRM);
 
     const run = await this.createRun(target, choice, userId, null);
+    if (capture) this.captures?.begin(run.id);
+    if (onFinished) this.finished.set(run.id, onFinished);
     const ctx = requireWorkspace('Runs');
     const variables = input.variables ?? {};
     this.queue.enqueue(run.id, (signal) =>
@@ -337,6 +377,8 @@ export class RunService {
       await this.closeBrowser(run.id);
       this.events.complete(run.id);
       this.live?.end(run.id);
+      this.finished.get(run.id)?.();
+      this.finished.delete(run.id);
       await this.runs
         .prune(this.settings.historyLimit)
         .then((deleted) => this.screenshots?.deleteRuns?.(run.workspaceId, deleted))

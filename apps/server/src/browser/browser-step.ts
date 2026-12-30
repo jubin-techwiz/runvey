@@ -10,6 +10,7 @@ import type { Page } from 'playwright-core';
 import type { KnownSecrets } from '../security/known-secrets.ts';
 import { type BrowserRunState, runActions } from './actions.ts';
 import { runBrowserExtracts } from './extracts.ts';
+import type { NetworkCaptures } from './network-captures.ts';
 import { NetworkRecorder, type RecordedEntry } from './network-recorder.ts';
 import { CANCELLED, type RunSessions } from './run-sessions.ts';
 import type { ScreenshotSink } from './screenshot-sink.ts';
@@ -36,6 +37,8 @@ export type BrowserStepDeps = {
   screenshotsPerRun?: number;
   // The run's live view, told which page the run is showing.
   live?: { setActivePage(runId: string, page: Page): void };
+  // Runs capturing their calls for an API draft.
+  captures?: NetworkCaptures;
 };
 
 export type BrowserStepInput = {
@@ -48,6 +51,8 @@ export type BrowserStepInput = {
   op: BrowserOperation;
   secrets: BrowserSecrets;
   known: KnownSecrets;
+  // The workflow step, for a capture's grouping.
+  step?: { id: string; name: string };
 };
 
 export type BrowserStepOutput = {
@@ -126,7 +131,8 @@ export async function executeBrowserStep(
   show();
 
   try {
-    const recorder = NetworkRecorder.for(browser.context);
+    const limit = deps.captures?.limitFor(input.runId);
+    const recorder = NetworkRecorder.for(browser.context, limit ? { limit } : {});
     const mark = recorder.mark();
     const warnings = new Set<string>();
     const screenshots: BrowserScreenshot[] = [];
@@ -235,6 +241,19 @@ export async function executeBrowserStep(
     }
 
     const log = recorder.since(mark);
+    deps.captures?.add(
+      input.runId,
+      {
+        action: {
+          key: input.step?.id ?? 'browser',
+          label: input.step?.name ?? 'Browser step',
+          at: mark.at,
+        },
+        entries: log.network,
+        secretValues: [...secrets.markers.values()].map((m) => m.value),
+      },
+      recorder.droppedApi,
+    );
     const result: BrowserStepResult = {
       finalUrl: urlOf(browser.activePage),
       actions: outcome.log,

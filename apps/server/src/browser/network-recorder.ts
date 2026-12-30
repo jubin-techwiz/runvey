@@ -43,9 +43,12 @@ const cookieNames = (parts: string[]) => [
   ),
 ];
 
+// Cookie headers are left out: `cookies` keeps their names, and a value is a session.
+const COOKIE_HEADER = /^(cookie|set-cookie)$/i;
 const safeHeaders = (headers: Record<string, string>): Record<string, string> => {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(headers)) if (v && v.length <= 4096) out[k.toLowerCase()] = v;
+  for (const [k, v] of Object.entries(headers))
+    if (v && v.length <= 4096 && !COOKIE_HEADER.test(k)) out[k.toLowerCase()] = v;
   return out;
 };
 

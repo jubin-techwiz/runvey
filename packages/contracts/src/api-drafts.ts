@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { HttpMethod } from './apis.ts';
 import { VariableName } from './environments.ts';
+import { RunStep } from './runs.ts';
 import { Assertion, Extract } from './tests.ts';
 
 // An API workflow draft: the API calls behind a browser flow, shaped for review (Stitch ADR
@@ -129,6 +130,8 @@ export const CaptureRunRequest = z
     workflowId: Id,
     environmentId: Id.nullable().optional(),
     confirmedRun: z.literal(true, 'Confirm that the workflow will really run.'),
+    // Needed for a protected environment, as for any run.
+    confirmProduction: z.boolean().optional(),
   })
   .meta({ id: 'CaptureRunRequest' });
 export type CaptureRunRequest = z.infer<typeof CaptureRunRequest>;
@@ -142,9 +145,35 @@ export const PreviewRunRequest = z
       .record(VariableName, z.string().max(10_000))
       .refine((m) => Object.keys(m).length <= 200, 'Use at most 200 values.'),
     confirmedMutating: z.boolean().optional(),
+    // Needed for a protected environment, as in Try.
+    confirmProduction: z.boolean().optional(),
   })
   .meta({ id: 'PreviewRunRequest' });
 export type PreviewRunRequest = z.infer<typeof PreviewRunRequest>;
+
+export const PreviewCallResult = z
+  .object({
+    callId: z.string(),
+    // waiting: an earlier call it needs did not run or did not pass, so it was not sent.
+    state: z.enum(['passed', 'failed', 'error', 'not-run', 'waiting']),
+    reason: z.string().optional(),
+    // A 401 or 403 on a call that sent no credentials: it probably needs the sign-in call.
+    hint: z.literal('needs-login').optional(),
+    // The call as it ran, masked. Never stored.
+    step: RunStep.optional(),
+  })
+  .meta({ id: 'PreviewCallResult' });
+export type PreviewCallResult = z.infer<typeof PreviewCallResult>;
+
+export const PreviewRunResult = z
+  .object({
+    results: z.array(PreviewCallResult),
+    // Secret variables with no value and no earlier call that provides them. When there are
+    // any, nothing was sent.
+    missingSecrets: z.array(z.string()),
+  })
+  .meta({ id: 'PreviewRunResult' });
+export type PreviewRunResult = z.infer<typeof PreviewRunResult>;
 
 export const CreateFromDraftRequest = z
   .object({ draft: ApiDraft, name: z.string().trim().min(1, 'Give it a name.').max(200) })

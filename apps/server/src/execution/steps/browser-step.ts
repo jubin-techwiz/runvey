@@ -37,6 +37,7 @@ export function browserStepHandler(deps: BrowserStepDeps): StepHandler<BrowserSt
         op: interpolate(step.browser, safe),
         secrets: { markers, credentialHosts },
         known: ctx.known,
+        step: { id: step.id, name: step.name },
       });
       return {
         step: newStep(index, who, out.status, {

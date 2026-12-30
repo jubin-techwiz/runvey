@@ -104,6 +104,12 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /recordings/:id/screenshots/:seq': 'write',
   'DELETE /recordings/:id': 'write',
   'GET /workspaces/:workspaceId/recordings/:id/stream': 'write',
+  // API workflow drafts: a capture runs the workflow, a preview sends its calls.
+  'POST /recordings/:id/api-draft': 'write',
+  'POST /api-drafts/from-run': 'write',
+  'POST /api-drafts/capture-run': 'write',
+  'POST /api-drafts/preview-run': 'write',
+  'POST /api-drafts/create': 'write',
   'GET /workspaces/:workspaceId/runs/:runId/events': 'read',
   'GET /home': 'read',
   // Your own last visit, even as a viewer.

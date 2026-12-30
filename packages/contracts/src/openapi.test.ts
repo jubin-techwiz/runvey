@@ -54,6 +54,11 @@ describe('openapi document', () => {
       ['/api/recordings/{id}/events/{seq}', 'delete'],
       ['/api/recordings/{id}/screenshots/{seq}', 'get'],
       ['/api/workspaces/{workspaceId}/recordings/{id}/stream', 'get'],
+      ['/api/recordings/{id}/api-draft', 'post'],
+      ['/api/api-drafts/from-run', 'post'],
+      ['/api/api-drafts/capture-run', 'post'],
+      ['/api/api-drafts/preview-run', 'post'],
+      ['/api/api-drafts/create', 'post'],
     ];
     const missing = expected.filter(([path, method]) => !p[path]?.[method]).map((e) => e.join(' '));
     expect(missing).toEqual([]);
@@ -67,6 +72,8 @@ describe('openapi document', () => {
       'HomeSummary',
       'Recording',
       'RecordingEvent',
+      'ApiDraft',
+      'PreviewRunResult',
     ]) {
       expect(doc.components?.schemas?.[s], s).toBeDefined();
     }

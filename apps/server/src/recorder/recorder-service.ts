@@ -1,5 +1,6 @@
 import {
   maskTyped,
+  PASSWORD_MASK,
   type RecordedEvent,
   type Recording,
   type RecordingEvent,
@@ -212,6 +213,29 @@ export class RecorderService {
   // The real value typed into a password field, for the draft. Never sent to the web app.
   typedValue(id: string, seq: number): string | undefined {
     return this.entry(id).typed.get(seq);
+  }
+
+  // What an API draft is made from: the events not removed, the network log, and every value
+  // typed into the page (a password's real value too: the draft turns each into a secret).
+  draftSource(id: string): {
+    recording: Recording;
+    network: RecordedEntry[];
+    typedValues: string[];
+  } {
+    const entry = this.entry(id);
+    if (entry.recording.status !== 'stopped')
+      throw conflict('Stop the recording before making an API workflow from it.');
+    const typedValues = entry.recording.events
+      .filter((e) => !e.removed && (e.type === 'fill' || e.type === 'type'))
+      .flatMap((e) => {
+        const value = entry.typed.get(e.seq) ?? e.value;
+        return value && value !== PASSWORD_MASK ? [value] : [];
+      });
+    return {
+      recording: structuredClone(entry.recording),
+      network: entry.network?.all() ?? [],
+      typedValues,
+    };
   }
 
   // Every request the recording's browser made, oldest first.

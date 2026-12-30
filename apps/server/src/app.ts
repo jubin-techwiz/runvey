@@ -4,6 +4,7 @@ import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { PreviewRunner } from './api-draft/preview-run.ts';
 import { type AuditSink, logAuditSink } from './auth/audit.ts';
 import { LoginThrottle } from './auth/login-throttle.ts';
 import { authenticate, originCheck } from './auth/middleware.ts';
@@ -13,12 +14,14 @@ import type { SetupCode } from './auth/setup.ts';
 import type { BlobStore } from './blobs/blob-store.ts';
 import { FsBlobStore } from './blobs/fs-blob-store.ts';
 import { BrowserPool } from './browser/browser-pool.ts';
+import { NetworkCaptures } from './browser/network-captures.ts';
 import { RunSessions } from './browser/run-sessions.ts';
 import type { ScreenshotSink } from './browser/screenshot-sink.ts';
 import { ScreenshotStore } from './browser/screenshot-store.ts';
 import { browserSettingsFrom, type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
 import { HttpError } from './errors.ts';
+import { RequestRunner } from './execution/request-runner.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
 import { attachLiveSockets } from './live/live-socket.ts';
@@ -30,6 +33,7 @@ import { type RecorderOptions, RecorderService } from './recorder/recorder-servi
 import { recordingLiveSource } from './recorder/recording-live-view.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
+import { apiDraftsRouter } from './routes/api-drafts.ts';
 import { authRouter } from './routes/auth.ts';
 import { catalogRouter } from './routes/catalog.ts';
 import { environmentsRouter } from './routes/environments.ts';
@@ -208,6 +212,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       : {}),
     browserTimeoutMs: browser.timeoutMs,
     live: liveViews,
+    captures: new NetworkCaptures(),
     logger,
   });
   api.use(
@@ -230,6 +235,17 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     opts.recorder,
   );
   api.use(recordingsRouter({ recorder, directory }));
+  api.use(
+    apiDraftsRouter({
+      runs,
+      library,
+      recorder,
+      preview: new PreviewRunner({
+        runner: new RequestRunner({ db: opts.db.db, keyring: opts.keyring, guard }),
+        environments,
+      }),
+    }),
+  );
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);

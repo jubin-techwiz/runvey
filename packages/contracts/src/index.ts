@@ -11,7 +11,9 @@ export {
   HiddenReason,
   MAX_DRAFT_BODY_BYTES,
   MAX_DRAFT_CALLS,
+  PreviewCallResult,
   PreviewRunRequest,
+  PreviewRunResult,
 } from './api-drafts.ts';
 export {
   ApiChangeDetail,
