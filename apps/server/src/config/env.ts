@@ -62,6 +62,8 @@ const EnvSchema = z.object({
   RUNVEY_RUN_MAX_SECONDS: z.coerce.number().int().min(10).max(86_400).default(1800),
   RUNVEY_MAX_CONCURRENT_RUNS: z.coerce.number().int().min(1).max(32).default(4),
   RUNVEY_RUN_HISTORY_LIMIT: z.coerce.number().int().min(50).max(100_000).default(1000),
+  // The most step data one run stores; later steps are stored without bodies.
+  RUNVEY_RUN_MAX_STORED_MB: z.coerce.number().int().min(5).max(2000).default(50),
   // Encryption of stored secrets (see security/encryption.ts). Without either, a key is generated
   // once in RUNVEY_DATA_DIR.
   RUNVEY_ENCRYPTION_KEY_FILE: z.string().min(1).optional(),
@@ -112,6 +114,7 @@ export type RunSettings = {
   maxSeconds: number;
   maxConcurrent: number;
   historyLimit: number;
+  maxStoredBytes: number;
 };
 
 export function runSettingsFrom(env: Env): RunSettings {
@@ -121,6 +124,7 @@ export function runSettingsFrom(env: Env): RunSettings {
     maxSeconds: env.RUNVEY_RUN_MAX_SECONDS,
     maxConcurrent: env.RUNVEY_MAX_CONCURRENT_RUNS,
     historyLimit: env.RUNVEY_RUN_HISTORY_LIMIT,
+    maxStoredBytes: env.RUNVEY_RUN_MAX_STORED_MB * 1024 * 1024,
   };
 }
 

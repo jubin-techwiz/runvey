@@ -85,6 +85,7 @@ The built-in health check always calls port 4000, so it reports unhealthy if you
 | `RUNVEY_RUN_MAX_DEPTH` | `10` | How deep workflows may nest inside each other (1–50). |
 | `RUNVEY_RUN_MAX_SECONDS` | `1800` | Longest a run may take, in seconds (10–86400). Waits in "Poll until" count. |
 | `RUNVEY_RUN_HISTORY_LIMIT` | `1000` | Finished runs kept per workspace (50–100000). The oldest are deleted, with their steps and a suite's member runs. |
+| `RUNVEY_RUN_MAX_STORED_MB` | `50` | The most step data one run stores (5–2000). Past it, later steps are stored without request and response bodies, and say so. |
 | `RUNVEY_ENCRYPTION_KEY_FILE` | unset | File holding the 64-hex-character key that encrypts stored secrets. Preferred: mount it read-only from a secret store, outside the data volume. |
 | `RUNVEY_ENCRYPTION_KEY` | unset | The same key as a variable, if you can't mount a file. |
 | `RUNVEY_ENCRYPTION_KEY_PREV` | empty | Comma-separated retired keys that can still decrypt, while you rotate. |

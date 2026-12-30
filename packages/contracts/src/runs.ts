@@ -58,6 +58,8 @@ export type PollRecord = z.infer<typeof PollRecord>;
 export interface RunStep {
   index: number;
   stepId: string | null;
+  // The API definition an API step was made from, when it has one.
+  apiId?: string | null | undefined;
   name: string;
   type: StepType;
   status: StepStatus;
@@ -79,6 +81,7 @@ export const RunStep: z.ZodType<RunStep> = z
   .object({
     index: z.number().int().nonnegative(),
     stepId: z.string().nullable(),
+    apiId: z.string().nullable().optional(),
     name: z.string(),
     type: StepType,
     status: StepStatus,

@@ -35,6 +35,7 @@ import { createRunBudget } from './run-budget.ts';
 import { createRunContext } from './run-context.ts';
 import { type RunEnvironmentChoice, resolveRunEnvironment } from './run-environment.ts';
 import { RunQueue } from './run-queue.ts';
+import { storageLimit } from './run-storage.ts';
 import { createStepRegistry, type StepIo, type StepRegistry } from './step-registry.ts';
 
 // Where live run events go: RunEventHub (run-events.ts).
@@ -337,13 +338,15 @@ export class RunService {
     // once its steps are done.
     let writes = Promise.resolve();
     let writeFailed: unknown = null;
+    const storage = storageLimit(this.settings.maxStoredBytes);
     const io: StepIo = {
       emit: (event) => {
         this.emit(run, event);
         if (event.type === 'step-complete' && event.path.length === 1) {
           const index = event.path[0] as number;
+          const step = storage.fit(event.step);
           writes = writes
-            .then(() => this.runs.putStep(run.id, index, event.step))
+            .then(() => this.runs.putStep(run.id, index, step))
             .catch((err: unknown) => {
               writeFailed ??= err;
             });

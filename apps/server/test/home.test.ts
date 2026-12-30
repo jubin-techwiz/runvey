@@ -218,9 +218,83 @@ describe('home', () => {
       );
     });
     expect((await summary(0)).slowestEndpoints).toEqual([
-      { method: 'GET', path: '/jobs/1', maxMs: 5000 },
+      { method: 'GET', path: '/jobs/{id}', maxMs: 5000 },
       { method: 'GET', path: '/orders', maxMs: 900 },
       { method: 'GET', path: '/pets', maxMs: 400 },
+    ]);
+  });
+
+  it('slowest endpoints group by the endpoint, not the URL', async () => {
+    const sourceId = crypto.randomUUID();
+    const apiId = crypto.randomUUID();
+    await t.db.db.insert(apiSources).values({
+      id: sourceId,
+      workspaceId: ws,
+      name: 'Pets',
+      type: 'openapi',
+      origin: 'paste',
+      specVersion: 'OpenAPI 3.1',
+      rawHash: 'x',
+    });
+    await t.db.db.insert(apiDefinitions).values({
+      id: apiId,
+      workspaceId: ws,
+      sourceId,
+      tag: 'pets',
+      method: 'GET',
+      path: '/pets/{petId}',
+      specFingerprint: 'GET:/pets/{petId}',
+    });
+    const step = (url: string, ms: number, apiId?: string): RunStep => ({
+      index: 0,
+      stepId: null,
+      name: 'x',
+      type: 'api',
+      status: 'passed',
+      disabled: false,
+      durationMs: ms,
+      ...(apiId ? { apiId } : {}),
+      request: { method: 'GET', url, headers: {} },
+      response: {
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: '',
+        bodyEncoding: 'text',
+        sizeBytes: 0,
+        truncated: false,
+        durationMs: ms,
+      },
+      assertions: [],
+      extracted: {},
+      warnings: [],
+      error: null,
+      curl: null,
+      poll: null,
+      children: [],
+    });
+    const id = await run(NOW - DAY, 'passed');
+    const repo = new RunRepository(t.db.db);
+    await inWs(async () => {
+      await repo.putStep(id, 0, step('https://api.test/pets/3', 300, apiId));
+      await repo.putStep(id, 1, step('https://api.test/pets/9', 700, apiId));
+      await repo.putStep(id, 2, step('https://api.test/orders/12/lines', 200));
+      await repo.putStep(id, 3, step('https://api.test/orders/88/lines?x=1', 500));
+      await repo.putStep(
+        id,
+        4,
+        step('https://api.test/users/7f3c2a10-8f1e-4c47-9a3e-2b1d0c9e8f7a', 100),
+      );
+      await repo.putStep(id, 5, step('https://api.test/carts/{{cartId}}', 50));
+      // An endpoint that was deleted since falls back to the URL rule.
+      await repo.putStep(id, 6, step('https://api.test/gone/5', 20, crypto.randomUUID()));
+    });
+    expect((await summary(0)).slowestEndpoints).toEqual([
+      { method: 'GET', path: '/pets/{petId}', maxMs: 700 },
+      { method: 'GET', path: '/orders/{id}/lines', maxMs: 500 },
+      { method: 'GET', path: '/users/{id}', maxMs: 100 },
+      { method: 'GET', path: '/carts/{id}', maxMs: 50 },
+      { method: 'GET', path: '/gone/{id}', maxMs: 20 },
     ]);
   });
 });

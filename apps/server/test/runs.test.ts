@@ -473,6 +473,26 @@ describe('runs', () => {
         .expect(201)
     ).body.id as string;
 
+  it('a run stops storing bodies past its storage limit', async () => {
+    await setUp({ RUNVEY_RUN_MAX_STORED_MB: '5' });
+    const environmentId = await environment();
+    const flow = await flowOf(Array.from({ length: 7 }, () => '/big'));
+    const runId = (
+      await start({ target: { kind: 'workflow', id: flow }, environmentId }).expect(202)
+    ).body.runId as string;
+    const run = await finished(runId);
+    expect(run.status).toBe('passed');
+    const kept = run.steps.filter((s: { response: { body: string } }) => s.response.body !== '');
+    expect(kept.length).toBe(4);
+    const later = run.steps[6];
+    expect(later.response.body).toBe('');
+    expect(later.response.sizeBytes).toBe(BIG + 'END-MARK'.length);
+    expect(later.warnings).toContain(
+      'This run reached its storage limit of 5 MB; later steps are stored without bodies.',
+    );
+    expect(run.steps[0].warnings).toEqual([]);
+  });
+
   it('a response with a NUL byte is stored, and the run goes on', async () => {
     await setUp();
     const environmentId = await environment();

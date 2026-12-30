@@ -129,6 +129,38 @@ describe('run event hub', () => {
     });
     expect(replay().map((g) => g.id)).toEqual([1, 2, 5]);
   });
+
+  it("an unfinished run's live events are never swept", () => {
+    let t = 0;
+    const hub = new RunEventHub({ maxRuns: 3, now: () => t });
+    const start = (id: string) =>
+      hub.publish(id, 'ws', { type: 'run-start', run: { id } as RunSummary });
+    start('long');
+    t = 2 * 60 * 60_000 + 60_000;
+    start('next');
+    expect(hub.has('long')).toBe(true);
+
+    // A finished buffer older than 30 s goes at the next sweep.
+    start('done-old');
+    hub.complete('done-old');
+    t += 31_000;
+    start('after');
+    expect(hub.has('done-old')).toBe(false);
+    expect(hub.has('long')).toBe(true);
+
+    // Past the cap the oldest finished buffer goes, never an unfinished one.
+    hub.complete('next');
+    start('over');
+    expect(hub.has('next')).toBe(false);
+    expect([hub.has('long'), hub.has('after'), hub.has('over')]).toEqual([true, true, true]);
+    start('more');
+    expect([hub.has('long'), hub.has('after'), hub.has('over'), hub.has('more')]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
 });
 
 describe('live run progress', () => {

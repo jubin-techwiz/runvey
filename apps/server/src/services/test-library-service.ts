@@ -151,7 +151,8 @@ export function requestFromEndpoint(def: DefinitionRow): RequestSpec {
   for (const p of def.parameters) {
     const value = exampleText(p.example);
     if (p.in === 'path') pathParams[p.name] = value;
-    else if (p.in === 'query') query[p.name] = value;
+    // An optional query parameter with no example would be sent empty (?limit=), so it's left out.
+    else if (p.in === 'query' && (p.required || value !== '')) query[p.name] = value;
     else if (p.in === 'header' && (p.name.toLowerCase() !== 'authorization' || value)) {
       headers[p.name] = value;
     }

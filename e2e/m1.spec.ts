@@ -5,6 +5,7 @@ import {
   test,
   useStoredTheme,
   watchCsp,
+  watchErrors,
 } from './fixtures.ts';
 import { OWNER_STATE, readState, writeState } from './state.ts';
 
@@ -68,6 +69,8 @@ test('sign in, create a workspace, import a spec, browse it and try an endpoint'
   writeState({ apiId: apiId as string });
 
   // 5. Open GET /pets, try it, and see 200 with the body in the read-only viewer.
+  // The response viewer starts without console errors.
+  const errors = watchErrors(page);
   await page.getByRole('button', { name: 'GET /pets', exact: true }).click();
   const inspector = page.getByRole('complementary', { name: 'Endpoint GET /pets' });
   await expect(inspector.getByText('List pets')).toBeVisible();
@@ -78,6 +81,7 @@ test('sign in, create a workspace, import a spec, browse it and try an endpoint'
   const viewer = page.locator('.monaco-editor');
   await expect(viewer).toBeVisible();
   await expect(viewer).toContainText('Rex');
+  expect(errors).toEqual([]);
   await expectNoSeriousA11yViolations(page);
 
   expect(csp).toEqual([]);

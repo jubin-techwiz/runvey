@@ -44,5 +44,17 @@ export function watchCsp(page: Page): string[] {
   return violations;
 }
 
+// Collects uncaught page errors and console errors, so a screen that logs one fails its test.
+// HTTP errors the app handles (a 404 it shows as "not found") are left to the app's own tests.
+export function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource'))
+      errors.push(msg.text());
+  });
+  return errors;
+}
+
 export const test = base;
 export { expect };

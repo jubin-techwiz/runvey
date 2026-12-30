@@ -9,8 +9,9 @@ export type Send = (id: number, event: RunEvent) => void;
 export type RunEventHubOptions = {
   // How long a finished run's buffer is kept for late or reconnecting clients.
   keepMs?: number;
+  // Past this many buffers, finished ones are dropped (oldest first). Unfinished runs are never
+  // dropped: a run longer than any age limit still streams to its viewers.
   maxRuns?: number;
-  maxAgeMs?: number;
   now?: () => number;
 };
 
@@ -20,7 +21,7 @@ type Buffer = {
   next: number;
   listeners: Set<Send>;
   done: boolean;
-  createdAt: number;
+  doneAt: number;
 };
 
 const samePath = (a: readonly number[], b: readonly number[]) =>
@@ -30,13 +31,11 @@ export class RunEventHub {
   private readonly runs = new Map<string, Buffer>();
   private readonly keepMs: number;
   private readonly maxRuns: number;
-  private readonly maxAgeMs: number;
   private readonly now: () => number;
 
   constructor(options: RunEventHubOptions = {}) {
     this.keepMs = options.keepMs ?? 30_000;
     this.maxRuns = options.maxRuns ?? 500;
-    this.maxAgeMs = options.maxAgeMs ?? 2 * 60 * 60_000;
     this.now = options.now ?? Date.now;
   }
 
@@ -81,6 +80,7 @@ export class RunEventHub {
     const buffer = this.runs.get(runId);
     if (!buffer || buffer.done) return;
     buffer.done = true;
+    buffer.doneAt = this.now();
     const drop = () => {
       if (this.runs.get(runId) === buffer) this.runs.delete(runId);
     };
@@ -98,23 +98,24 @@ export class RunEventHub {
       next: 1,
       listeners: new Set(),
       done: false,
-      createdAt: this.now(),
+      doneAt: 0,
     };
     this.runs.set(runId, created);
     return created;
   }
 
-  // Buffers older than maxAgeMs go, and the oldest go (finished ones first) past maxRuns.
+  // Finished buffers past keepMs go (their timer may not have fired yet), then the oldest
+  // finished ones past maxRuns. A run still going is never dropped.
   private sweep(): void {
-    const oldest = this.now() - this.maxAgeMs;
-    for (const [id, b] of this.runs) {
-      if (b.createdAt >= oldest) break;
+    const expired = this.now() - this.keepMs;
+    for (const [id, b] of this.runs) if (b.done && b.doneAt <= expired) this.runs.delete(id);
+    if (this.runs.size < this.maxRuns) return;
+    const finished = [...this.runs]
+      .filter(([, b]) => b.done)
+      .sort((a, b) => a[1].doneAt - b[1].doneAt);
+    for (const [id] of finished) {
+      if (this.runs.size < this.maxRuns) return;
       this.runs.delete(id);
-    }
-    while (this.runs.size >= this.maxRuns) {
-      const victim = [...this.runs].find(([, b]) => b.done)?.[0] ?? this.runs.keys().next().value;
-      if (victim === undefined) return;
-      this.runs.delete(victim);
     }
   }
 }

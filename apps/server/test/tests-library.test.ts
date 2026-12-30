@@ -15,6 +15,8 @@ paths:
       parameters:
         - { name: petId, in: path, required: true, schema: { type: integer }, example: 7 }
         - { name: verbose, in: query, schema: { type: boolean }, example: true }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: page, in: query, required: true, schema: { type: integer } }
         - { name: Authorization, in: header, schema: { type: string } }
         - { name: X-Trace, in: header, schema: { type: string }, example: abc }
       responses: { '200': { description: ok } }
@@ -89,6 +91,13 @@ describe('test library', () => {
     const created = (await owner.get(`/api/test-cases/${post?.id}`).expect(200)).body;
     expect(created.request.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(legacy?.name).toBe('GET /legacy');
+  });
+
+  it('optional query parameters without an example are left out of a new test', async () => {
+    const [summary] = await fromApis([apiIds['GET /pets/{petId}'] as string]);
+    const tc = (await owner.get(`/api/test-cases/${summary?.id}`).expect(200)).body;
+    // limit is optional with no example (left out); page is required, so it stays for the person.
+    expect(tc.request.query).toEqual({ verbose: 'true', page: '' });
   });
 
   it('duplicate names collide politely', async () => {

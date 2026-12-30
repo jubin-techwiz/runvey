@@ -41,6 +41,7 @@ export function maskStep(step: RunStep, known: KnownSecrets): RunStep {
     return {
       index: step.index,
       stepId: step.stepId,
+      ...(step.apiId ? { apiId: step.apiId } : {}),
       name: step.name,
       type: step.type,
       status: step.status,

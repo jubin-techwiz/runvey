@@ -2,7 +2,7 @@ import type { RunListQuery } from '@runvey/contracts';
 import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { currentContext } from '../context/request-context.ts';
 import { type Db, rowsOf } from '../db/client.ts';
-import { runCounters, runSteps, runs, users } from '../db/schema/index.ts';
+import { apiDefinitions, runCounters, runSteps, runs, users } from '../db/schema/index.ts';
 import { likeContains, withoutNul } from '../util/text.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
@@ -24,7 +24,8 @@ export type DayTotals = {
   failed: number;
   totalMs: number;
 };
-export type SlowStep = { method: string; url: string; maxMs: number };
+// An API step's method and URL, and its endpoint's path when it was made from one that still exists.
+export type SlowStep = { method: string; url: string; endpointPath: string | null; maxMs: number };
 
 const FINISHED = sql.raw(`('passed', 'failed', 'error', 'cancelled')`);
 
@@ -210,23 +211,37 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
   // top-level runs finished since `from`. A polled step counts its whole poll. Only these fields
   // leave the database, never the stored bodies.
   async slowestSteps(from: Date, limit: number): Promise<SlowStep[]> {
-    const rows = await rowsOf<{ method: string; url: string; max_ms: string | number }>(
+    const ws = this.workspaceId();
+    const rows = await rowsOf<{
+      method: string;
+      url: string;
+      endpoint_method: string | null;
+      endpoint_path: string | null;
+      max_ms: string | number;
+    }>(
       this.db,
       sql`select s->'request'->>'method' as method, s->'request'->>'url' as url,
+          d.method as endpoint_method, d.path as endpoint_path,
           max(case when jsonb_typeof(s->'poll') = 'object' then (s->>'durationMs')::int
                    else (s->'response'->>'durationMs')::int end) as max_ms
         from ${runSteps} rs
         join ${runs} r on r.id = rs.run_id
         cross join lateral jsonb_path_query(rs.data, 'strict $.** ? (@.type == "api" || @.type == "request")') as s
-        where rs.workspace_id = ${this.workspaceId()} and r.parent_run_id is null
+        left join ${apiDefinitions} d on d.workspace_id = ${ws} and d.id::text = s->>'apiId'
+        where rs.workspace_id = ${ws} and r.parent_run_id is null
           and r.finished_at >= ${from.toISOString()}::timestamptz
           and jsonb_typeof(s->'request') = 'object'
           and (jsonb_typeof(s->'response') = 'object' or jsonb_typeof(s->'poll') = 'object')
-        group by 1, 2
-        order by 3 desc nulls last
+        group by 1, 2, 3, 4
+        order by 5 desc nulls last
         limit ${limit}`,
     );
-    return rows.map((r) => ({ method: r.method, url: r.url, maxMs: Number(r.max_ms) }));
+    return rows.map((r) => ({
+      method: r.endpoint_method ?? r.method,
+      url: r.url,
+      endpointPath: r.endpoint_path,
+      maxMs: Number(r.max_ms),
+    }));
   }
 
   // Deletes the oldest finished top-level runs beyond `limit` (their member runs and steps go with
