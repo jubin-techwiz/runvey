@@ -25,6 +25,7 @@ export function newStep(
     error: null,
     curl: null,
     poll: null,
+    browser: null,
     children: [],
     ...extra,
   };

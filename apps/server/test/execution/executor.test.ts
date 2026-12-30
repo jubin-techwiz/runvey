@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { RunEvent, WorkflowStep } from '@runvey/contracts';
+import { BrowserOperation, type RunEvent, type WorkflowStep } from '@runvey/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { netPolicyFrom } from '../../src/config/env.ts';
 import { runInWorkspace } from '../../src/context/request-context.ts';
@@ -237,7 +237,13 @@ describe('sequence executor', () => {
 
   it('a browser step is not available yet', async () => {
     const r = await run([
-      { ...common, id: 'b', name: 'Open page', type: 'browser', browser: { url: '/' } },
+      {
+        ...common,
+        id: 'b',
+        name: 'Open page',
+        type: 'browser',
+        browser: BrowserOperation.parse({ actions: [] }),
+      },
     ]);
     expect(r.steps[0]).toMatchObject({
       status: 'error',

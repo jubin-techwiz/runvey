@@ -289,7 +289,7 @@ describe('test library', () => {
       name: 'Adopt a pet',
       steps: [
         { id: 'a', name: 'Get', type: 'api', apiId: apiIds['POST /pets'], request: request0 },
-        { id: 'b', name: 'Wait', type: 'browser', browser: {} },
+        { id: 'b', name: 'Wait', type: 'browser', browser: { actions: [] } },
       ],
     });
     await owner.post('/api/suites').send({ name: 'Pet smoke' }).expect(201);

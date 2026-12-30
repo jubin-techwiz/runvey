@@ -55,6 +55,7 @@ export function maskStep(step: RunStep, known: KnownSecrets): RunStep {
       error: HIDDEN_DETAILS,
       curl: null,
       poll: null,
+      browser: null,
       children: [],
     };
   }

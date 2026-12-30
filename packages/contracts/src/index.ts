@@ -1,4 +1,19 @@
 export {
+  ApiDraft,
+  ApiDraftCall,
+  ApiDraftHost,
+  ApiDraftVariable,
+  ApiDraftWarning,
+  CaptureRunRequest,
+  CreateFromDraftRequest,
+  DraftFromRecordingRequest,
+  DraftFromRunRequest,
+  HiddenReason,
+  MAX_DRAFT_BODY_BYTES,
+  MAX_DRAFT_CALLS,
+  PreviewRunRequest,
+} from './api-drafts.ts';
+export {
   ApiChangeDetail,
   ApiDefinition,
   ApiList,
@@ -56,6 +71,26 @@ export {
   UserSummary,
 } from './auth.ts';
 export {
+  BROWSER_ACTION_TYPES,
+  BrowserAction,
+  BrowserActionLog,
+  BrowserActionTarget,
+  type BrowserActionType,
+  BrowserConsoleEntry,
+  BrowserExtract,
+  BrowserNetworkEntry,
+  BrowserOperation,
+  BrowserPacing,
+  BrowserScreenshot,
+  BrowserSettings,
+  BrowserStepResult,
+  BrowserWaitUntil,
+  HEALING_ACTIONS,
+  MAX_ACTIONS,
+  MAX_FALLBACKS,
+  NETWORK_BODY_BYTES,
+} from './browser.ts';
+export {
   CreateEnvironmentRequest,
   Environment,
   EnvironmentList,
@@ -72,6 +107,20 @@ export { HealthResponse, ReadyResponse } from './health.ts';
 export { RunStatus, StepStatus, TestKind } from './kinds.ts';
 export { buildOpenApiDocument, type OpenApiDocument } from './openapi.ts';
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, passwordProblem } from './password-rules.ts';
+export {
+  maskTyped,
+  PASSWORD_MASK,
+  ProposedAssertion,
+  ProposedExtract,
+  ProposedVariable,
+  RecordedEvent,
+  RecordedEventType,
+  Recording,
+  RecordingEvent,
+  RecordingReview,
+  RecordingStatus,
+  StartRecordingRequest,
+} from './recordings.ts';
 export {
   HomeQuery,
   HomeSummary,

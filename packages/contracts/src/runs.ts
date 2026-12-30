@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HttpMethod } from './apis.ts';
+import { BrowserPacing, BrowserStepResult } from './browser.ts';
 import { RunStatus, StepStatus, TestKind } from './kinds.ts';
 import { AssertionResult } from './tests.ts';
 
@@ -74,6 +75,8 @@ export interface RunStep {
   error: string | null;
   curl: string | null;
   poll: PollRecord | null;
+  // A browser step's actions, network, console and screenshots; null for other steps.
+  browser: BrowserStepResult | null;
   children: RunStep[];
 }
 
@@ -95,6 +98,8 @@ export const RunStep: z.ZodType<RunStep> = z
     error: z.string().nullable(),
     curl: z.string().nullable(),
     poll: PollRecord.nullable(),
+    // Steps stored before browser steps existed have none.
+    browser: BrowserStepResult.nullable().default(null),
     // The steps of a nested workflow.
     get children() {
       return z.array(RunStep);
@@ -157,6 +162,8 @@ export const StartRunRequest = z
       .optional(),
     // Required to run against a protected (production) environment.
     confirmProduction: z.boolean().optional(),
+    // Pacing for every browser step of this run, over each step's own.
+    browserPacing: BrowserPacing.optional(),
   })
   .meta({ id: 'StartRunRequest' });
 export type StartRunRequest = z.infer<typeof StartRunRequest>;

@@ -28,11 +28,11 @@ describe('test schemas', () => {
     expect(parsed.type === 'status' && parsed.op).toBe('equals');
   });
 
-  it('a browser step is accepted as is', () => {
-    const step = { id: 's1', name: 'Open the shop', type: 'browser', browser: { url: '/shop' } };
+  it('a browser step gets the common step defaults', () => {
+    const step = { id: 's1', name: 'Open the shop', type: 'browser', browser: { actions: [] } };
     const parsed = WorkflowStep.parse(step);
     expect(parsed.type).toBe('browser');
-    expect(parsed.type === 'browser' && parsed.browser).toEqual({ url: '/shop' });
+    expect(parsed.type === 'browser' && parsed.browser.actions).toEqual([]);
     expect(parsed.enabled).toBe(true);
     expect(parsed.continueOnFailure).toBe(false);
   });

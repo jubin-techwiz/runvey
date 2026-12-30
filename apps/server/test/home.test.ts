@@ -188,6 +188,7 @@ describe('home', () => {
       error: null,
       curl: null,
       poll: null,
+      browser: null,
       children: [],
       ...over,
     });
@@ -271,6 +272,7 @@ describe('home', () => {
       error: null,
       curl: null,
       poll: null,
+      browser: null,
       children: [],
     });
     const id = await run(NOW - DAY, 'passed');

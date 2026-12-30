@@ -1,4 +1,5 @@
 import type {
+  BrowserOperation,
   Extract as ExtractRule,
   PollOptions,
   TransformOperation,
@@ -36,7 +37,7 @@ export type StepDraft =
     })
   | (Base & { type: 'transform'; transform: TransformOperation; extracts: ExtractRule[] })
   | (Base & { type: 'workflow'; workflowId: string })
-  | (Base & { type: 'browser'; browser: unknown });
+  | (Base & { type: 'browser'; browser: BrowserOperation });
 
 export type StepType = StepDraft['type'];
 
