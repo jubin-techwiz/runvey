@@ -46,6 +46,8 @@ const WORKFLOW = {
   name: 'Guest checkout',
   description: '',
   tags: [],
+  version: 1,
+  lastChange: null,
   environmentId: null,
   variables: [],
   steps: [browserStep],

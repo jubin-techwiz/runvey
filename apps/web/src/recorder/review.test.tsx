@@ -121,6 +121,8 @@ function server(extra: Record<string, FakeHandler> = {}) {
         id: 'w9',
         description: '',
         tags: [],
+        version: 1,
+        lastChange: null,
         environmentId: null,
         variables: [],
         steps: [],

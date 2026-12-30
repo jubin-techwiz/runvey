@@ -54,4 +54,6 @@ export const runDetail = (over: Record<string, unknown> = {}, steps: unknown[] =
   ...runSummary(over),
   steps,
   children: [],
+  resume: null,
+  resumedFrom: null,
 });

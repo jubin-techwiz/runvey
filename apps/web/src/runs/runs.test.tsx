@@ -302,6 +302,8 @@ describe('runs list', () => {
       'GET /api/runs/r112': () => ({
         body: {
           ...runSummary({ id: 'r112', kind: 'suite', refName: 'Orders smoke' }),
+          resume: null,
+          resumedFrom: null,
           steps: [],
           children: [
             runSummary({

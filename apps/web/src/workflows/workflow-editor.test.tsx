@@ -35,6 +35,8 @@ const WORKFLOW = {
   name: 'Checkout',
   description: '',
   tags: [],
+  version: 1,
+  lastChange: null,
   environmentId: null,
   variables: [],
   steps: [
@@ -114,7 +116,7 @@ function server(extra: Record<string, FakeHandler> = {}) {
     }),
     'GET /api/runs': () => ({ body: { runs: [], total: 0 } }),
     'POST /api/runs': () => ({ status: 202, body: { runId: 'r1' } }),
-    'GET /api/runs/r1': () => ({ body: { ...runSummary('running'), steps: [], children: [] } }),
+    'GET /api/runs/r1': () => ({ body: { ...runSummary('running'), steps: [], children: [], resume: null, resumedFrom: null } }),
     'GET /api/tests': () => ({
       body: {
         tests: [testSummary('w1', 'workflow', 'Checkout'), testSummary('w2', 'workflow', 'Pay')],
@@ -388,7 +390,7 @@ describe('suite editor', () => {
       'GET /api/runs': () => ({ body: { runs: [], total: 0 } }),
       'POST /api/runs': () => ({ status: 202, body: { runId: 'r1' } }),
       'GET /api/runs/r1': () => ({
-        body: { ...runSummary('running', { kind: 'suite' }), steps: [], children: [] },
+        body: { ...runSummary('running', { kind: 'suite' }), steps: [], children: [], resume: null, resumedFrom: null },
       }),
     });
     await renderApp('/tests/x1?kind=suite');

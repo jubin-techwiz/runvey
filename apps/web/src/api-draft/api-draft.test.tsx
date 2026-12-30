@@ -198,6 +198,8 @@ function server(extra: Record<string, FakeHandler> = {}) {
         name: (c.body as { name: string }).name,
         description: '',
         tags: [],
+        version: 1,
+        lastChange: null,
         environmentId: null,
         variables: [],
         steps: [],
@@ -375,6 +377,8 @@ const FLOW = {
   name: 'Checkout flow',
   description: '',
   tags: [],
+  version: 1,
+  lastChange: null,
   environmentId: null,
   variables: [],
   steps: [

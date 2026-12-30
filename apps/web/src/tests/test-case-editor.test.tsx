@@ -84,6 +84,8 @@ const finishedRun = {
     },
   ],
   children: [],
+  resume: null,
+  resumedFrom: null,
 };
 
 function editorServer(extra: Record<string, FakeHandler> = {}, selected = 'e1') {

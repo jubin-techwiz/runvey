@@ -110,6 +110,8 @@ const WORKFLOW = {
   name: 'Checkout flow',
   description: '',
   tags: [],
+  version: 1,
+  lastChange: null,
   environmentId: null,
   variables: [],
   steps: [
