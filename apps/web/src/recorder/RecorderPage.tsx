@@ -22,6 +22,7 @@ import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { ActionList } from './ActionList.tsx';
+import { ReviewWizard } from './review/ReviewWizard.tsx';
 import { type ClosedReason, useRecordingStream } from './use-recording-stream.ts';
 
 const CLOSED: Record<ClosedReason, string> = {
@@ -190,6 +191,7 @@ export function RecorderPage() {
             {countText(finished.events.filter((e) => !e.removed).length)} captured from{' '}
             <span className="font-mono">{finished.startUrl}</span>.
           </p>
+          <ReviewWizard recording={finished} workspaceId={workspaceId} onDiscarded={reset} />
         </section>
       ) : stream.closed ? (
         <section className="grid max-w-xl gap-3">
