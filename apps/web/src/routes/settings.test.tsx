@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { APP_VERSION } from '@/lib/about.ts';
 import { type FakeHandler, installFakeApi, PERSONAL_WORKSPACE } from '@/test/fake-api.ts';
 import {
   EDITOR_MEMBER,
@@ -59,8 +60,11 @@ describe('settings', () => {
   it('about keeps the M0 copy', async () => {
     await renderApp('/settings/about');
     expect(within(main()).getByRole('heading', { level: 1, name: 'About' })).toBeInTheDocument();
+    // The version comes from package.json, which each release bumps; the copy around it is fixed.
     expect(
-      within(main()).getByText('Runvey 0.1.0. From Foundry App Studio. Licensed under AGPL-3.0.'),
+      within(main()).getByText(
+        `Runvey ${APP_VERSION}. From Foundry App Studio. Licensed under AGPL-3.0.`,
+      ),
     ).toBeInTheDocument();
   });
 });
