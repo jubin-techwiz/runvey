@@ -7,7 +7,8 @@ export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   `script-src 'self' '${THEME_SCRIPT_HASH}'`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  // blob: for screenshots, fetched with the workspace header and shown from object URLs.
+  "img-src 'self' data: blob:",
   "font-src 'self'",
   "connect-src 'self'",
   "frame-ancestors 'none'",
