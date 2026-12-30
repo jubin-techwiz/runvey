@@ -13,7 +13,18 @@ export type NewRunValues = Omit<
   'id' | 'workspaceId' | 'createdAt' | 'trigger'
 >;
 export type RunPatch = Partial<
-  Pick<RunTableRow, 'status' | 'startedAt' | 'finishedAt' | 'durationMs' | 'counts' | 'failure'>
+  Pick<
+    RunTableRow,
+    | 'status'
+    | 'startedAt'
+    | 'finishedAt'
+    | 'durationMs'
+    | 'counts'
+    | 'failure'
+    | 'resumeState'
+    | 'resumeStepId'
+    | 'resumeStepIndex'
+  >
 >;
 export type RunWithSteps = RunRow & { steps: unknown[]; children: RunRow[] };
 

@@ -2,7 +2,7 @@ import type { Assertion, RequestSpec, RunStep, WorkflowStep } from '@runvey/cont
 import { REDACTED } from '../security/redact.ts';
 import { maskStep } from './mask-step.ts';
 import { type Identity, newStep } from './new-step.ts';
-import type { RunContext } from './run-context.ts';
+import type { ResumeState, RunContext } from './run-context.ts';
 import type { StepIo, StepOutcome } from './step-registry.ts';
 import { type ApiStepHandler, runApiStep } from './steps/api-step.ts';
 
@@ -44,6 +44,11 @@ const identity = (step: WorkflowStep): Identity => ({
   type: step.type,
 });
 
+// Where a failed top-level sequence can be continued: the step that stopped it, and the state
+// from just before that step ran.
+export type ResumeAt = { stepId: string; stepIndex: number; state: ResumeState };
+export type SequenceResult = { steps: RunStep[]; resumeAt?: ResumeAt };
+
 // Runs steps in order. The first step that doesn't pass stops the sequence unless it continues on
 // failure; a run that reached its budget stops regardless. Later enabled steps and steps that are
 // off read skipped (only the latter are `disabled`, and they aren't counted).
@@ -51,9 +56,11 @@ export async function runSequence(
   steps: WorkflowStep[],
   ctx: RunContext,
   io: StepIo,
-): Promise<RunStep[]> {
+): Promise<SequenceResult> {
   const total = steps.filter((s) => s.enabled).length;
   const out: RunStep[] = [];
+  const topLevel = io.path.length === 0;
+  let resumeAt: ResumeAt | undefined;
   let stop = false;
   for (const [index, step] of steps.entries()) {
     const path = [...io.path, index];
@@ -65,6 +72,7 @@ export async function runSequence(
     await yieldToLoop();
     io.emit({ type: 'step-start', path, name: step.name, total });
     const blank = () => newStep(index, identity(step), 'error');
+    const before = topLevel && !resumeAt ? ctx.snapshot() : undefined;
     let outcome: StepOutcome;
     if (io.budget.take() !== 'ok') {
       outcome = { step: { ...blank(), error: io.budget.stopMessage() }, extracted: {} };
@@ -77,9 +85,13 @@ export async function runSequence(
     const stored = settle(outcome, ctx);
     out.push(stored);
     io.emit({ type: 'step-complete', path, step: stored });
-    if (stored.status !== 'passed' && (!step.continueOnFailure || io.budget.stopped)) stop = true;
+    if (stored.status !== 'passed' && (!step.continueOnFailure || io.budget.stopped)) {
+      stop = true;
+      if (before && !step.continueOnFailure)
+        resumeAt = { stepId: step.id, stepIndex: index, state: before };
+    }
   }
-  return out;
+  return resumeAt ? { steps: out, resumeAt } : { steps: out };
 }
 
 export type TestCaseInput = {

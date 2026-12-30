@@ -33,7 +33,7 @@ export function workflowStepHandler(
       }
 
       const started = performance.now();
-      const children = await runSequence(workflow.steps, child, io);
+      const { steps: children } = await runSequence(workflow.steps, child, io);
       const extracted = Object.fromEntries(
         [...child.assigned].map((name) => [name, child.vars[name] as string]),
       );

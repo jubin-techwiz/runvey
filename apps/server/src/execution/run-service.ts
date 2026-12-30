@@ -34,7 +34,7 @@ import type { Keyring } from '../security/encryption.ts';
 import type { NetGuard } from '../security/net-guard.ts';
 import type { EnvironmentService } from '../services/environment-service.ts';
 import { PRODUCTION_CONFIRM } from '../services/try-service.ts';
-import { runSequence, runTestCase } from './executor.ts';
+import { type ResumeAt, runSequence, runTestCase } from './executor.ts';
 import { RequestRunner } from './request-runner.ts';
 import { createRunBudget } from './run-budget.ts';
 import { createRunContext } from './run-context.ts';
@@ -65,6 +65,15 @@ type SingleTarget = Exclude<Target, { kind: 'suite' }>;
 type RunCounts = RunSummary['counts'];
 type RunFailure = NonNullable<RunSummary['failure']>;
 type Outcome = { status: RunRow['status']; counts: RunCounts; failure: RunFailure | null };
+type ResumeFields = {
+  resumeState: string | null;
+  resumeStepId: string;
+  resumeStepIndex: number;
+};
+// The most a resume snapshot holds, as JSON.
+export const MAX_RESUME_BYTES = 1024 * 1024;
+// resume_step_id when the snapshot was too large to keep.
+export const TOO_LARGE = 'too-large';
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const cut = (s: string) => (s.length > FAILURE_CHARS ? `${s.slice(0, FAILURE_CHARS - 1)}…` : s);
@@ -135,6 +144,8 @@ type RunInputs = { variables: Record<string, string>; browserPacing?: BrowserPac
 // background through the queue, stores each step masked as it completes, and cancels them.
 export class RunService {
   private readonly runs: RunRepository;
+  // Encrypts the resume snapshot of a failed workflow run.
+  private readonly keyring: Keyring;
   private readonly testCases: TestCaseRepository;
   private readonly workflows: WorkflowRepository;
   private readonly suites: SuiteRepository;
@@ -171,6 +182,7 @@ export class RunService {
     logger?: Logger;
   }) {
     this.runs = new RunRepository(deps.db);
+    this.keyring = deps.keyring;
     this.testCases = new TestCaseRepository(deps.db);
     this.workflows = new WorkflowRepository(deps.db);
     this.suites = new SuiteRepository(deps.db);
@@ -487,11 +499,10 @@ export class RunService {
       browserPacing: inputs.browserPacing,
     };
     let steps: RunStep[];
+    let resumeAt: ResumeAt | undefined;
     try {
-      steps =
-        target.kind === 'test-case'
-          ? [await runTestCase(target.row, ctx, io)]
-          : await runSequence(target.row.steps, ctx, io);
+      if (target.kind === 'test-case') steps = [await runTestCase(target.row, ctx, io)];
+      else ({ steps, resumeAt } = await runSequence(target.row.steps, ctx, io));
     } finally {
       clearTimeout(timer);
     }
@@ -502,7 +513,24 @@ export class RunService {
     }
     // Closed before the run reads as finished, so a finished run never holds a browser.
     await this.closeBrowser(run.id);
-    return this.finish(run.id, startedAt, outcomeOf(steps, signal.aborted));
+    const outcome = outcomeOf(steps, signal.aborted);
+    return this.finish(run.id, startedAt, {
+      ...outcome,
+      ...(outcome.status === 'failed' && resumeAt ? this.resumeFields(run.id, resumeAt) : {}),
+    });
+  }
+
+  // What a failed workflow run keeps to be continued from its failed step. Over 1 MiB it keeps
+  // nothing but the reason.
+  private resumeFields(runId: string, at: ResumeAt): ResumeFields {
+    const json = JSON.stringify(at.state);
+    if (Buffer.byteLength(json) > MAX_RESUME_BYTES)
+      return { resumeState: null, resumeStepId: TOO_LARGE, resumeStepIndex: at.stepIndex };
+    return {
+      resumeState: this.keyring.encrypt(json, `run:${runId}:resume`),
+      resumeStepId: at.stepId,
+      resumeStepIndex: at.stepIndex,
+    };
   }
 
   // Every member runs, in order, as a member run on the suite's environment.

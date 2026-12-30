@@ -51,6 +51,12 @@ export const runs = pgTable(
     failure: jsonb('failure').$type<RunFailure | null>(),
     // Screenshots its browser steps stored, numbered 1..n (blob keys <workspace>/screenshot/<id>-<n>).
     screenshotCount: integer('screenshot_count').notNull().default(0),
+    // A failed workflow run's values from just before its failed top-level step, encrypted
+    // (AAD run:<id>:resume), so it can be continued there. resume_step_id is 'too-large' when
+    // they were over 1 MiB and weren't kept.
+    resumeState: text('resume_state'),
+    resumeStepId: text('resume_step_id'),
+    resumeStepIndex: integer('resume_step_index'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

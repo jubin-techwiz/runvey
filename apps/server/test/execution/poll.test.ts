@@ -246,7 +246,9 @@ describe('a polling API step', () => {
       assertions: [{ type: 'jsonpath', jsonPath: '$.state', op: 'equals', expected: 'done' }],
       poll: options({ intervalMs: 500 }),
     });
-    const [out] = await runInWorkspace(
+    const {
+      steps: [out],
+    } = await runInWorkspace(
       { workspaceId: WS, role: 'owner', actor: { kind: 'system', name: 't' } },
       () =>
         runSequence([step], createRunContext({ env: undefined }), {

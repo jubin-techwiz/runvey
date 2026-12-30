@@ -25,9 +25,19 @@ const asRecord = (list: NamedValue[] = []) =>
 // What a run's steps share. The source's and environment's variables are applied per request by
 // RequestRunner (so each record's credentials go only to its own hosts); `vars` holds the layers
 // above them: workflow variables, then run-time variables, then extracts as steps run.
+// What a failed run keeps to be continued later: the run-time variables it was started with and
+// the values its steps had extracted, with the names of the secret ones. Environment and workflow
+// variables aren't in it: a resume reads them fresh.
+export type ResumeState = {
+  runtime: Record<string, string>;
+  extracted: Record<string, string>;
+  secretNames: string[];
+};
+
 type RunContextParts = {
   env: EnvironmentRow | undefined;
   vars: Record<string, string>;
+  runtime?: Record<string, string>;
   secretNames: Set<string>;
   callers: Caller[];
   known: KnownSecrets;
@@ -45,10 +55,13 @@ export class RunContext {
   readonly known: KnownSecrets;
   // Names a step of this context set, so a nested workflow can hand them back.
   readonly assigned = new Set<string>();
+  // The run-time variables the run started with.
+  readonly runtime: Record<string, string>;
 
   constructor(parts: RunContextParts) {
     this.env = parts.env;
     this.vars = parts.vars;
+    this.runtime = parts.runtime ?? {};
     this.secretNames = parts.secretNames;
     this.callers = parts.callers;
     this.known = parts.known;
@@ -79,6 +92,15 @@ export class RunContext {
     return names;
   }
 
+  snapshot(): ResumeState {
+    const names = [...this.assigned];
+    return {
+      runtime: { ...this.runtime },
+      extracted: Object.fromEntries(names.map((n) => [n, this.vars[n] as string])),
+      secretNames: names.filter((n) => this.secretNames.has(n)),
+    };
+  }
+
   // Records a value a step produced. A secret one is registered for masking.
   assign(name: string, value: string, secret: boolean): void {
     this.vars[name] = value;
@@ -96,6 +118,7 @@ export function createRunContext(input: RunContextInput): RunContext {
   return new RunContext({
     env: input.env,
     vars: withLayers(asRecord(input.workflowVars), input.runtimeVars),
+    runtime: { ...input.runtimeVars },
     secretNames: new Set(),
     callers: input.callers ?? [],
     known,
