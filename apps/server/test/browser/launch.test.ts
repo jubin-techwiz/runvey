@@ -133,6 +133,23 @@ describe('chromium', () => {
     }
   });
 
+  it('a second release waits for the first to finish closing', async () => {
+    // Cancel releases the context, then the run releases it again on its way to finished: the
+    // run must not read as finished while its browser is still closing.
+    const pool = new BrowserPool({ guard, sandbox: 'auto', logger: capture().logger });
+    const sessions = new RunSessions(pool, { max: 2 });
+    try {
+      const run = await sessions.acquire('r1', new AbortController().signal);
+      const first = sessions.release('r1');
+      await sessions.release('r1');
+      expect(run.activePage.isClosed()).toBe(true);
+      expect(sessions.active).toBe(0);
+      await first;
+    } finally {
+      await pool.close();
+    }
+  });
+
   it('contexts beyond the limit wait', async () => {
     const pool = new BrowserPool({ guard, sandbox: 'auto', logger: capture().logger });
     const sessions = new RunSessions(pool, { max: 1 });

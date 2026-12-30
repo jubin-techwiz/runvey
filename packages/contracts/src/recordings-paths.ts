@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { OkResponse } from './auth.ts';
 import { errorResponse, json, jsonBody, type Paths } from './openapi-helpers.ts';
-import { Recording, RecordingEvent, StartRecordingRequest } from './recordings.ts';
+import { Recording, RecordingEvent, RecordingReview, StartRecordingRequest } from './recordings.ts';
 
 const tags = ['Recordings'];
 const id = z.object({ id: z.string() });
@@ -44,6 +44,16 @@ export const recordingsPaths: Paths = {
         'Closes the browser and keeps what was captured for the review. Stopping a stopped recording returns it unchanged.',
       requestParams: { path: id },
       responses: { '200': json(Recording, 'Stopped'), default: errorResponse },
+    },
+  },
+  '/api/recordings/{id}/review': {
+    post: {
+      tags,
+      summary: 'Review a stopped recording',
+      description:
+        'A browser step made by rules from what was captured, and proposed variables, extracts and checks to keep or drop. Password fields read {{password}}; the proposed secret variable has no value (set it in the environment). Save it with POST /api/workflows. 409 while still recording.',
+      requestParams: { path: id },
+      responses: { '200': json(RecordingReview, 'Review'), default: errorResponse },
     },
   },
   '/api/recordings/{id}/events/{seq}': {

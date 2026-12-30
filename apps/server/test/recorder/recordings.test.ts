@@ -248,7 +248,18 @@ describe('recordings', () => {
     );
     expect(held).toBe(PASSWORD);
 
+    // Reviewed only once stopped.
+    await owner.post(`/api/recordings/${id}/review`).expect(409);
     const stopped = await owner.post(`/api/recordings/${id}/stop`).expect(200);
+    const review = await owner.post(`/api/recordings/${id}/review`).expect(200);
+    expect(JSON.stringify(review.body)).not.toContain(PASSWORD);
+    const fills = review.body.step.browser.actions.filter(
+      (a: { type: string }) => a.type === 'fill',
+    );
+    expect(fills[0]).toMatchObject({ selector: '#password', value: '{{password}}' });
+    expect(review.body.variables).toContainEqual(
+      expect.objectContaining({ kind: 'password', secret: true, value: null }),
+    );
     expect(JSON.stringify(stopped.body)).not.toContain(PASSWORD);
     await until(() => events.got.some((e) => e.type === 'stopped'), 'stopped');
     expect(events.raw()).not.toContain(PASSWORD);

@@ -50,6 +50,7 @@ describe('openapi document', () => {
       ['/api/recordings/{id}', 'get'],
       ['/api/recordings/{id}', 'delete'],
       ['/api/recordings/{id}/stop', 'post'],
+      ['/api/recordings/{id}/review', 'post'],
       ['/api/recordings/{id}/events/{seq}', 'delete'],
       ['/api/recordings/{id}/screenshots/{seq}', 'get'],
       ['/api/workspaces/{workspaceId}/recordings/{id}/stream', 'get'],

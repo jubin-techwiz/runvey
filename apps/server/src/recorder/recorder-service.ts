@@ -3,6 +3,7 @@ import {
   type RecordedEvent,
   type Recording,
   type RecordingEvent,
+  type RecordingReview,
   type StartRecordingRequest,
 } from '@runvey/contracts';
 import type { BrowserContext, Frame, Page } from 'playwright-core';
@@ -19,6 +20,7 @@ import type { OpenSession } from '../live/screencast.ts';
 import { CapturedAction, captureScript, FLUSH_FUNCTION } from './capture-script.ts';
 import { RecordingLiveView } from './recording-live-view.ts';
 import { type RecordingEntry, RecordingStore } from './recording-store.ts';
+import { buildRecordingReview } from './workflow-generator.ts';
 
 // Recording a browser flow. Each recording has its own browser context (not a run's), in the
 // server's one Chromium and behind the same egress proxy; the person drives it through the live
@@ -167,10 +169,24 @@ export class RecorderService {
       );
       await entry.network?.flush();
       entry.recording.status = 'stopped';
+      // The network log is kept: drafts read it after the browser has closed.
       await this.closeBrowser(entry);
       this.store.emit(entry, { type: 'stopped', recording: structuredClone(entry.recording) });
     }
     return structuredClone(entry.recording);
+  }
+
+  // The draft for the person to review: a browser step and the proposals, by rules. Password
+  // values are used only to tell passwords apart; the review carries {{password}}, never a value.
+  review(id: string): RecordingReview {
+    const entry = this.entry(id);
+    if (entry.recording.status !== 'stopped')
+      throw conflict('Stop the recording before reviewing it.');
+    return buildRecordingReview({
+      recording: entry.recording,
+      passwords: entry.typed,
+      network: entry.network?.all() ?? [],
+    });
   }
 
   // Marks an event removed; it keeps its number, so later events keep theirs.

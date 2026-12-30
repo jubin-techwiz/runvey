@@ -52,6 +52,8 @@ export class RunSessions {
   private readonly pool: BrowserPool;
   private readonly max: number;
   private readonly runs = new Map<string, Promise<RunBrowser>>();
+  // Contexts being closed, so a second release waits for the first.
+  private readonly closing = new Map<string, Promise<void>>();
   private readonly waiters: Waiter[] = [];
   private held = 0;
 
@@ -76,11 +78,20 @@ export class RunSessions {
     return created;
   }
 
-  // Closes the run's context and its pages. Safe to call for a run that never had one.
-  async release(runId: string): Promise<void> {
+  // Closes the run's context and its pages, and resolves once it's closed (also for a second call
+  // while the first is still closing). Safe to call for a run that never had one.
+  release(runId: string): Promise<void> {
+    const pending = this.closing.get(runId);
+    if (pending) return pending;
     const entry = this.runs.get(runId);
-    if (!entry) return;
+    if (!entry) return Promise.resolve();
     this.runs.delete(runId);
+    const closed = this.close(entry).finally(() => this.closing.delete(runId));
+    this.closing.set(runId, closed);
+    return closed;
+  }
+
+  private async close(entry: Promise<RunBrowser>): Promise<void> {
     const run = await entry.catch(() => null);
     if (!run) return;
     try {

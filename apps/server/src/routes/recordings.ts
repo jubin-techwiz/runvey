@@ -36,6 +36,9 @@ export function recordingsRouter(deps: {
   router.post('/recordings/:id/stop', async (req, res) => {
     res.json(await r.stop(idOf(req)));
   });
+  router.post('/recordings/:id/review', (req, res) => {
+    res.json(r.review(idOf(req)));
+  });
   router.delete('/recordings/:id/events/:seq', (req, res) => {
     r.removeEvent(idOf(req), seqOf(req));
     res.json(ok);
