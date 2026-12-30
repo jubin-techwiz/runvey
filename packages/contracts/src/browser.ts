@@ -152,7 +152,7 @@ export const BrowserExtract = z
     z.object({
       variable: VariableName,
       source: z.literal('response'),
-      urlContains: z.string().trim().min(1).max(2000),
+      urlContains: z.string().trim().min(1, 'Enter part of the response URL.').max(2000),
       jsonPath: z.string().trim().min(1).max(500).optional(),
       from: z.enum(['body', 'headers', 'status']).optional(),
     }),

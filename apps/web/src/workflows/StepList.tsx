@@ -10,6 +10,7 @@ import {
 import { useState } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { RunStatus, type ShownStatus } from '@/runs/status.tsx';
+import { browserSummary } from './browser/browser-draft.ts';
 import { type StepDraft, type StepType, TRANSFORM_LABELS } from './step-draft.ts';
 
 export const STEP_ICONS: Record<StepType, typeof Braces> = {
@@ -37,7 +38,7 @@ function summary(step: StepDraft, workflowName: (id: string) => string | undefin
         ? `Runs the workflow ${workflowName(step.workflowId) ?? 'that was deleted'}`
         : 'Pick the workflow to run';
     case 'browser':
-      return 'Browser · coming in a later version';
+      return browserSummary(step.browser);
   }
 }
 

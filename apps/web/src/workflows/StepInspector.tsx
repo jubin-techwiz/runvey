@@ -7,6 +7,7 @@ import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
+import { BrowserStepEditor } from './browser/BrowserStepEditor.tsx';
 import { ExtractsEditor } from './ExtractsEditor.tsx';
 import { PollOptions } from './PollOptions.tsx';
 import type { StepDraft } from './step-draft.ts';
@@ -166,24 +167,26 @@ export function StepInspector({
           </div>
         ) : null}
 
-        {step.type === 'browser' ? (
-          <p className="text-sm text-muted-text">
-            Browser steps are coming in a later version. This step is kept, and fails if it runs.
-          </p>
-        ) : null}
-
-        {step.type !== 'browser' ? (
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={step.continueOnFailure}
-              onChange={(e) => onChange({ ...step, continueOnFailure: e.currentTarget.checked })}
-            />
-            Continue if this step fails
-          </label>
-        ) : null}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={step.continueOnFailure}
+            onChange={(e) => onChange({ ...step, continueOnFailure: e.currentTarget.checked })}
+          />
+          Continue if this step fails
+        </label>
       </fieldset>
+
+      {/* Outside the disabled fieldset, so viewers can still open actions and tabs to read. */}
+      {step.type === 'browser' ? (
+        <BrowserStepEditor
+          value={step.browser}
+          onChange={(browser) => onChange({ ...step, browser })}
+          lastValues={lastRun?.extracted}
+          readOnly={readOnly}
+        />
+      ) : null}
     </section>
   );
 }
