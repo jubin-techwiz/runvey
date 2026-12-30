@@ -25,7 +25,13 @@ export function NetworkTable({
     return <p className="text-sm text-muted-text">No network calls were recorded.</p>;
   return (
     <div className="grid gap-2">
-      <div className="overflow-x-auto">
+      <section
+        aria-label="Network, scrolls sideways"
+        // A keyboard can scroll it sideways on a narrow screen (WCAG 2.1.1).
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus
+        tabIndex={0}
+        className="overflow-x-auto rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
         <table aria-label="Network" className="w-full text-sm">
           <thead className="text-left text-xs text-muted-text">
             <tr>
@@ -77,7 +83,7 @@ export function NetworkTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
       {dropped > 0 ? (
         <p className="text-xs text-muted-text">
           {dropped} more {dropped === 1 ? 'call was' : 'calls were'} not kept (over the step's
