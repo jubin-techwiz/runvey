@@ -4,6 +4,7 @@ import { ChevronRight, Circle, Square, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { api } from '@/api/client.ts';
 import { useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
+import { ApiDraftDialog, type DraftSource } from '@/api-draft/ApiDraftDialog.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
 import { useCurrentEnvironment } from '@/environments/use-environment.ts';
@@ -50,6 +51,7 @@ export function RecorderPage() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Set<number>>(new Set());
+  const [draftSource, setDraftSource] = useState<DraftSource | null>(null);
   const stream = useRecordingStream(recording && !stopped ? recording.id : null, workspaceId);
   const finished = stopped ?? stream.stopped;
   const recordingNow = recording !== null && finished === null && stream.closed === null;
@@ -191,7 +193,17 @@ export function RecorderPage() {
             {countText(finished.events.filter((e) => !e.removed).length)} captured from{' '}
             <span className="font-mono">{finished.startUrl}</span>.
           </p>
-          <ReviewWizard recording={finished} workspaceId={workspaceId} onDiscarded={reset} />
+          <ReviewWizard
+            recording={finished}
+            workspaceId={workspaceId}
+            onDiscarded={reset}
+            onApiWorkflow={() => setDraftSource({ kind: 'recording', recordingId: finished.id })}
+          />
+          <ApiDraftDialog
+            source={draftSource}
+            workspaceId={workspaceId}
+            onOpenChange={(open) => (open ? null : setDraftSource(null))}
+          />
         </section>
       ) : stream.closed ? (
         <section className="grid max-w-xl gap-3">

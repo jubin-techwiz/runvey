@@ -8,9 +8,11 @@ import {
 } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { Network } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/api/client.ts';
 import { testQuery } from '@/api/queries.ts';
+import { ApiDraftDialog, type DraftSource } from '@/api-draft/ApiDraftDialog.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert } from '@/components/FormField.tsx';
 import { toast } from '@/components/Toaster.tsx';
@@ -91,6 +93,7 @@ export function BrowserStepDetail({
   const [openShot, setOpenShot] = useState<number | null>(null);
   const [asking, setAsking] = useState<BrowserActionLog | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [draftSource, setDraftSource] = useState<DraftSource | null>(null);
   const extracted = Object.entries(step.extracted);
   const ownWorkflow = run.kind === 'workflow' && nested === null;
 
@@ -157,9 +160,26 @@ export function BrowserStepDetail({
 
   return (
     <div className="grid gap-3">
-      <p className="break-all font-mono text-xs text-muted-text">
-        Ended at {result.finalUrl || '—'}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="break-all font-mono text-xs text-muted-text">
+          Ended at {result.finalUrl || '—'}
+        </p>
+        {ownWorkflow && canWrite && result.network.length > 0 ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setDraftSource({ kind: 'run', runId: run.id, stepIndex: step.index })}
+          >
+            <Network aria-hidden="true" />
+            API workflow from this step
+          </Button>
+        ) : null}
+      </div>
+      <ApiDraftDialog
+        source={draftSource}
+        workspaceId={workspaceId}
+        onOpenChange={(open) => (open ? null : setDraftSource(null))}
+      />
       <FormAlert message={failure} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList aria-label="Browser step result" className="flex-wrap">
