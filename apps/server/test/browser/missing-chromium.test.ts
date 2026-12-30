@@ -32,4 +32,40 @@ describe('chromium', () => {
     );
     await pool.close();
   });
+
+  it('a browser step without Chromium is an error that says why', async () => {
+    const { BrowserPool, CHROMIUM_MISSING } = await import('../../src/browser/browser-pool.ts');
+    const { RunSessions } = await import('../../src/browser/run-sessions.ts');
+    const { executeBrowserStep } = await import('../../src/browser/browser-step.ts');
+    const { discardScreenshots } = await import('../../src/browser/screenshot-sink.ts');
+    const { KnownSecrets } = await import('../../src/security/known-secrets.ts');
+    const { createNetGuard } = await import('../../src/security/net-guard.ts');
+    const { BrowserOperation } = await import('@runvey/contracts');
+    const quiet = { info() {}, warn() {}, error() {} };
+    const pool = new BrowserPool({
+      guard: createNetGuard({
+        blockPrivateNetworks: false,
+        allowedPrivateHosts: [],
+        maxResponseBytes: 1024,
+      }),
+      sandbox: 'auto',
+      logger: quiet,
+    });
+    const sessions = new RunSessions(pool, { max: 1 });
+    const out = await executeBrowserStep(
+      { sessions, screenshots: discardScreenshots, timeoutMs: 1000 },
+      {
+        runId: 'r1',
+        workspaceId: 'w1',
+        signal: new AbortController().signal,
+        op: BrowserOperation.parse({ actions: [{ type: 'navigate', url: 'https://example.com' }] }),
+        secrets: { markers: new Map(), credentialHosts: undefined },
+        known: new KnownSecrets(),
+      },
+    );
+    expect(out).toMatchObject({ status: 'error', error: CHROMIUM_MISSING, result: null });
+    // The slot it waited for is free again.
+    expect(sessions.active).toBe(0);
+    await pool.close();
+  });
 });

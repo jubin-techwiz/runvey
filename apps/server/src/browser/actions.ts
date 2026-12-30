@@ -112,7 +112,8 @@ function perform(action: BrowserAction, run: BrowserRunState, ms: number, state:
     case 'waitForSelector':
       return waitForSelector(action, run, ms, state);
     case 'waitForTimeout':
-      return sleep(action.ms);
+      // On the page, so closing the run's context (cancel) ends the wait.
+      return run.browser.activePage.waitForTimeout(action.ms);
     case 'waitForNavigation':
       return resolvePage(run, action.target?.page).waitForLoadState(
         action.waitUntil ?? run.waitUntil,
@@ -515,6 +516,8 @@ export type RunActionsOptions = {
   // Outline the element an interactive action acts on, for screenshots and the live view.
   highlight: boolean;
   signal?: AbortSignal;
+  // Turns the action into the one that runs, just before it runs (secrets for the current page).
+  prepare?(action: BrowserAction, index: number): BrowserAction;
   onStart?(index: number): void;
   // After a passed action: an optional screenshot's number.
   onPassed?(index: number): Promise<number | undefined>;
@@ -603,7 +606,7 @@ export async function runActions(
       armResponseWait(actions, i, run, opts.timeoutMs);
       const startedAt = Date.now();
       try {
-        const result = await runAction(action, run, ms);
+        const result = await runAction(opts.prepare ? opts.prepare(action, i) : action, run, ms);
         const shot = await opts.onPassed?.(i).catch(() => undefined);
         add({
           index: i,

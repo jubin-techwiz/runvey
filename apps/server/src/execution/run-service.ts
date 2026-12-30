@@ -1,4 +1,5 @@
 import type {
+  BrowserPacing,
   Run,
   RunEvent,
   RunList,
@@ -12,6 +13,7 @@ import type {
 } from '@runvey/contracts';
 import type { Logger } from 'pino';
 import type { RunSessions } from '../browser/run-sessions.ts';
+import { discardScreenshots, type ScreenshotSink } from '../browser/screenshot-sink.ts';
 import type { RunSettings } from '../config/env.ts';
 import { asSystem, requireWorkspace, runInContext } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
@@ -124,6 +126,9 @@ export function recoverInterruptedRuns(db: Db): Promise<number> {
   );
 }
 
+// What the person starting a run chose besides its target and environment.
+type RunInputs = { variables: Record<string, string>; browserPacing?: BrowserPacing | undefined };
+
 // Starts runs (a queued row first, so the caller can follow it at once), executes them in the
 // background through the queue, stores each step masked as it completes, and cancels them.
 export class RunService {
@@ -148,6 +153,8 @@ export class RunService {
     events?: RunEvents;
     // Browser contexts for runs with browser steps; each closes when its run ends.
     browsers?: RunSessions;
+    screenshots?: ScreenshotSink;
+    browserTimeoutMs?: number;
     logger?: Logger;
   }) {
     this.runs = new RunRepository(deps.db);
@@ -162,6 +169,15 @@ export class RunService {
     this.registry = createStepRegistry({
       runner: new RequestRunner(deps),
       loadWorkflow: async (id) => (await this.workflows.findByIds([id]))[0],
+      ...(deps.browsers
+        ? {
+            browser: {
+              sessions: deps.browsers,
+              screenshots: deps.screenshots ?? discardScreenshots,
+              timeoutMs: deps.browserTimeoutMs ?? 30_000,
+            },
+          }
+        : {}),
     });
     this.queue = new RunQueue(deps.settings.maxConcurrent, (err, runId) =>
       this.logger?.error({ err, runId }, 'run job failed'),
@@ -183,7 +199,14 @@ export class RunService {
     const variables = input.variables ?? {};
     this.queue.enqueue(run.id, (signal) =>
       runInContext(ctx, () =>
-        this.execute(run, target, choice.env?.id ?? null, variables, signal, requestId),
+        this.execute(
+          run,
+          target,
+          choice.env?.id ?? null,
+          { variables, browserPacing: input.browserPacing },
+          signal,
+          requestId,
+        ),
       ),
     );
     return { runId: run.id };
@@ -274,7 +297,7 @@ export class RunService {
     run: RunRow,
     target: Target,
     environmentId: string | null,
-    variables: Record<string, string>,
+    inputs: RunInputs,
     signal: AbortSignal,
     requestId: string | undefined,
   ): Promise<void> {
@@ -287,9 +310,9 @@ export class RunService {
         const failure = { stepIndex: -1, stepName: '', message: ENVIRONMENT_GONE };
         await this.finish(run.id, started, { status: 'error', counts: run.counts, failure });
       } else if (target.kind === 'suite') {
-        await this.executeSuite(run, target.row, env, variables, signal);
+        await this.executeSuite(run, target.row, env, inputs, signal);
       } else {
-        await this.executeOne(run, target, env, variables, signal);
+        await this.executeOne(run, target, env, inputs, signal);
       }
     } catch (err) {
       this.logger?.error({ err, runId: run.id, requestId }, 'run failed');
@@ -328,11 +351,11 @@ export class RunService {
     run: RunRow,
     target: SingleTarget,
     env: EnvironmentRow | undefined,
-    variables: Record<string, string>,
+    inputs: RunInputs,
     signal: AbortSignal,
   ): Promise<RunRow | undefined> {
     try {
-      return await this.executeSteps(run, target, env, variables, signal);
+      return await this.executeSteps(run, target, env, inputs, signal);
     } finally {
       // A suite's member runs each have their own browser context.
       await this.closeBrowser(run.id);
@@ -349,7 +372,7 @@ export class RunService {
     run: RunRow,
     target: SingleTarget,
     env: EnvironmentRow | undefined,
-    variables: Record<string, string>,
+    inputs: RunInputs,
     signal: AbortSignal,
   ): Promise<RunRow | undefined> {
     const startedAt = await this.begin(run.id);
@@ -357,7 +380,7 @@ export class RunService {
     const ctx = createRunContext({
       env,
       workflowVars: workflow?.variables ?? [],
-      runtimeVars: variables,
+      runtimeVars: inputs.variables,
       callers: workflow ? [{ id: workflow.id, name: workflow.name }] : [],
     });
     // Each top-level step is stored as soon as it completes, already masked. A write that fails
@@ -383,6 +406,9 @@ export class RunService {
       budget: createRunBudget(this.settings),
       path: [],
       registry: this.registry,
+      runId: run.id,
+      workspaceId: run.workspaceId,
+      browserPacing: inputs.browserPacing,
     };
     const steps =
       target.kind === 'test-case'
@@ -393,6 +419,8 @@ export class RunService {
     for (const step of steps.filter((s) => s.status === 'skipped')) {
       await this.runs.putStep(run.id, step.index, step);
     }
+    // Closed before the run reads as finished, so a finished run never holds a browser.
+    await this.closeBrowser(run.id);
     return this.finish(run.id, startedAt, outcomeOf(steps, signal.aborted));
   }
 
@@ -401,7 +429,7 @@ export class RunService {
     run: RunRow,
     suite: SuiteRow,
     env: EnvironmentRow | undefined,
-    variables: Record<string, string>,
+    inputs: RunInputs,
     signal: AbortSignal,
   ): Promise<void> {
     const startedAt = await this.begin(run.id);
@@ -426,7 +454,7 @@ export class RunService {
         run.id,
       );
       this.emit(run, { type: 'child-start', run: toRunSummary(child) });
-      const done = await this.executeOne(child, target, env, variables, signal);
+      const done = await this.executeOne(child, target, env, inputs, signal);
       this.events.complete(child.id);
       if (!done) continue;
       this.emit(run, { type: 'child-complete', run: toRunSummary(done) });

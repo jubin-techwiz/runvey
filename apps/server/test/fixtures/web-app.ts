@@ -42,7 +42,11 @@ export const PAGES: Record<string, string> = {
   '/login': page(
     'Sign in',
     `<form id="login" onsubmit="event.preventDefault();
-         document.querySelector('#out').textContent = 'Signed in as ' + document.querySelector('#email').value">
+         const email = document.querySelector('#email').value;
+         fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' },
+           body: JSON.stringify({ email }) }).then(() => {
+           document.querySelector('#out').textContent = 'Signed in as ' + email;
+         })">
        <label>Email <input id="email" name="email" type="email"></label>
        <label>Password <input id="password" name="password" type="password"></label>
        <label>Plan <select id="plan"><option value="">Choose</option><option value="basic">Basic</option>
@@ -88,6 +92,14 @@ export const PAGES: Record<string, string> = {
     `(function poll() { fetch('/api/hang').finally(poll); })();
      setInterval(() => { document.querySelector('#tick').textContent = String(Date.now()); }, 50);`,
   ),
+  // Puts the token in the address in the page's console and in a request that echoes it.
+  '/echo': page(
+    'Echo',
+    '<p>echo</p>',
+    `const t = new URLSearchParams(location.search).get('t');
+     console.log('token is ' + t);
+     fetch('/api/echo?t=' + encodeURIComponent(t));`,
+  ),
 };
 
 const REDIRECTS: Record<string, string> = {
@@ -98,9 +110,30 @@ export type WebApp = { url: string; hits: string[]; close(): Promise<void> };
 
 export async function startWebApp(): Promise<WebApp> {
   const hits: string[] = [];
+  let port = 0;
   const server = http.createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0] ?? '/';
     hits.push(`${req.method} ${req.url}`);
+    const query = new URL(req.url ?? '/', 'http://x').searchParams;
+    const json = (body: unknown) =>
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (path === '/api/login') return json({ token: 'tok-ada-1001' });
+    if (path === '/api/echo') return json({ echo: query.get('t') });
+    if (path === '/set-cookie') {
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'set-cookie': 'session=abc123; Path=/; HttpOnly',
+      });
+      return res.end(page('Cookie', '<p>set</p>'));
+    }
+    if (path === '/whoami') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      return res.end(page('Who', `<p id="who">${req.headers.cookie ?? 'nobody'}</p>`));
+    }
+    // To the same page under another host name: localhost instead of 127.0.0.1.
+    if (path === '/to-other') {
+      return res.writeHead(302, { location: `http://localhost:${port}/login` }).end();
+    }
     if (path === '/api/slow') {
       setTimeout(() => {
         res.writeHead(200, { 'content-type': 'application/json' }).end('{"message":"Loaded"}');
@@ -116,7 +149,8 @@ export async function startWebApp(): Promise<WebApp> {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  port = (server.address() as AddressInfo).port;
+  const url = `http://127.0.0.1:${port}`;
   return {
     url,
     hits,
