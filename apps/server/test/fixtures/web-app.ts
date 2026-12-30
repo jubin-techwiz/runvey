@@ -38,6 +38,56 @@ export const PAGES: Record<string, string> = {
        ws.onclose = () => resolve('closed');
      });`,
   ),
+  // Every kind of browser action has something to act on here.
+  '/login': page(
+    'Sign in',
+    `<form id="login" onsubmit="event.preventDefault();
+         document.querySelector('#out').textContent = 'Signed in as ' + document.querySelector('#email').value">
+       <label>Email <input id="email" name="email" type="email"></label>
+       <label>Password <input id="password" name="password" type="password"></label>
+       <label>Plan <select id="plan"><option value="">Choose</option><option value="basic">Basic</option>
+         <option value="pro">Pro plan</option></select></label>
+       <label><input id="terms" type="checkbox"> I agree</label>
+       <button id="sign-in" type="submit">Sign in</button>
+     </form>
+     <p id="out"></p>
+     <iframe id="card" src="/card" title="Card details"></iframe>
+     <button id="open-help" type="button" onclick="window.open('/help', '_blank')">Help</button>
+     <button id="load" type="button" onclick="fetch('/api/slow').then((r) => r.json())
+         .then((j) => { document.querySelector('#loaded').textContent = j.message; })">Load</button>
+     <p id="loaded"></p>`,
+  ),
+  '/card': page('Card', '<label>Card number <input id="card-number"></label>'),
+  '/help': page('Help centre', '<h1>Help centre</h1>'),
+  // The button lost its id; a recorded fallback still finds it.
+  '/changed': page(
+    'Changed',
+    `<button class="pay" data-test="pay" type="button" onclick="this.textContent = 'Paid'">Pay</button>`,
+  ),
+  // The button appears 1.5 s after the page loads.
+  '/late': page(
+    'Late',
+    '<main></main>',
+    `setTimeout(() => {
+       document.querySelector('main').innerHTML =
+         '<button id="late" type="button" onclick="this.textContent = \\'Clicked\\'">Late</button>';
+     }, 1500);`,
+  ),
+  // Each click counts, then posts to a route that never answers.
+  '/hang': page(
+    'Hang',
+    `<button id="submit" type="button" onclick="window.clicks = (window.clicks || 0) + 1;
+         document.querySelector('#count').textContent = String(window.clicks);
+         fetch('/api/hang', { method: 'POST' })">Submit</button>
+     <p id="count">0</p>`,
+  ),
+  // Never quiet: a long poll that's always open and a DOM that changes every 50 ms.
+  '/long-poll': page(
+    'Long poll',
+    `<p id="tick"></p><button id="go" type="button" onclick="this.textContent = 'Went'">Go</button>`,
+    `(function poll() { fetch('/api/hang').finally(poll); })();
+     setInterval(() => { document.querySelector('#tick').textContent = String(Date.now()); }, 50);`,
+  ),
 };
 
 const REDIRECTS: Record<string, string> = {
@@ -51,6 +101,14 @@ export async function startWebApp(): Promise<WebApp> {
   const server = http.createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0] ?? '/';
     hits.push(`${req.method} ${req.url}`);
+    if (path === '/api/slow') {
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{"message":"Loaded"}');
+      }, 300);
+      return;
+    }
+    // Never answers; close() ends the connection.
+    if (path === '/api/hang') return;
     const to = REDIRECTS[path];
     if (to) return res.writeHead(302, { location: to }).end();
     const html = PAGES[path];

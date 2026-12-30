@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from 'playwright-core';
 import type { BrowserPool } from './browser-pool.ts';
+import { trackRequests } from './settle.ts';
 
 // One browser context per run: created on the run's first browser step, shared by every browser
 // step of the run (nested workflows too, so a sign-in carries over), and closed when the run
@@ -84,6 +85,8 @@ export class RunSessions {
         (url) => !WEB.test(url.protocol),
         (route) => route.abort('blockedbyclient'),
       );
+      // Settling before an action needs to know which requests are in flight.
+      trackRequests(context);
       const run: RunBrowser = { context, pages: [], activePage: undefined as unknown as Page };
       context.on('page', (page) => {
         run.pages.push(page);

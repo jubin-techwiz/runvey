@@ -27,6 +27,7 @@ export const BrowserActionTarget = z
     page: z.string().trim().min(1).max(2000).optional(),
   })
   .meta({ id: 'BrowserActionTarget' });
+export type BrowserActionTarget = z.infer<typeof BrowserActionTarget>;
 
 // Fields of the actions that find an element by selector.
 const Located = {
