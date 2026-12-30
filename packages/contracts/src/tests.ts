@@ -191,19 +191,62 @@ export const TestCase = z
   .meta({ id: 'TestCase' });
 export type TestCase = z.infer<typeof TestCase>;
 
-export const Workflow = z
+// What a workflow version keeps: everything a save can change.
+export const WorkflowContent = z
   .object({
-    id: z.string(),
     name: z.string(),
     description: z.string(),
     tags: z.array(z.string()),
     environmentId: z.string().nullable(),
     variables: z.array(z.object({ name: z.string(), value: z.string() })),
     steps: z.array(WorkflowStep),
+  })
+  .meta({ id: 'WorkflowContent' });
+export type WorkflowContent = z.infer<typeof WorkflowContent>;
+
+// How a version came to be. `by` is the person's display name when it was saved; null for a
+// workflow that existed before history was kept.
+export const WorkflowChange = z
+  .object({
+    at: z.iso.datetime(),
+    by: z.string().nullable(),
+    via: z.enum(['created', 'edited', 'restored']),
+    summary: z.string(),
+  })
+  .meta({ id: 'WorkflowChange' });
+export type WorkflowChange = z.infer<typeof WorkflowChange>;
+
+export const Workflow = z
+  .object({
+    id: z.string(),
+    ...WorkflowContent.shape,
+    // The current version's number, and how it came to be (null: before history was kept).
+    version: z.number().int().min(1),
+    lastChange: WorkflowChange.nullable(),
     ...stamps,
   })
   .meta({ id: 'Workflow' });
 export type Workflow = z.infer<typeof Workflow>;
+
+export const WorkflowVersionSummary = z
+  .object({
+    version: z.number().int().min(1),
+    current: z.boolean(),
+    change: WorkflowChange.nullable(),
+  })
+  .meta({ id: 'WorkflowVersionSummary' });
+export type WorkflowVersionSummary = z.infer<typeof WorkflowVersionSummary>;
+
+// Newest first. Only the newest RUNVEY_WORKFLOW_VERSIONS are kept.
+export const WorkflowVersions = z
+  .object({ versions: z.array(WorkflowVersionSummary) })
+  .meta({ id: 'WorkflowVersions' });
+export type WorkflowVersions = z.infer<typeof WorkflowVersions>;
+
+export const WorkflowVersion = WorkflowVersionSummary.extend({ content: WorkflowContent }).meta({
+  id: 'WorkflowVersion',
+});
+export type WorkflowVersion = z.infer<typeof WorkflowVersion>;
 
 export const Suite = z
   .object({
@@ -271,6 +314,17 @@ export const UpdateWorkflowRequest = z
   })
   .meta({ id: 'UpdateWorkflowRequest' });
 export type UpdateWorkflowRequest = z.infer<typeof UpdateWorkflowRequest>;
+
+export const RestoreWorkflowVersionRequest = z
+  .object({ expectedUpdatedAt })
+  .meta({ id: 'RestoreWorkflowVersionRequest' });
+export type RestoreWorkflowVersionRequest = z.infer<typeof RestoreWorkflowVersionRequest>;
+
+// The workflow as restored, and what changed on the way (a deleted environment is cleared).
+export const RestoredWorkflow = z
+  .object({ workflow: Workflow, notice: z.string().nullable() })
+  .meta({ id: 'RestoredWorkflow' });
+export type RestoredWorkflow = z.infer<typeof RestoredWorkflow>;
 
 export const CreateSuiteRequest = z
   .object({ name: Name, description: Description.default(''), members: Members.default([]) })

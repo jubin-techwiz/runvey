@@ -1,4 +1,4 @@
-import { asc, type InferSelectModel, inArray, type SQL, sql } from 'drizzle-orm';
+import { asc, eq, type InferSelectModel, inArray, type SQL, sql } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../db/client.ts';
 import { suites, testCases, workflows } from '../db/schema/index.ts';
@@ -84,6 +84,22 @@ export class TestCaseRepository extends EditableRepository<typeof testCases, Tes
 export class WorkflowRepository extends EditableRepository<typeof workflows, WorkflowValues> {
   constructor(db: Db) {
     super(db, workflows);
+  }
+
+  // The same repository on a transaction.
+  on(tx: Db): WorkflowRepository {
+    return new WorkflowRepository(tx);
+  }
+
+  // The row, locked until the transaction ends, so two saves can't take the same version number.
+  async lock(id: string): Promise<WorkflowRow | undefined> {
+    const rows = await this.db
+      .select()
+      .from(workflows)
+      .where(this.scope(eq(workflows.id, id)))
+      .for('update')
+      .limit(1);
+    return rows[0];
   }
 
   // Workflows with a step that runs this one.

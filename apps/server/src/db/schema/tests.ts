@@ -1,6 +1,6 @@
 import type { Assertion, RequestSpec, SuiteMember, WorkflowStep } from '@runvey/contracts';
 import { sql } from 'drizzle-orm';
-import { index, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { apiDefinitions } from './api-definitions.ts';
 import { users } from './users.ts';
 import { workspaces } from './workspaces.ts';
@@ -47,6 +47,8 @@ export const workflows = pgTable(
     environmentId: text('environment_id'),
     variables: jsonb('variables').$type<{ name: string; value: string }[]>().notNull().default([]),
     steps: jsonb('steps').$type<WorkflowStep[]>().notNull().default([]),
+    // The current version in workflow_versions.
+    version: integer('version').notNull().default(1),
   },
   (t) => [
     index('workflows_workspace_id').on(t.workspaceId),

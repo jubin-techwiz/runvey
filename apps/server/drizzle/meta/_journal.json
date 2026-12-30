@@ -50,6 +50,13 @@
       "when": 1798632255606,
       "tag": "0006_run_screenshots",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798655585763,
+      "tag": "0007_workflow_versions",
+      "breakpoints": true
     }
   ]
 }

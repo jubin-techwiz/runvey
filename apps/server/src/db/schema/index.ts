@@ -10,4 +10,5 @@ export * from './runs.ts';
 export * from './sessions.ts';
 export * from './tests.ts';
 export * from './users.ts';
+export * from './workflow-versions.ts';
 export * from './workspaces.ts';

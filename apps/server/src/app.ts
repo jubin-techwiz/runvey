@@ -192,7 +192,9 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(catalogRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
-  const library = new TestLibraryService(opts.db.db, opts.keyring);
+  const library = new TestLibraryService(opts.db.db, opts.keyring, {
+    workflowVersions: env.RUNVEY_WORKFLOW_VERSIONS,
+  });
   api.use(testsRouter({ db: opts.db.db, keyring: opts.keyring, library }));
   const hub = new RunEventHub(
     opts.liveEvents?.keepMs !== undefined ? { keepMs: opts.liveEvents.keepMs } : {},

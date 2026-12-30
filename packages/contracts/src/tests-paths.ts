@@ -9,6 +9,8 @@ import {
   CreateTestsFromApisRequest,
   CreateWorkflowRequest,
   DeletedTest,
+  RestoredWorkflow,
+  RestoreWorkflowVersionRequest,
   Suite,
   TestCase,
   TestList,
@@ -18,10 +20,13 @@ import {
   UpdateTestCaseRequest,
   UpdateWorkflowRequest,
   Workflow,
+  WorkflowVersion,
+  WorkflowVersions,
 } from './tests.ts';
 
 const tags = ['Tests'];
 const id = z.object({ id: z.string() });
+const versionPath = z.object({ id: z.string(), version: z.coerce.number().int().min(1) });
 const stale = 'A stale expectedUpdatedAt is refused with 412 PRECONDITION_FAILED.';
 const deleted =
   'Tests and workflows that still refer to it are listed in usedBy; their steps fail when they run.';
@@ -120,6 +125,34 @@ export const testsPaths: Paths = {
   '/api/test-cases/{id}': testCase,
   '/api/workflows': workflows,
   '/api/workflows/{id}': workflow,
+  '/api/workflows/{id}/versions': {
+    get: {
+      tags,
+      summary: "A workflow's versions, newest first",
+      description: 'Only the newest RUNVEY_WORKFLOW_VERSIONS (default 50) are kept.',
+      requestParams: { path: id },
+      responses: { '200': json(WorkflowVersions, 'The versions'), default: errorResponse },
+    },
+  },
+  '/api/workflows/{id}/versions/{version}': {
+    get: {
+      tags,
+      summary: 'One version of a workflow, with its content',
+      description: 'A version that was trimmed answers 404.',
+      requestParams: { path: versionPath },
+      responses: { '200': json(WorkflowVersion, 'The version'), default: errorResponse },
+    },
+  },
+  '/api/workflows/{id}/versions/{version}/restore': {
+    post: {
+      tags,
+      summary: 'Restore a version as the next version',
+      description: `The version's content becomes a new version, so history only grows. An environment deleted since is cleared, and notice says so. ${stale}`,
+      requestParams: { path: versionPath },
+      requestBody: jsonBody(RestoreWorkflowVersionRequest),
+      responses: { '200': json(RestoredWorkflow, 'Restored'), default: errorResponse },
+    },
+  },
   '/api/suites': suites,
   '/api/suites/{id}': suite,
 };

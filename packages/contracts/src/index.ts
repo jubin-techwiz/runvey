@@ -157,6 +157,8 @@ export {
   Extract,
   PollOptions,
   RequestSpec,
+  RestoredWorkflow,
+  RestoreWorkflowVersionRequest,
   Suite,
   SuiteMember,
   TestCase,
@@ -169,7 +171,12 @@ export {
   UpdateWorkflowRequest,
   UsedBy,
   Workflow,
+  WorkflowChange,
+  WorkflowContent,
   WorkflowStep,
+  WorkflowVersion,
+  WorkflowVersionSummary,
+  WorkflowVersions,
 } from './tests.ts';
 export {
   AddMemberRequest,
