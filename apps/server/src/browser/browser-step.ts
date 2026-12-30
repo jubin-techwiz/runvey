@@ -112,7 +112,9 @@ export async function executeBrowserStep(
     warnings: [],
     durationMs: took(),
   });
-  if (signal.aborted) return failed(CANCELLED);
+  // Why it stopped: a cancel, or the run's time limit (its message is the signal's reason).
+  const stopped = () => (typeof signal.reason === 'string' ? signal.reason : CANCELLED);
+  if (signal.aborted) return failed(stopped());
 
   let browser: BrowserRunState['browser'];
   try {
@@ -120,7 +122,7 @@ export async function executeBrowserStep(
       serviceWorkers: op.settings.serviceWorkers,
     });
   } catch (err) {
-    return failed(signal.aborted ? CANCELLED : err instanceof Error ? err.message : String(err));
+    return failed(signal.aborted ? stopped() : err instanceof Error ? err.message : String(err));
   }
   // Cancel closes the context, which ends whatever the page is doing.
   const onAbort = () => {
@@ -264,7 +266,7 @@ export async function executeBrowserStep(
     };
     return {
       status: cancelled ? 'error' : outcome.error ? 'failed' : 'passed',
-      error: cancelled ? CANCELLED : (outcome.error ?? null),
+      error: cancelled ? stopped() : (outcome.error ?? null),
       result,
       extracted,
       warnings: [...warnings],

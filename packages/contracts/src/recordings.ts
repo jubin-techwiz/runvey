@@ -153,6 +153,8 @@ export const RecordingReview = z
     assertions: z.array(ProposedAssertion),
     // How many API calls the recording saw, for "API workflow from this flow".
     apiCalls: z.number().int().nonnegative(),
+    // What was cut to fit a step (a very long recording or typed value).
+    warnings: z.array(z.string()).optional(),
   })
   .meta({ id: 'RecordingReview' });
 export type RecordingReview = z.infer<typeof RecordingReview>;

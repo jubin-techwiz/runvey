@@ -31,7 +31,9 @@ export type BrowserRunState = {
 
 export type ActionResult = { usedSelector?: string; attempts: number; detail?: string };
 
-type State = { landed: boolean; detail?: string };
+// fullMs: the action's whole timeout, for what follows once the element is found (a fallback is
+// found with a short probe, but its click's response may be slow).
+type State = { landed: boolean; detail?: string; fullMs: number };
 type Of<T extends BrowserAction['type']> = Extract<BrowserAction, { type: T }>;
 
 // The parts of a DOM element the page functions below read. The server has no DOM types.
@@ -64,7 +66,7 @@ export async function runAction(
     const ladder = await withFallbacks(
       { primary: action.selector, fallbacks: action.fallbackSelectors ?? [], timeoutMs },
       async (selector, ms) => {
-        detail = await once({ ...action, selector } as BrowserAction, run, ms);
+        detail = await once({ ...action, selector } as BrowserAction, run, ms, timeoutMs);
       },
     );
     const all = joined(ladder.detail, detail);
@@ -82,8 +84,9 @@ async function once(
   action: BrowserAction,
   run: BrowserRunState,
   timeoutMs: number,
+  fullMs = timeoutMs,
 ): Promise<string | undefined> {
-  const state: State = { landed: false };
+  const state: State = { landed: false, fullMs: Math.max(fullMs, timeoutMs) };
   try {
     await perform(action, run, timeoutMs, state);
     return state.detail;
@@ -130,7 +133,7 @@ function perform(action: BrowserAction, run: BrowserRunState, ms: number, state:
     case 'screenshot':
       return screenshot(action, run);
     case 'evaluate':
-      return evaluate(action, run);
+      return evaluate(action, run, ms);
   }
 }
 
@@ -254,7 +257,10 @@ async function click(action: Of<'click'>, run: BrowserRunState, ms: number, stat
   if (!inOverlay) await dismissOverlays(target.page);
 
   // Listen before clicking, so a fast response isn't missed.
-  const waiting = action.awaitResponse ? responseWait(target.page, action.awaitResponse, ms) : null;
+  const waitMs = state.fullMs;
+  const waiting = action.awaitResponse
+    ? responseWait(target.page, action.awaitResponse, waitMs)
+    : null;
 
   try {
     await el.click({ timeout: ms });
@@ -285,7 +291,7 @@ async function click(action: Of<'click'>, run: BrowserRunState, ms: number, stat
       res = await waiting.promise;
     } catch (err) {
       throw new Error(
-        `The click landed, but no "${waiting.label}" response came within ${ms} ms. ${messageOf(err)}`,
+        `The click landed, but no "${waiting.label}" response came within ${waitMs} ms. ${messageOf(err)}`,
       );
     }
     state.detail = `matched ${res.request().method()} ${res.url()} → ${res.status()}`;
@@ -519,9 +525,24 @@ async function screenshot(action: Of<'screenshot'>, run: BrowserRunState) {
 
 // The expression is the body of an async function in the page: it can await, and a throw fails
 // the action.
-async function evaluate(action: Of<'evaluate'>, run: BrowserRunState) {
+// Page code can wait forever (a promise that never settles, a hung fetch), so it gets the
+// action's timeout like any other action.
+async function evaluate(action: Of<'evaluate'>, run: BrowserRunState, ms: number) {
   const frame = await resolveTarget(run, action.target).frame();
-  await frame.evaluate(`(async () => {\n${action.expression}\n})()`);
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`The JavaScript didn't finish within ${ms} ms.`)),
+      ms,
+    );
+  });
+  const running = frame.evaluate(`(async () => {\n${action.expression}\n})()`);
+  running.catch(() => {});
+  try {
+    await Promise.race([running, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---- a list of actions

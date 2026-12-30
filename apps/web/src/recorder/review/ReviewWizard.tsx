@@ -161,6 +161,18 @@ function Wizard({
 
   return (
     <div className="grid gap-4">
+      {state.review.warnings?.length ? (
+        <ul aria-label="Review notes" className="grid gap-1">
+          {state.review.warnings.map((w) => (
+            <li
+              key={w}
+              className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm"
+            >
+              {w}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <ol aria-label="Review stages" className="flex flex-wrap gap-1 text-sm">
         {STAGES.map((name, i) => (
           <li

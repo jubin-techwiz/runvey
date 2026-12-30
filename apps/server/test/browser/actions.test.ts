@@ -310,6 +310,24 @@ describe('a list of actions', () => {
     expect(result.log[0]?.usedSelector).toBe('#load');
   });
 
+  it('a click healed by a fallback waits the whole timeout for its response', async () => {
+    const run = await open('/slow-save');
+    const result = await runActions(
+      [
+        a({
+          type: 'click',
+          selector: '#save',
+          fallbackSelectors: ['[data-test="save"]'],
+          awaitResponse: 'POST /api/slower',
+        }),
+      ],
+      run,
+      { pacing: 'instant', timeoutMs: 4000, continueOnActionFailure: false, highlight: false },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.log[0]).toMatchObject({ status: 'passed', usedSelector: '[data-test="save"]' });
+  });
+
   it('a response wait after a click still times out when nothing answers', async () => {
     const run = await open('/login');
     const result = await runActions(
@@ -323,6 +341,16 @@ describe('a list of actions', () => {
     expect(result.error).toMatch(
       /^Action #2 \(waitForResponse\) failed: .*Timeout 1000ms exceeded/,
     );
+  });
+
+  it('Run JavaScript that never finishes times out', async () => {
+    const run = await open('/login');
+    const result = await runActions(
+      [a({ type: 'evaluate', expression: 'await new Promise(() => {})' })],
+      run,
+      { pacing: 'instant', timeoutMs: 1500, continueOnActionFailure: false, highlight: false },
+    );
+    expect(result.error).toMatch(/^Action #1 \(evaluate\) failed: .*1500 ms/);
   });
 
   it('settle never fails an action', async () => {

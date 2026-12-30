@@ -175,6 +175,26 @@ describe('the browser step from a recording', () => {
 });
 
 describe('proposals', () => {
+  it('a long recording is cut to fit a step, and the review says so', () => {
+    const pairs: Ev[] = [];
+    for (let i = 0; i < 300; i++) pairs.push(click(`#next-${i}`), nav(`/page-${i}`));
+    const list = events(nav('/form'), fill('#notes', 'x'.repeat(12_000)), ...pairs);
+    const review = buildRecordingReview({
+      recording: { startUrl: `${SITE}/form`, events: list },
+      passwords: new Map(),
+      network: [],
+    });
+    expect(RecordingReview.safeParse(review).success).toBe(true);
+    const step = review.step as Extract<typeof review.step, { type: 'browser' }>;
+    expect(step.browser.actions.length).toBeLessThanOrEqual(500);
+    const notes = step.browser.actions.find((a) => a.type === 'fill');
+    expect(notes && 'value' in notes ? notes.value?.length : 0).toBe(10_000);
+    expect(review.warnings).toEqual([
+      expect.stringMatching(/first 500 actions/),
+      expect.stringMatching(/10,000 characters/),
+    ]);
+  });
+
   it('typed emails and passwords are proposed as variables', () => {
     const list = events(
       nav('/signup'),

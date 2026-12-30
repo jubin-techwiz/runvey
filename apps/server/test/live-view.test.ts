@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import net from 'node:net';
 import type { CDPSession, Page } from 'playwright-core';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -222,6 +224,31 @@ describe('live views', () => {
 
     await owner.post(`/api/runs/${runId}/cancel`).expect(200);
     await finished(runId);
+  });
+
+  it('a malformed handshake is refused and the server stays up', async () => {
+    await setUp();
+    const [host, port] = base.split(':');
+    const raw = (path: string) =>
+      new Promise<string>((resolve) => {
+        const sock = net.connect(Number(port), host as string, () => {
+          sock.write(
+            `GET ${path} HTTP/1.1\r\nHost: ${base}\r\nOrigin: http://${base}\r\n` +
+              'Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n' +
+              `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\n\r\n`,
+          );
+        });
+        let got = '';
+        sock.on('data', (d) => {
+          got += d.toString();
+        });
+        sock.on('close', () => resolve(got));
+        sock.on('error', () => resolve(got));
+      });
+    expect(await raw('//')).toMatch(/^HTTP\/1\.1 404/);
+    expect(await raw('/api/live/runs/%E0%A4%A')).toMatch(/^HTTP\/1\.1 404/);
+    const health = await fetch(`http://${base}/api/health`);
+    expect(health.status).toBe(200);
   });
 
   it('a foreign Origin is refused', async () => {

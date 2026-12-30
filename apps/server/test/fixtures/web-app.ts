@@ -113,6 +113,11 @@ export const PAGES: Record<string, string> = {
     'Changed',
     `<button class="pay" data-test="pay" type="button" onclick="this.textContent = 'Paid'">Pay</button>`,
   ),
+  // Saving answers after 2.5 s: longer than a fallback's probe.
+  '/slow-save': page(
+    'Slow save',
+    `<button data-test="save" type="button" onclick="fetch('/api/slower', { method: 'POST' })">Save</button>`,
+  ),
   // The button appears 1.5 s after the page loads.
   '/late': page(
     'Late',
@@ -183,6 +188,12 @@ export async function startWebApp(): Promise<WebApp> {
       setTimeout(() => {
         res.writeHead(200, { 'content-type': 'application/json' }).end('{"message":"Loaded"}');
       }, 300);
+      return;
+    }
+    if (path === '/api/slower') {
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{"saved":true}');
+      }, 2500);
       return;
     }
     // Never answers; close() ends the connection.

@@ -132,6 +132,19 @@ ${selectorEngineScript()}
     if (e.target === focused) flushFill();
   }, true);
 
+  // Enter in a field sends its form without a blur: the field is reported first, so its fill
+  // comes before the submit button's click (which the browser makes for an implicit submit).
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target === focused && focused.tagName.toUpperCase() !== 'TEXTAREA') {
+      flushFill();
+    }
+  }, true);
+
+  // A page that unloads with a field still focused keeps what was typed in it.
+  window.addEventListener('pagehide', function () {
+    if (focused) flushFill();
+  }, true);
+
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!(el instanceof Element)) return;

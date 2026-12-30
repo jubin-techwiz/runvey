@@ -8,7 +8,7 @@ import { BrowserPool } from '../../src/browser/browser-pool.ts';
 import { runInWorkspace } from '../../src/context/request-context.ts';
 import type { RecorderService } from '../../src/recorder/recorder-service.ts';
 import { createNetGuard } from '../../src/security/net-guard.ts';
-import { METADATA, RECORD_AT, startWebApp, type WebApp } from '../fixtures/web-app.ts';
+import { METADATA, RECORD_AT, SIGN_IN_AT, startWebApp, type WebApp } from '../fixtures/web-app.ts';
 import {
   type AuthTestApp,
   invitePerson,
@@ -218,6 +218,29 @@ describe('recordings', () => {
     expect(recorder().open).toBe(0);
     await owner.delete(`/api/recordings/${id}`).expect(200);
     await owner.get(`/api/recordings/${id}`).expect(404);
+  });
+
+  it('a form sent with Enter keeps its last field and records the submit', async () => {
+    await setUp();
+    const id = (await start(`${web.url}/sign-in`).expect(201)).body.id as string;
+    const view = await drive(id);
+    await view.click(SIGN_IN_AT.email);
+    await view.text('ada@example.com');
+    await view.click(SIGN_IN_AT.password);
+    await view.text('pw-123456');
+    await view.key('Enter', 'Enter');
+    await until(
+      async () => live((await recordingOf(id)).events).some((e) => e.type === 'click'),
+      'the submit',
+    );
+    const events = live((await recordingOf(id)).events);
+    const kept = events.filter((e) => e.type !== 'navigate');
+    expect(kept.map((e) => [e.type, e.selector])).toEqual([
+      ['fill', '#email'],
+      ['fill', '#password'],
+      ['click', '#sign-in'],
+    ]);
+    await owner.post(`/api/recordings/${id}/stop`).expect(200);
   });
 
   it('a recorded password never reaches the web app', async () => {

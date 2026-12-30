@@ -2,6 +2,8 @@ import {
   type BrowserAction,
   type BrowserNetworkEntry,
   BrowserOperation,
+  MAX_ACTIONS,
+  MAX_VALUE_LENGTH,
   type RecordedEvent,
   type RecordingReview,
   type WorkflowStep,
@@ -115,6 +117,8 @@ export function generateBrowserStep(
     // Values typed into password fields, by event seq (held by the recorder, never sent out).
     passwords?: ReadonlyMap<number, string>;
     name?: string;
+    // Told what was cut to fit a step's limits.
+    warnings?: string[];
   } = {},
 ): BrowserStep {
   const events = recorded.filter((e) => !e.removed);
@@ -324,8 +328,31 @@ export function generateBrowserStep(
     type: 'browser',
     enabled: true,
     continueOnFailure: false,
-    browser: BrowserOperation.parse({ actions, extracts: [] }),
+    browser: BrowserOperation.parse({ actions: fitted(actions, opts.warnings), extracts: [] }),
   };
+}
+
+// A recording can hold more than a step may (1000 events, values up to 100,000 characters), so
+// the step keeps what fits and the review says what was cut.
+function fitted(actions: BrowserAction[], warnings: string[] = []): BrowserAction[] {
+  const kept = actions.slice(0, MAX_ACTIONS);
+  if (actions.length > MAX_ACTIONS)
+    warnings.push(
+      `This recording made ${actions.length} actions; the step keeps the first ${MAX_ACTIONS} actions. Record the rest as another step.`,
+    );
+  let cut = false;
+  const out = kept.map((a) => {
+    if ('value' in a && typeof a.value === 'string' && a.value.length > MAX_VALUE_LENGTH) {
+      cut = true;
+      return { ...a, value: a.value.slice(0, MAX_VALUE_LENGTH) };
+    }
+    return a;
+  });
+  if (cut)
+    warnings.push(
+      `A typed value was longer than ${MAX_VALUE_LENGTH.toLocaleString('en-US')} characters, so the step types only the first ${MAX_VALUE_LENGTH.toLocaleString('en-US')}.`,
+    );
+  return out;
 }
 
 // The whole review: the step, plus each proposal for the person to keep or drop.
@@ -335,7 +362,12 @@ export function buildRecordingReview(input: {
   network: readonly BrowserNetworkEntry[];
 }): RecordingReview {
   const { recording, passwords, network } = input;
-  const step = generateBrowserStep(recording.events, recording.startUrl, { network, passwords });
+  const warnings: string[] = [];
+  const step = generateBrowserStep(recording.events, recording.startUrl, {
+    network,
+    passwords,
+    warnings,
+  });
   const pages = recording.events.filter((e) => e.type === 'navigate').map((e) => e.url);
   return {
     step,
@@ -343,5 +375,6 @@ export function buildRecordingReview(input: {
     extracts: detectExtracts(network, pages),
     assertions: detectAssertions(step.browser.actions, network),
     apiCalls: network.filter(isApiCall).length,
+    ...(warnings.length ? { warnings } : {}),
   };
 }

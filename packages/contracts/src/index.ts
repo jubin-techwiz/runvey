@@ -90,6 +90,7 @@ export {
   HEALING_ACTIONS,
   MAX_ACTIONS,
   MAX_FALLBACKS,
+  MAX_VALUE_LENGTH,
   NETWORK_BODY_BYTES,
 } from './browser.ts';
 export {

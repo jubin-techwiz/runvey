@@ -76,12 +76,21 @@ export function attachLiveSockets(server: http.Server, deps: LiveSocketDeps): vo
 
   server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => socket.destroy());
-    const url = new URL(req.url ?? '/', 'http://live');
-    const match = PATH.exec(url.pathname);
+    // Anyone can send a handshake, signed in or not: a malformed address is refused, never thrown
+    // (an exception here would take the whole server down).
+    let url: URL;
+    let id: string;
+    let match: RegExpExecArray | null;
+    try {
+      url = new URL(req.url ?? '/', 'http://live');
+      match = PATH.exec(url.pathname);
+      id = decodeURIComponent(match?.[2] ?? '');
+    } catch {
+      return refuse(socket, 404);
+    }
     if (!match) return refuse(socket, 404);
     if (!originAllowed(req, trusted)) return refuse(socket, 403);
     const kind = match[1] as 'runs' | 'recordings';
-    const id = decodeURIComponent(match[2] ?? '');
     const workspaceId = url.searchParams.get('workspace') ?? '';
     const token = readCookie(req, SESSION_COOKIE);
     wss.handleUpgrade(req, socket, head, (ws) => {

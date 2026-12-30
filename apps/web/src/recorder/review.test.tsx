@@ -264,6 +264,16 @@ describe('recording review', () => {
     });
   });
 
+  it('a review that had to cut the recording says what it cut', async () => {
+    const warning = 'This recording made 901 actions; the step keeps the first 500 actions.';
+    const api = server({
+      'POST /api/recordings/rec1/review': () => ({ body: { ...REVIEW, warnings: [warning] } }),
+    });
+    await toReview(api);
+    const notes = within(main()).getByRole('list', { name: 'Review notes' });
+    expect(notes).toHaveTextContent(warning);
+  });
+
   it('discard asks first and deletes the recording', async () => {
     const api = server();
     const u = await toReview(api);

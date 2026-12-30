@@ -8,7 +8,9 @@ export const MAX_ACTIONS = 500;
 export const MAX_FALLBACKS = 5;
 
 const Selector = z.string().trim().min(1, 'Enter a selector.').max(2000);
-const Value = z.string().max(10_000);
+// The longest value an action may type or choose.
+export const MAX_VALUE_LENGTH = 10_000;
+const Value = z.string().max(MAX_VALUE_LENGTH);
 const TimeoutMs = z.number().int().min(100).max(300_000);
 
 export const BrowserWaitUntil = z.enum(['load', 'domcontentloaded', 'networkidle']);

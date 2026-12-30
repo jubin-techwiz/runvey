@@ -202,8 +202,8 @@ describe('drafts from a browser flow', () => {
   let environmentId: string;
   let n = 0;
 
-  const setUp = async () => {
-    t = await makeAuthApp({}, undefined, undefined, { browserPool: pool });
+  const setUp = async (env: Record<string, string> = {}) => {
+    t = await makeAuthApp(env, undefined, undefined, { browserPool: pool });
     owner = (await setUpOwner(t)).agent;
     environmentId = (
       await owner
@@ -311,6 +311,43 @@ describe('drafts from a browser flow', () => {
       .expect(400);
     expect(res.body.error.message).toMatch(/no enabled browser step/i);
     expect((await owner.get('/api/runs').expect(200)).body.total).toBe(0);
+  });
+
+  it('a capture run cancelled while it waits in the queue answers at once', async () => {
+    await setUp({ RUNVEY_MAX_CONCURRENT_RUNS: '1' });
+    const busy = await workflow([
+      {
+        id: 'hold',
+        name: 'Hold',
+        type: 'browser',
+        browser: { actions: [{ type: 'waitForTimeout', ms: 4000 }] },
+      },
+    ]);
+    const holding = (
+      await owner
+        .post('/api/runs')
+        .send({ target: { kind: 'workflow', id: busy } })
+        .expect(202)
+    ).body.runId as string;
+    const id = await workflow([shopStep()]);
+    const answer = owner
+      .post('/api/api-drafts/capture-run')
+      .send({ workflowId: id, environmentId, confirmedRun: true })
+      .then((r) => r);
+    let queued: string | undefined;
+    for (let i = 0; i < 200 && !queued; i++) {
+      const { runs } = (await owner.get('/api/runs').query({ refId: id }).expect(200)).body;
+      queued = runs.find((r: { status: string }) => r.status === 'queued')?.id;
+      if (!queued) await sleep(20);
+    }
+    expect(queued).toBeDefined();
+    await owner.post(`/api/runs/${queued}/cancel`).expect(200);
+    const res = await Promise.race([answer, sleep(2000).then(() => null)]);
+    expect(res?.status).toBe(200);
+    const draft = res?.body as ApiDraft;
+    expect(draft.calls).toEqual([]);
+    expect(draft.warnings.map((w) => w.code)).toContain('capture-incomplete');
+    await owner.post(`/api/runs/${holding}/cancel`).expect(200);
   });
 
   it('a recording gives a draft of the calls behind it', async () => {

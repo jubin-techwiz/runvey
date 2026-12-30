@@ -276,6 +276,9 @@ export class RunService {
     if (!ended) return; // it finished meanwhile, and its own completion was already sent
     this.emit(ended, { type: 'run-complete', run: toRunSummary(ended) });
     this.events.complete(id);
+    // Its job never runs, so whoever waits for it (a capture run) is told here.
+    this.finished.get(id)?.();
+    this.finished.delete(id);
   }
 
   async get(id: string): Promise<Run> {
@@ -449,6 +452,18 @@ export class RunService {
     let writes = Promise.resolve();
     let writeFailed: unknown = null;
     const storage = storageLimit(this.settings.maxStoredBytes);
+    // The time limit also ends a step that is still going (a browser step can run for hours):
+    // at the deadline the run's signal aborts, with the limit's message as its reason.
+    const budget = createRunBudget(this.settings);
+    const limit = new AbortController();
+    const timer = setTimeout(
+      () => {
+        budget.stopped ??= 'time';
+        limit.abort(budget.stopMessage());
+      },
+      Math.max(0, budget.deadline - Date.now()),
+    );
+    timer.unref();
     const io: StepIo = {
       emit: (event) => {
         this.emit(run, event);
@@ -462,18 +477,23 @@ export class RunService {
             });
         }
       },
-      signal,
-      budget: createRunBudget(this.settings),
+      signal: AbortSignal.any([signal, limit.signal]),
+      budget,
       path: [],
       registry: this.registry,
       runId: run.id,
       workspaceId: run.workspaceId,
       browserPacing: inputs.browserPacing,
     };
-    const steps =
-      target.kind === 'test-case'
-        ? [await runTestCase(target.row, ctx, io)]
-        : await runSequence(target.row.steps, ctx, io);
+    let steps: RunStep[];
+    try {
+      steps =
+        target.kind === 'test-case'
+          ? [await runTestCase(target.row, ctx, io)]
+          : await runSequence(target.row.steps, ctx, io);
+    } finally {
+      clearTimeout(timer);
+    }
     await writes;
     if (writeFailed) throw writeFailed;
     for (const step of steps.filter((s) => s.status === 'skipped')) {

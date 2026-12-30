@@ -39,9 +39,9 @@ describe('browser steps', () => {
   let owner: Agent;
   let shots: MemoryScreenshots;
 
-  const setUp = async () => {
+  const setUp = async (env: Record<string, string> = {}) => {
     shots = new MemoryScreenshots();
-    t = await makeAuthApp({}, undefined, undefined, { browserPool: pool, screenshots: shots });
+    t = await makeAuthApp(env, undefined, undefined, { browserPool: pool, screenshots: shots });
     owner = (await setUpOwner(t)).agent;
   };
   afterEach(async () => {
@@ -306,6 +306,25 @@ describe('browser steps', () => {
     expect(run.steps[0]).toMatchObject({ status: 'error', error: 'Cancelled.' });
     expect(sessions().active).toBe(0);
   });
+
+  it('the run time limit ends a browser step that is still going', async () => {
+    await setUp({ RUNVEY_RUN_MAX_SECONDS: '10' });
+    const id = await workflow([
+      browserStep({
+        actions: [
+          { type: 'navigate', url: `${web.url}/login` },
+          { type: 'waitForTimeout', ms: 120_000 },
+        ],
+      }),
+    ]);
+    const started = Date.now();
+    const run = await finished(await start(id));
+    expect(Date.now() - started).toBeLessThan(20_000);
+    expect(run.status).toBe('failed');
+    expect(run.steps[0]).toMatchObject({ status: 'error' });
+    expect(run.steps[0].error).toMatch(/time limit of 0.2 minutes/);
+    expect(sessions().active).toBe(0);
+  }, 40_000);
 
   it('browser pacing from the run overrides the step', async () => {
     await setUp();
