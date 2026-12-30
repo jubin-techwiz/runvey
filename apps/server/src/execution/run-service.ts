@@ -277,8 +277,9 @@ export class RunService {
     this.emit(ended, { type: 'run-complete', run: toRunSummary(ended) });
     this.events.complete(id);
     // Its job never runs, so whoever waits for it (a capture run) is told here.
-    this.finished.get(id)?.();
-    this.finished.delete(id);
+    const done = this.finished.get(ended.id);
+    this.finished.delete(ended.id);
+    if (typeof done === 'function') done();
   }
 
   async get(id: string): Promise<Run> {

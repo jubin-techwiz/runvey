@@ -18,7 +18,8 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Never inline assets as data: URLs; the CSP allows fonts and images from 'self' only.
   build: { assetsInlineLimit: 0 },
-  server: { port: 5173, proxy: { '/api': 'http://localhost:4000' } },
+  // ws: true also forwards WebSocket upgrades, which the live views use (/api/live/...).
+  server: { port: 5173, proxy: { '/api': { target: 'http://localhost:4000', ws: true } } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

@@ -160,4 +160,10 @@ describe('extracts', () => {
       warnings: ['Extract userId found nothing at $.user.id.'],
     });
   });
+
+  it('a variable named __proto__ is kept as a plain value, not a prototype', () => {
+    const { values } = runExtracts({ id: 7 }, [{ variable: '__proto__', jsonPath: '$.id' }]);
+    expect(Object.getPrototypeOf(values)).toBe(Object.prototype);
+    expect(Object.entries(values)).toEqual([['__proto__', '7']]);
+  });
 });

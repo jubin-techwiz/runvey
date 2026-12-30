@@ -1,4 +1,5 @@
 import type { ApiDraftCall } from '@runvey/contracts';
+import { keySegment } from './json-path-key.ts';
 import { singular } from './naming.ts';
 import type { KnownValues, SecretNames } from './secrets.ts';
 
@@ -21,8 +22,6 @@ const MAX_CANDIDATES = 200;
 
 const camel = (s: string) =>
   s.replace(/[^A-Za-z0-9]+(\w)/g, (_, c: string) => c.toUpperCase()).replace(/^[^A-Za-z]+/, '');
-const pathKey = (key: string) =>
-  /^[A-Za-z_]\w*$/.test(key) ? `.${key}` : `['${key.replace(/'/g, "\\'")}']`;
 
 export class Chain implements KnownValues {
   private readonly names: SecretNames;
@@ -78,14 +77,16 @@ export class Chain implements KnownValues {
       return;
     }
     for (const [key, value] of Object.entries(node as Record<string, unknown>).slice(0, MAX_KEYS)) {
+      const segment = keySegment(key);
+      if (segment === null) continue;
       if (value && typeof value === 'object') {
-        this.walk(call, value, `${path}${pathKey(key)}`, key, resource, depth + 1);
+        this.walk(call, value, `${path}${segment}`, key, resource, depth + 1);
         continue;
       }
       if (typeof value !== 'string' && typeof value !== 'number') continue;
       const text = String(value);
       if (this.candidates.has(text)) continue;
-      const jsonPath = `${path}${pathKey(key)}`;
+      const jsonPath = `${path}${segment}`;
       const tokenKey = TOKEN_KEYS.has(key.toLowerCase().replace(/[_-]/g, ''));
       if (tokenKey && typeof value === 'string' && text.length >= MIN_TOKEN) {
         this.candidates.set(text, { base: camel(key), jsonPath, provider: call });

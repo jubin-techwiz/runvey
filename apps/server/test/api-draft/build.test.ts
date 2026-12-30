@@ -6,7 +6,9 @@ import { assertionsFor } from '../../src/api-draft/assertions.ts';
 import { buildDraft, type CaptureAction } from '../../src/api-draft/build-draft.ts';
 import { classifyEntry } from '../../src/api-draft/filter.ts';
 import { applyHost, detectHosts } from '../../src/api-draft/hosts.ts';
+import { keySegment } from '../../src/api-draft/json-path-key.ts';
 import { createSecretNames, shapeRequest } from '../../src/api-draft/secrets.ts';
+import { jsonFirst } from '../../src/execution/jsonpath.ts';
 
 // Turning captured browser calls into a draft to review (port of Stitch t-api-draft-build): which
 // calls are kept or hidden and why, which host is the API, how credentials and cookies become
@@ -472,6 +474,19 @@ describe('a whole draft: log in, list customers, create and send an invoice', ()
 });
 
 describe('assertions and labels', () => {
+  it('every path a check uses reaches its key; a key a path cannot name is left out', () => {
+    const body = { "it's": 1, 'back\\slash': 2, 'trailing\\': 3, 'a]b': 4, 'c[d': 5, ok: 6 };
+    const paths = assertionsFor(200, body, false)
+      .slice(1)
+      .map((a) => (a.type === 'jsonpath' ? a.jsonPath : ''));
+    expect(paths).toHaveLength(4);
+    for (const p of paths) expect(jsonFirst(body, p)).toBeDefined();
+    expect(keySegment('a]b')).toBeNull();
+    expect(keySegment('c[d')).toBeNull();
+    expect(keySegment('ok')).toBe('.ok');
+    expect(keySegment('x\\')).toBe("['x\\\\']");
+  });
+
   it('checks only stable top-level keys exist', () => {
     const uuid = '6f1c2b3a-1111-4222-8333-444455556666';
     const list = assertionsFor(
