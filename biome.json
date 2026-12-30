@@ -10,6 +10,7 @@
       "**",
       "!**/routeTree.gen.ts",
       "!**/pnpm-lock.yaml",
+      "!.release-please-manifest.json",
       "!**/*.md",
       "!LICENSE",
       "!apps/web/index.html"

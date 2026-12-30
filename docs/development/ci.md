@@ -45,9 +45,10 @@ git push --force-with-lease
 
 GitHub does not start workflows for pull requests opened with the default `GITHUB_TOKEN`. Without this secret, the release pull request gets no CI run and so can never show `CI OK`.
 
-- Create a fine-grained token, or a GitHub App installation token, for this repository only, with **Contents: read and write** and **Pull requests: read and write**. Store it as the Actions secret `RELEASE_PLEASE_TOKEN`.
-- Turn on **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
-- Without the secret the workflow falls back to `GITHUB_TOKEN`. Releases still work, but CI won't run on the release pull request. Push an empty commit to that branch to trigger it.
+- Create a fine-grained personal access token, or a GitHub App installation token, for this repository only, with **Contents: read and write** and **Pull requests: read and write** (Metadata: read is added for you). Nothing else: not Workflows, Actions or Administration. Give it an expiry date and rotate it before then. Store it as the Actions secret `RELEASE_PLEASE_TOKEN`.
+- Leave **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** off. The token doesn't need it, and turning it on lets every workflow's `GITHUB_TOKEN` open pull requests.
+- Release commits carry a `Signed-off-by` line (`signoff` in `release-please-config.json`), so they pass the DCO check. Release Please writes `.release-please-manifest.json` in its own format, so Biome doesn't check that file.
+- Without the secret, the workflow falls back to `GITHUB_TOKEN` and fails with "GitHub Actions is not permitted to create or approve pull requests".
 
 ## Supply-chain rules for workflows
 
