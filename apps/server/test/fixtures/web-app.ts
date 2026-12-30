@@ -92,7 +92,8 @@ export const PAGES: Record<string, string> = {
        onclick="document.querySelector('#out').textContent = 'Done'">Go</button>
      <p id="out" class="at" style="top: 340px"></p>`,
   ),
-  // Signs in with a POST, then goes to /welcome. See SIGN_IN_AT.
+  // Signs in with a POST, then goes to /welcome with a long query string, as real sign-ins
+  // often do (the live view must not grow with the address it shows). See SIGN_IN_AT.
   '/sign-in': page(
     'Sign in',
     `<style>body { margin: 0; font: 20px sans-serif } .at { position: absolute; left: 100px;
@@ -100,7 +101,7 @@ export const PAGES: Record<string, string> = {
      <form id="sign-in-form" onsubmit="event.preventDefault();
          fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' },
            body: JSON.stringify({ email: document.querySelector('#email').value }) })
-           .then(() => { location.href = '/welcome'; })">
+           .then(() => { location.href = '/welcome?from=sign-in&amp;state=' + 'a1b2c3d4'.repeat(40); })">
        <input id="email" name="email" type="email" class="at" style="top: 100px" aria-label="Email">
        <input id="password" name="password" type="password" class="at" style="top: 180px"
          aria-label="Password">

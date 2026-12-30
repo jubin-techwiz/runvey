@@ -92,7 +92,9 @@ export function LiveView({ url, interactive }: { url: string; interactive: boole
   };
 
   return (
-    <section aria-label="Live view" className="grid gap-2">
+    // grid-cols-1 caps the column at the space it has (minmax(0, 1fr)); an auto column would
+    // grow with the page address below, and the picture with it.
+    <section aria-label="Live view" className="grid min-w-0 grid-cols-1 gap-2">
       <div className="relative overflow-hidden rounded-md border border-border bg-surface">
         <canvas
           ref={canvasRef}

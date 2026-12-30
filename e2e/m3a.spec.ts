@@ -67,6 +67,12 @@ test('record a sign-in, save and run it, see its screenshots, and heal a selecto
   await expect(actions).not.toContainText(PASSWORD);
   await expect(actions.locator('li[data-action^="Click"]')).not.toHaveCount(0);
   await expect(canvas).toHaveAccessibleName(/\/welcome/, { timeout: 15_000 });
+  // The long address under the picture must not widen it past its column or push the list away.
+  await expect(actions).toBeInViewport();
+  const box = await canvas.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(
+    page.viewportSize()?.width ?? 0,
+  );
 
   // 3. Stop, keep the proposed email and password variables and the URL check, take a picture
   //    when the step passes, then Save & run.
