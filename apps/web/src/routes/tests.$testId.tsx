@@ -15,19 +15,22 @@ import { Button } from '@/ui/button.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
 import { WorkflowEditor } from '@/workflows/WorkflowEditor.tsx';
 
-type TestSearch = { kind: TestKind };
+// A workflow opens in its List view unless the URL asks for the canvas.
+type TestSearch = { kind: TestKind; view?: 'list' | 'canvas' };
 
 // One test of any kind. The kind is in the URL because each kind has its own API path.
 export const Route = createFileRoute('/tests/$testId')({
   validateSearch: (search: Record<string, unknown>): TestSearch => ({
     kind: isTestKind(search.kind) ? search.kind : 'test-case',
+    ...(search.view === 'canvas' ? { view: 'canvas' as const } : {}),
   }),
   component: TestPage,
 });
 
 function TestPage() {
   const { testId } = Route.useParams();
-  const { kind } = Route.useSearch();
+  const { kind, view } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const workspaceId = useCurrentWorkspaceId();
   const test = useQuery(testQuery(workspaceId, kind, testId));
   useDocumentTitle(test.data?.name ?? kindLabel(kind));
@@ -57,7 +60,20 @@ function TestPage() {
   }
   const data = test.data;
   if ('request' in data) return <TestCaseEditor key={data.id} test={data} />;
-  if ('steps' in data) return <WorkflowEditor key={data.id} workflow={data} />;
+  if ('steps' in data)
+    return (
+      <WorkflowEditor
+        key={data.id}
+        workflow={data}
+        view={view ?? 'list'}
+        onView={(next) =>
+          void navigate({
+            search: (s) => ({ kind: s.kind, ...(next === 'canvas' ? { view: next } : {}) }),
+            replace: true,
+          })
+        }
+      />
+    );
   if ('members' in data) return <SuiteEditor key={data.id} suite={data} />;
   return (
     <header className="border-b border-border px-6 py-4">

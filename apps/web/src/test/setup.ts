@@ -17,13 +17,47 @@ vi.mock('@/apis/MonacoViewer.tsx', async () => {
   };
 });
 
-// jsdom lacks the layout APIs that cmdk and Radix call; stub them for tests only.
+// jsdom lacks the layout APIs that cmdk, Radix and React Flow call; stub them for tests only.
+// React Flow shows a node once it has been measured, so the observer reports each element as it
+// starts watching it, and sizes come from inline styles (React Flow's testing guide).
 if (typeof window !== 'undefined') {
   window.ResizeObserver ??= class {
-    observe() {}
+    private readonly callback: ResizeObserverCallback;
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+    }
+    observe(target: Element) {
+      const rect = target.getBoundingClientRect();
+      const size = [{ inlineSize: rect.width, blockSize: rect.height }];
+      const entry = { target, contentRect: rect, borderBoxSize: size, contentBoxSize: size };
+      queueMicrotask(() => this.callback([entry as unknown as ResizeObserverEntry], this));
+    }
     unobserve() {}
     disconnect() {}
   };
+  window.DOMMatrixReadOnly ??= class {
+    m22: number;
+    constructor(transform?: string) {
+      const scale = transform?.match(/scale\(([\d.]+)\)/)?.[1];
+      this.m22 = scale !== undefined ? Number(scale) : 1;
+    }
+  } as unknown as typeof DOMMatrixReadOnly;
+  Object.defineProperties(HTMLElement.prototype, {
+    offsetHeight: {
+      configurable: true,
+      get(this: HTMLElement) {
+        return Number.parseFloat(this.style.height) || 1;
+      },
+    },
+    offsetWidth: {
+      configurable: true,
+      get(this: HTMLElement) {
+        return Number.parseFloat(this.style.width) || 1;
+      },
+    },
+  });
+  (SVGElement.prototype as unknown as { getBBox: () => DOMRect }).getBBox ??= () =>
+    ({ x: 0, y: 0, width: 0, height: 0 }) as DOMRect;
   Element.prototype.scrollIntoView ??= () => {};
 }
 

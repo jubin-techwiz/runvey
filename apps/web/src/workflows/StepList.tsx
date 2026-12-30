@@ -20,9 +20,20 @@ export const STEP_ICONS: Record<StepType, typeof Braces> = {
   browser: MousePointerClick,
 };
 
+export const STEP_TYPE_LABELS: Record<StepType, string> = {
+  api: 'API request',
+  transform: 'Transform',
+  workflow: 'Run a workflow',
+  browser: 'Browser',
+};
+
 export type StepState = { status: ShownStatus | null; note: string | null };
 
-function summary(step: StepDraft, workflowName: (id: string) => string | undefined): string {
+// One line about what a step does.
+export function stepSummary(
+  step: StepDraft,
+  workflowName: (id: string) => string | undefined,
+): string {
   switch (step.type) {
     case 'api': {
       const parts = [`${step.request.method} ${step.request.url}`];
@@ -42,7 +53,7 @@ function summary(step: StepDraft, workflowName: (id: string) => string | undefin
   }
 }
 
-const move = <T,>(list: T[], from: number, to: number): T[] => {
+export const move = <T,>(list: T[], from: number, to: number): T[] => {
   const next = [...list];
   const [item] = next.splice(from, 1);
   if (item !== undefined) next.splice(to, 0, item);
@@ -120,7 +131,7 @@ export function StepList({
                 {step.name}
               </button>
               <span className="truncate font-mono text-xs text-muted-text">
-                {summary(step, workflowName)}
+                {stepSummary(step, workflowName)}
               </span>
             </div>
             <span className="flex shrink-0 flex-col items-end text-xs">

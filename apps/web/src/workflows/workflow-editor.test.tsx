@@ -116,7 +116,9 @@ function server(extra: Record<string, FakeHandler> = {}) {
     }),
     'GET /api/runs': () => ({ body: { runs: [], total: 0 } }),
     'POST /api/runs': () => ({ status: 202, body: { runId: 'r1' } }),
-    'GET /api/runs/r1': () => ({ body: { ...runSummary('running'), steps: [], children: [], resume: null, resumedFrom: null } }),
+    'GET /api/runs/r1': () => ({
+      body: { ...runSummary('running'), steps: [], children: [], resume: null, resumedFrom: null },
+    }),
     'GET /api/tests': () => ({
       body: {
         tests: [testSummary('w1', 'workflow', 'Checkout'), testSummary('w2', 'workflow', 'Pay')],
@@ -143,8 +145,8 @@ describe('workflow editor', () => {
     await within(main()).findByRole('list', { name: 'Steps' });
     expect(stepNames()).toEqual(['Sign in', 'Read claims', 'Create order']);
     expect(within(main()).getByRole('button', { name: 'Canvas' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
+      'aria-pressed',
+      'false',
     );
     await u.click(within(main()).getByRole('button', { name: 'Add step' }));
     expect(await screen.findByRole('menuitem', { name: /Browser/ })).not.toHaveAttribute(
@@ -390,7 +392,13 @@ describe('suite editor', () => {
       'GET /api/runs': () => ({ body: { runs: [], total: 0 } }),
       'POST /api/runs': () => ({ status: 202, body: { runId: 'r1' } }),
       'GET /api/runs/r1': () => ({
-        body: { ...runSummary('running', { kind: 'suite' }), steps: [], children: [], resume: null, resumedFrom: null },
+        body: {
+          ...runSummary('running', { kind: 'suite' }),
+          steps: [],
+          children: [],
+          resume: null,
+          resumedFrom: null,
+        },
       }),
     });
     await renderApp('/tests/x1?kind=suite');
