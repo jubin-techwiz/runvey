@@ -161,13 +161,17 @@ describe('browser steps', () => {
     // Typed for real (and so shown masked).
     expect(here.extracted.here).toBe('[REDACTED]');
     expect(here.warnings).toEqual([]);
+    // Elsewhere, the action that would type it fails, saying why, and the field stays empty.
     const host = new URL(other).host;
-    const warning = `{{password}} was not used: ${host} is not one of this environment's hosts.`;
+    const withheld = `Action #2 (fill) failed: {{password}} wasn't typed: ${host} isn't one of `;
+    expect(elsewhere.status).toBe('failed');
+    expect(elsewhere.error).toContain(withheld);
+    expect(elsewhere.error).toMatch(/Env \w+'s hosts\. Add it under Trusted hosts\.$/);
     expect(elsewhere.extracted.elsewhere).toBe('');
-    expect(elsewhere.warnings).toContain(warning);
     expect(redirected.browser.finalUrl).toBe(`${other}/login`);
+    expect(redirected.status).toBe('failed');
+    expect(redirected.error).toContain(withheld);
     expect(redirected.extracted.redirected).toBe('');
-    expect(redirected.warnings).toContain(warning);
     expect(JSON.stringify(run)).not.toContain(PASSWORD);
   });
 
