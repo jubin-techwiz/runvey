@@ -70,7 +70,7 @@ function Item({
   );
 }
 
-// New test: from an API, or blank. Recording and AI are shown, disabled, as what is coming.
+// New test: from an API, recorded in a browser, or blank. AI is shown, disabled, as what is coming.
 export function NewTestMenu({ onFromApi }: { onFromApi: () => void }) {
   const workspaceId = useCurrentWorkspaceId();
   const navigate = useNavigate();
@@ -103,12 +103,11 @@ export function NewTestMenu({ onFromApi }: { onFromApi: () => void }) {
             hint="One test case per endpoint you pick"
           />
         </DropdownMenuItem>
-        <DropdownMenuItem disabled>
+        <DropdownMenuItem onSelect={() => void navigate({ to: '/tests/record' })}>
           <Item
             icon={<MousePointerClick className="size-4" aria-hidden="true" />}
             title="Record in browser"
             hint="Click through your app; Runvey writes the steps"
-            soon
           />
         </DropdownMenuItem>
         <DropdownMenuItem disabled>

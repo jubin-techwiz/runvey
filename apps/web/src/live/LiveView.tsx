@@ -83,6 +83,11 @@ export function LiveView({ url, interactive }: { url: string; interactive: boole
     // Tab leaves the live view, so the keyboard is never trapped in it.
     if (e.key === 'Tab') return;
     e.preventDefault();
+    // A printable key goes as text, so the page gets the character the person typed.
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (action === 'down') send({ type: 'text', text: e.key });
+      return;
+    }
     send({ type: 'key', action, key: e.key.slice(0, 32), code: e.code.slice(0, 32) });
   };
 
