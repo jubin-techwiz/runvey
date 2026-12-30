@@ -1,10 +1,10 @@
 import { OkResponse, type Run } from '@runvey/contracts';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, Copy, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
+import { ChevronRight, Copy, MonitorPlay, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/api/client.ts';
-import { useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
+import { testQuery, useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
@@ -12,6 +12,7 @@ import { toast } from '@/components/Toaster.tsx';
 import { ProductionChip } from '@/environments/ProductionBadge.tsx';
 import { useDocumentTitle } from '@/lib/document-title.ts';
 import { formatDuration } from '@/lib/format.ts';
+import { LiveView } from '@/live/LiveView.tsx';
 import { formatDateTime } from '@/settings/format.ts';
 import { kindLabel } from '@/tests/kind.ts';
 import { isFinal } from '@/tests/RunResultPanel.tsx';
@@ -81,6 +82,20 @@ export function RunDetail({ run: stored }: { run: Run }) {
   const [choosing, setChoosing] = useState(false);
   const [chosen, setChosen] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [watching, setWatching] = useState(false);
+
+  // A run that may reach a browser: its workflow has a browser step, or runs another workflow.
+  const definition = useQuery({
+    ...testQuery(workspaceId, 'workflow', stored.refId),
+    enabled: live && stored.kind === 'workflow',
+  });
+  const mayBrowse =
+    stored.steps.some((s) => s.type === 'browser') ||
+    (definition.data?.steps.some((s) => s.type === 'browser' || s.type === 'workflow') ?? false);
+  const liveUrl =
+    live && mayBrowse && workspaceId
+      ? `/api/live/runs/${encodeURIComponent(stored.id)}?workspace=${encodeURIComponent(workspaceId)}`
+      : null;
 
   const recorded = run.environment;
   const known = recorded
@@ -167,6 +182,9 @@ export function RunDetail({ run: stored }: { run: Run }) {
   const where = run.failure
     ? (findItem(items, String(run.failure.stepIndex))?.name ?? run.failure.stepName)
     : null;
+  // The step of the run's own workflow that runs a nested one; known only one level down.
+  const parentStepId = (path: number[]) =>
+    path.length === 2 ? (stored.steps.find((s) => s.index === path[0])?.stepId ?? null) : null;
   const labelOf = (key: string, name: string) => {
     const path = key.split('.').map(Number);
     return path.length === 1
@@ -220,6 +238,16 @@ export function RunDetail({ run: stored }: { run: Run }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {liveUrl ? (
+              <Button
+                variant="outline"
+                aria-pressed={watching}
+                onClick={() => setWatching(!watching)}
+              >
+                <MonitorPlay aria-hidden="true" />
+                {watching ? 'Hide live view' : 'Show live view'}
+              </Button>
+            ) : null}
             {canWrite && live ? (
               <Button variant="outline" onClick={() => void cancel()}>
                 <Square aria-hidden="true" />
@@ -253,6 +281,11 @@ export function RunDetail({ run: stored }: { run: Run }) {
           </p>
         ) : null}
         <FormAlert message={failure} />
+        {liveUrl && watching ? (
+          <div className="max-w-4xl">
+            <LiveView url={liveUrl} interactive={false} />
+          </div>
+        ) : null}
       </section>
 
       {run.kind === 'suite' ? (
@@ -265,7 +298,17 @@ export function RunDetail({ run: stored }: { run: Run }) {
         <div className="grid gap-6 px-6 py-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
           <RunTimeline items={items} selected={selected?.key ?? null} onSelect={setPicked} />
           {selected?.step ? (
-            <StepDetail step={selected.step} label={labelOf(selected.key, selected.name)} />
+            <StepDetail
+              step={selected.step}
+              label={labelOf(selected.key, selected.name)}
+              browser={{
+                run,
+                nested:
+                  selected.path.length > 1 ? { parentStepId: parentStepId(selected.path) } : null,
+                workspaceId,
+                canWrite,
+              }}
+            />
           ) : selected ? (
             <section
               aria-label={labelOf(selected.key, selected.name)}

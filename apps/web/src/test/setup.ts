@@ -5,6 +5,7 @@ import { setCurrentWorkspace } from '@/api/client.ts';
 import { clearToasts } from '@/components/Toaster.tsx';
 import { installFakeApi } from './fake-api.ts';
 import { FakeEventSource } from './fake-event-source.ts';
+import { FakeWebSocket } from './fake-web-socket.ts';
 
 // Monaco needs a real browser (layout, workers); tests get the text in a plain element. The
 // real editor is checked in the browser by the e2e suite.
@@ -32,6 +33,8 @@ beforeEach(() => {
   installFakeApi();
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
+  FakeWebSocket.instances = [];
+  vi.stubGlobal('WebSocket', FakeWebSocket);
 });
 
 afterEach(() => {

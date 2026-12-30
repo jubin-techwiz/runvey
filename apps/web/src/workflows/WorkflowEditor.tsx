@@ -245,7 +245,15 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
       />
       <div className="grid gap-3 px-6 py-4">
         <FormAlert message={failure ?? runner.failure} />
-        {runner.runId ? <RunBar runId={runner.runId} stream={stream} /> : null}
+        {runner.runId ? (
+          <RunBar
+            runId={runner.runId}
+            stream={stream}
+            mayBrowse={steps.some(
+              (s) => s.enabled && (s.type === 'browser' || s.type === 'workflow'),
+            )}
+          />
+        ) : null}
         <Tabs defaultValue="steps">
           <TabsList aria-label="Workflow sections">
             <TabsTrigger value="steps">Steps</TabsTrigger>
