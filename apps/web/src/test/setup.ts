@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { setCurrentWorkspace } from '@/api/client.ts';
 import { clearToasts } from '@/components/Toaster.tsx';
 import { installFakeApi } from './fake-api.ts';
+import { FakeEventSource } from './fake-event-source.ts';
 
 // Monaco needs a real browser (layout, workers); tests get the text in a plain element. The
 // real editor is checked in the browser by the e2e suite.
@@ -27,7 +28,10 @@ if (typeof window !== 'undefined') {
 
 // Every test talks to a fake API (a signed-in owner, empty workspace) unless it installs its own.
 beforeEach(() => {
-  if (typeof window !== 'undefined') installFakeApi();
+  if (typeof window === 'undefined') return;
+  installFakeApi();
+  FakeEventSource.instances = [];
+  vi.stubGlobal('EventSource', FakeEventSource);
 });
 
 afterEach(() => {

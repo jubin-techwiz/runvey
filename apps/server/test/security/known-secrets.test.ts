@@ -21,6 +21,16 @@ describe('known secrets', () => {
     });
   });
 
+  it('masks a value declared secret even when it is short or a plain word', () => {
+    const secrets = new KnownSecrets();
+    secrets.registerDeclared(['letmein', 'pin1', 'abc', '{{apiToken}}']);
+    expect(secrets.mask({ url: '/ok?api_key=letmein&pin=pin1', other: 'abc' })).toEqual({
+      url: `/ok?api_key=${REDACTED}&pin=${REDACTED}`,
+      // Under 4 characters masking would mangle ordinary text; name-based masking covers it.
+      other: 'abc',
+    });
+  });
+
   it('returns the same object when nothing matches', () => {
     const value = { a: 1 };
     expect(new KnownSecrets().mask(value)).toBe(value);

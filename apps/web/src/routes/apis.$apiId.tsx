@@ -1,9 +1,9 @@
-import type { ApiSource, ReimportPreview } from '@runvey/contracts';
+import { type ApiSource, CreatedTests, type ReimportPreview } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { Braces, ChevronRight, FileQuestion, Play, RefreshCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { getCurrentWorkspace } from '@/api/client.ts';
+import { api, getCurrentWorkspace } from '@/api/client.ts';
 import {
   apiQuery,
   apisQuery,
@@ -17,9 +17,9 @@ import { ChangesReview, changeCount } from '@/apis/ChangesReview.tsx';
 import { EndpointInspector } from '@/apis/EndpointInspector.tsx';
 import { EndpointTable } from '@/apis/EndpointTable.tsx';
 import { ReimportDialog, requestPreview } from '@/apis/ReimportDialog.tsx';
+import { TestsUsing } from '@/apis/TestsUsing.tsx';
 import { TryPanel } from '@/apis/TryPanel.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
-import { COMING_SOON } from '@/components/ComingSoonAction.tsx';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
 import { FormAlert } from '@/components/FormField.tsx';
@@ -30,9 +30,8 @@ import { formatDateTime } from '@/settings/format.ts';
 import { Button } from '@/ui/button.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
 
-const TABS = ['endpoints', 'try', 'changes'] as const;
+const TABS = ['endpoints', 'try', 'changes', 'tests'] as const;
 type Tab = (typeof TABS)[number];
 type DetailSearch = { tab?: Tab | undefined; endpoint?: string | undefined };
 
@@ -91,11 +90,14 @@ function ApiNotFound() {
 
 function ApiDetail({ source }: { source: ApiSource }) {
   useDocumentTitle(source.name);
-  const { tab = 'endpoints', endpoint: endpointId } = Route.useSearch();
+  const { tab: asked = 'endpoints', endpoint: endpointId } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const queryClient = useQueryClient();
   const workspaceId = useCurrentWorkspaceId();
   const workspace = useCurrentWorkspace();
+  const canWrite = workspace?.role !== 'viewer';
+  // Viewers cannot send requests, so a link to Try opens the endpoints.
+  const tab: Tab = asked === 'try' && !canWrite ? 'endpoints' : asked;
   const environment = useCurrentEnvironment();
   const endpoints = useQuery(endpointsQuery(workspaceId, source.id));
   const selected = useQuery({
@@ -106,9 +108,30 @@ function ApiDetail({ source }: { source: ApiSource }) {
   const [reimportOpen, setReimportOpen] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const canWrite = workspace?.role !== 'viewer';
 
   const go = (search: DetailSearch) => void navigate({ search });
+  // One test case from this endpoint, checking for status 200, opened at once.
+  const createTest = async (endpoint: { id: string; method: string; path: string }) => {
+    setFailure(null);
+    try {
+      const { tests } = await api('POST', '/tests/from-apis', {
+        schema: CreatedTests,
+        body: { apiIds: [endpoint.id] },
+        workspaceId,
+      });
+      const first = tests[0];
+      void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
+      toast(`Created a test from ${endpoint.method} ${endpoint.path}`);
+      if (first)
+        await navigate({
+          to: '/tests/$testId',
+          params: { testId: first.id },
+          search: { kind: first.kind },
+        });
+    } catch (err) {
+      setFailure(formErrorMessage(err));
+    }
+  };
   const showPreview = (p: ReimportPreview) => {
     setPreview(p);
     go({ tab: 'changes' });
@@ -168,7 +191,8 @@ function ApiDetail({ source }: { source: ApiSource }) {
             id={inspected.id}
             label={`${inspected.method} ${inspected.path}`}
             onClose={() => go({ tab: 'endpoints' })}
-            onTry={() => go({ tab: 'try', endpoint: inspected.id })}
+            onTry={canWrite ? () => go({ tab: 'try', endpoint: inspected.id }) : undefined}
+            onCreateTest={canWrite ? () => void createTest(inspected) : undefined}
           />
         ) : null}
       </div>
@@ -231,7 +255,7 @@ function ApiDetail({ source }: { source: ApiSource }) {
       >
         <TabsList aria-label={`${source.name} sections`}>
           <TabsTrigger value="endpoints">Endpoints</TabsTrigger>
-          <TabsTrigger value="try">Try</TabsTrigger>
+          {canWrite ? <TabsTrigger value="try">Try</TabsTrigger> : null}
           <TabsTrigger value="changes">
             Changes
             {preview && !preview.changes.unchanged ? (
@@ -240,26 +264,13 @@ function ApiDetail({ source }: { source: ApiSource }) {
               </span>
             ) : null}
           </TabsTrigger>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                role="tab"
-                aria-disabled="true"
-                aria-selected="false"
-                tabIndex={0}
-                className="-mb-px cursor-not-allowed border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-text opacity-60"
-              >
-                Tests using it
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{COMING_SOON}</TooltipContent>
-          </Tooltip>
+          <TabsTrigger value="tests">Tests using it</TabsTrigger>
         </TabsList>
         <TabsContent value="endpoints" className="pt-4">
           {endpointBody}
         </TabsContent>
         <TabsContent value="try" className="pt-4">
-          {endpointId && selected.isPending ? (
+          {!canWrite ? null : endpointId && selected.isPending ? (
             <Skeleton className="h-48 w-full" />
           ) : (
             <TryPanel
@@ -268,6 +279,13 @@ function ApiDetail({ source }: { source: ApiSource }) {
               environment={environment}
             />
           )}
+        </TabsContent>
+        <TabsContent value="tests" className="pt-4">
+          <TestsUsing
+            endpoints={endpoints.data?.apis ?? []}
+            endpointId={endpointId}
+            onEndpoint={(id) => go({ tab: 'tests', endpoint: id })}
+          />
         </TabsContent>
         <TabsContent value="changes" className="pt-4">
           <ChangesReview

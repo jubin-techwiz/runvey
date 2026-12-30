@@ -1,6 +1,7 @@
 import { asc, count, eq, ilike, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { apiDefinitions } from '../db/schema/index.ts';
+import { likeContains } from '../util/text.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
 export type DefinitionRow = typeof apiDefinitions.$inferSelect;
@@ -17,15 +18,14 @@ export type DefinitionFilter = {
 };
 
 // LIKE treats % and _ as wildcards; search for them literally.
-const likeText = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 
 function conditionsFor(f: DefinitionFilter): (SQL | undefined)[] {
   return [
     f.q
       ? or(
-          ilike(apiDefinitions.path, likeText(f.q)),
-          ilike(apiDefinitions.summary, likeText(f.q)),
-          ilike(apiDefinitions.operationId, likeText(f.q)),
+          ilike(apiDefinitions.path, likeContains(f.q)),
+          ilike(apiDefinitions.summary, likeContains(f.q)),
+          ilike(apiDefinitions.operationId, likeContains(f.q)),
         )
       : undefined,
     f.tag ? sql`${f.tag} = any(${apiDefinitions.tags})` : undefined,

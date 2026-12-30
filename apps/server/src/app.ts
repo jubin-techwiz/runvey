@@ -8,8 +8,10 @@ import { authenticate, originCheck } from './auth/middleware.ts';
 import { authorize, type Level } from './auth/permissions.ts';
 import { SessionService } from './auth/sessions.ts';
 import type { SetupCode } from './auth/setup.ts';
-import { type Env, netPolicyFrom } from './config/env.ts';
+import { type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
+import { RunEventHub } from './execution/run-events.ts';
+import { RunService } from './execution/run-service.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
@@ -19,17 +21,23 @@ import { authRouter } from './routes/auth.ts';
 import { catalogRouter } from './routes/catalog.ts';
 import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
+import { homeRouter } from './routes/home.ts';
 import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
+import { type LiveEventOptions, runsRouter } from './routes/runs.ts';
+import { testsRouter } from './routes/tests.ts';
 import { tryRouter } from './routes/try.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
 import { createNetGuard } from './security/net-guard.ts';
+import { EnvironmentService } from './services/environment-service.ts';
+import { TestLibraryService } from './services/test-library-service.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 // The routes mounted with a larger body parser after authorization (prefixes, as Express matches).
-const LARGE_BODY_PATH = /^\/api\/(imports|try|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
+const LARGE_BODY_PATH =
+  /^\/api\/(imports|try|test-cases|workflows|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
 
 export type CreateAppOptions = {
   db: DbHandle;
@@ -48,6 +56,8 @@ export type CreateAppOptions = {
   // The permission levels of the routes `extend` adds (see auth/permissions.ts). Unlisted routes need
   // instance admin.
   extraRouteLevels?: Record<string, Level>;
+  // Live run events: how long a finished run's events stay replayable, and the stream timers.
+  liveEvents?: LiveEventOptions & { keepMs?: number };
   // Where logs go; standard output when omitted. Tests pass a collector.
   logDestination?: DestinationStream;
 };
@@ -108,9 +118,10 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(readyRouter({ db: opts.db }));
   api.use(openApiRouter({ version }));
   api.use(authenticate(sessions));
+  const directory = new WorkspaceDirectory(opts.db.db);
   api.use(
     authorize({
-      directory: new WorkspaceDirectory(opts.db.db),
+      directory,
       apiRouter: api,
       ...(opts.extraRouteLevels ? { extraLevels: opts.extraRouteLevels } : {}),
     }),
@@ -119,6 +130,9 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(['/imports', '/sources/:id/reimport/preview'], express.json({ limit: '32mb' }));
   // A Try request body may be up to 10 MB.
   api.use('/try', express.json({ limit: '11mb' }));
+  // A test case's request body may be up to 10 MB; a workflow holds several requests.
+  api.use('/test-cases', express.json({ limit: '11mb' }));
+  api.use('/workflows', express.json({ limit: '32mb' }));
   api.use(
     authRouter({
       db: opts.db.db,
@@ -134,11 +148,31 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(catalogRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
+  const library = new TestLibraryService(opts.db.db, opts.keyring);
+  api.use(testsRouter({ db: opts.db.db, keyring: opts.keyring, library }));
+  const hub = new RunEventHub(
+    opts.liveEvents?.keepMs !== undefined ? { keepMs: opts.liveEvents.keepMs } : {},
+  );
+  const runs = new RunService({
+    db: opts.db.db,
+    keyring: opts.keyring,
+    guard,
+    environments: new EnvironmentService(opts.db.db, opts.keyring, audit),
+    settings: runSettingsFrom(env),
+    events: hub,
+    logger,
+  });
+  api.use(
+    runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
+  );
+  api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);
   // The API router, for the test that every route is in the permission table.
   app.locals.apiRouter = api;
+  // The live run events, for the tests that streams let go of them.
+  app.locals.runEventHub = hub;
 
   if (env.SERVE_WEB) app.use(serveWeb(env.WEB_DIST_DIR));
   app.use((_req, res) => {

@@ -1,0 +1,390 @@
+import { OkResponse, type Run } from '@runvey/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { ChevronRight, Copy, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { api } from '@/api/client.ts';
+import { useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
+import { formErrorMessage } from '@/auth/form-errors.ts';
+import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
+import { FormAlert, FormField } from '@/components/FormField.tsx';
+import { toast } from '@/components/Toaster.tsx';
+import { ProductionChip } from '@/environments/ProductionBadge.tsx';
+import { useDocumentTitle } from '@/lib/document-title.ts';
+import { formatDuration } from '@/lib/format.ts';
+import { formatDateTime } from '@/settings/format.ts';
+import { kindLabel } from '@/tests/kind.ts';
+import { isFinal } from '@/tests/RunResultPanel.tsx';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/ui/alert-dialog.tsx';
+import { Button } from '@/ui/button.tsx';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/ui/dialog.tsx';
+import { NativeSelect } from '@/ui/native-select.tsx';
+import { RunConfirmDialog } from './RunConfirmDialog.tsx';
+import { findItem, firstFailing, RunTimeline, timelineOf } from './RunTimeline.tsx';
+import { StepDetail } from './StepDetail.tsx';
+import { startRun } from './start-run.ts';
+import { RunStatus } from './status.tsx';
+import { useRunStream } from './use-run-stream.ts';
+
+type Asking = {
+  environment: { name: string };
+  method: string;
+  url: string;
+  answer: (yes: boolean) => void;
+};
+
+const countsText = (run: Run) => {
+  const c = run.counts;
+  return [
+    `${c.passed} passed`,
+    c.failed ? `${c.failed} failed` : null,
+    c.skipped ? `${c.skipped} skipped` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+};
+
+// Why a run passed or failed: the timeline of its steps, the first failing one open.
+export function RunDetail({ run: stored }: { run: Run }) {
+  const workspace = useCurrentWorkspace();
+  const workspaceId = workspace?.id ?? null;
+  const canWrite = workspace !== null && workspace.role !== 'viewer';
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const environments = useEnvironments();
+  const live = !isFinal(stored.status);
+  const stream = useRunStream(live ? stored.id : null);
+  const summary = stream.run ?? stored;
+  const run: Run = { ...stored, ...summary };
+  useDocumentTitle(`${run.refName} #${run.runNumber}`);
+
+  const items = timelineOf(stored.steps, live ? stream : null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const auto = firstFailing(items) ?? items[0] ?? null;
+  const selected = (picked ? findItem(items, picked) : null) ?? auto;
+  const [failure, setFailure] = useState<string | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [chosen, setChosen] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const recorded = run.environment;
+  const known = recorded
+    ? (environments.data?.environments.find((e) => e.id === recorded.id) ?? null)
+    : null;
+  const firstRequest = stored.steps.find((s) => s.request)?.request ?? null;
+
+  const rerun = async (environment: { id: string; name: string; protected: boolean } | null) => {
+    setFailure(null);
+    try {
+      const runId = await startRun(
+        { kind: run.kind, id: run.refId },
+        {
+          workspaceId,
+          environment: environment
+            ? { id: environment.id, protected: environment.protected }
+            : null,
+          confirm: () =>
+            new Promise<boolean>((answer) =>
+              setAsking({
+                environment: { name: environment?.name ?? 'production' },
+                method: firstRequest?.method ?? '',
+                url: firstRequest?.url ?? run.refName,
+                answer,
+              }),
+            ),
+        },
+      );
+      if (runId) {
+        void queryClient.invalidateQueries({ queryKey: ['runs', workspaceId] });
+        await navigate({ to: '/runs/$runId', params: { runId } });
+      }
+    } catch (err) {
+      setFailure(formErrorMessage(err));
+    }
+  };
+
+  const onRerun = () => {
+    // The environment it ran on was deleted: say so, and let the person pick another.
+    if (recorded && environments.isSuccess && !known) return setChoosing(true);
+    // Until the list is in (or if it failed), go by what the run recorded: production still asks,
+    // and an environment deleted since answers with the server's error, never "no environment".
+    const target = known ?? recorded;
+    void rerun(target ? { id: target.id, name: target.name, protected: target.protected } : null);
+  };
+
+  const cancel = async () => {
+    setFailure(null);
+    try {
+      await api('POST', `/runs/${encodeURIComponent(run.id)}/cancel`, {
+        schema: OkResponse,
+        workspaceId,
+      });
+    } catch (err) {
+      setFailure(formErrorMessage(err));
+    }
+  };
+
+  const remove = async () => {
+    try {
+      await api('DELETE', `/runs/${encodeURIComponent(run.id)}`, {
+        schema: OkResponse,
+        workspaceId,
+      });
+      toast(`Deleted run #${run.runNumber}`);
+      void queryClient.invalidateQueries({ queryKey: ['runs', workspaceId] });
+      await navigate({ to: '/runs' });
+    } catch (err) {
+      setFailure(formErrorMessage(err));
+    }
+  };
+
+  const curl = selected?.step?.curl ?? null;
+  const copy = async () => {
+    if (!curl) return;
+    try {
+      await navigator.clipboard.writeText(curl);
+      toast('Copied the cURL command');
+    } catch {
+      setFailure("Couldn't copy. Select the command in the Request tab instead.");
+    }
+  };
+
+  const where = run.failure
+    ? (findItem(items, String(run.failure.stepIndex))?.name ?? run.failure.stepName)
+    : null;
+  const labelOf = (key: string, name: string) => {
+    const path = key.split('.').map(Number);
+    return path.length === 1
+      ? `Step ${(path[0] ?? 0) + 1} · ${name}`
+      : `Step ${(path[0] ?? 0) + 1} › ${name}`;
+  };
+  const facts = [
+    recorded ? null : 'No environment',
+    `Manual${run.startedBy ? `, by ${run.startedBy.name}` : ''}`,
+    run.startedAt ? formatDateTime(run.startedAt) : 'Not started',
+    run.durationMs !== null ? formatDuration(run.durationMs) : null,
+    run.kind === 'suite' ? null : countsText(run),
+  ].filter(Boolean);
+
+  return (
+    <>
+      <section aria-label="Run summary" className="grid gap-3 border-b border-border px-6 py-4">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-text">
+          <Link to="/runs" className="hover:underline">
+            Runs
+          </Link>
+          <ChevronRight aria-hidden="true" className="size-3" />
+          <span>
+            {run.refName} #{run.runNumber}
+          </span>
+        </nav>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="grid gap-1">
+            <div className="flex items-center gap-3">
+              <RunStatus status={run.status} />
+              <h1 className="text-lg font-semibold">
+                {run.refName} #{run.runNumber}
+              </h1>
+            </div>
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-text">
+              <Link
+                to="/tests/$testId"
+                params={{ testId: run.refId }}
+                search={{ kind: run.kind }}
+                className="hover:underline"
+              >
+                {kindLabel(run.kind)}
+              </Link>
+              {recorded ? (
+                <span className="flex items-center gap-1">
+                  · {recorded.name}
+                  {recorded.protected ? <ProductionChip /> : null}
+                </span>
+              ) : null}
+              <span>· {facts.join(' · ')}</span>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {canWrite && live ? (
+              <Button variant="outline" onClick={() => void cancel()}>
+                <Square aria-hidden="true" />
+                Cancel run
+              </Button>
+            ) : null}
+            {canWrite && !live ? (
+              <Button onClick={onRerun}>
+                <RotateCcw aria-hidden="true" />
+                Re-run
+              </Button>
+            ) : null}
+            <Button variant="outline" disabled={!curl} onClick={() => void copy()}>
+              <Copy aria-hidden="true" />
+              Copy as cURL
+            </Button>
+            {run.status === 'failed' || run.status === 'error' ? (
+              <ComingSoonAction label="Explain this failure" icon={Sparkles} />
+            ) : null}
+            {canWrite && !live ? (
+              <Button variant="ghost" onClick={() => setDeleting(true)}>
+                <Trash2 aria-hidden="true" />
+                Delete
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        {run.failure ? (
+          <p className="text-sm">
+            {`Failed at Step ${run.failure.stepIndex + 1} › ${where}: ${run.failure.message}`}
+          </p>
+        ) : null}
+        <FormAlert message={failure} />
+      </section>
+
+      {run.kind === 'suite' ? (
+        <SuiteTimeline run={stored} live={live ? stream.children : null} />
+      ) : items.length === 0 ? (
+        <p className="px-6 py-5 text-sm text-muted-text">
+          {live ? 'Waiting for the first step…' : 'This run has no steps.'}
+        </p>
+      ) : (
+        <div className="grid gap-6 px-6 py-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+          <RunTimeline items={items} selected={selected?.key ?? null} onSelect={setPicked} />
+          {selected?.step ? (
+            <StepDetail step={selected.step} label={labelOf(selected.key, selected.name)} />
+          ) : selected ? (
+            <section
+              aria-label={labelOf(selected.key, selected.name)}
+              className="text-sm text-muted-text"
+            >
+              {selected.status === 'running' ? 'This step is running.' : 'This step did not run.'}
+            </section>
+          ) : null}
+        </div>
+      )}
+
+      {asking ? (
+        <RunConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              asking.answer(false);
+              setAsking(null);
+            }
+          }}
+          environment={asking.environment}
+          method={asking.method}
+          url={asking.url}
+          onConfirm={() => {
+            asking.answer(true);
+            setAsking(null);
+          }}
+        />
+      ) : null}
+
+      <Dialog open={choosing} onOpenChange={setChoosing}>
+        <DialogContent>
+          <DialogTitle>Choose an environment</DialogTitle>
+          <DialogDescription>
+            {recorded?.name}, the environment this run used, was deleted. Choose another to run on.
+          </DialogDescription>
+          <FormField label="Environment">
+            <NativeSelect value={chosen} onChange={(e) => setChosen(e.currentTarget.value)}>
+              <option value="">No environment</option>
+              {(environments.data?.environments ?? []).map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.protected ? `${e.name} (production)` : e.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setChoosing(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setChoosing(false);
+                const env = environments.data?.environments.find((e) => e.id === chosen) ?? null;
+                void rerun(env ? { id: env.id, name: env.name, protected: env.protected } : null);
+              }}
+            >
+              Run
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={deleting} onOpenChange={setDeleting}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete run #{run.runNumber}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Its steps, requests and responses are removed. This can't be undone.
+          </AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-danger text-danger-foreground hover:bg-danger/90"
+              onClick={() => void remove()}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function SuiteTimeline({
+  run,
+  live,
+}: {
+  run: Run;
+  live: Map<string, Run['children'][number]> | null;
+}) {
+  const children = run.children.map((c) => live?.get(c.refId) ?? c);
+  for (const c of live?.values() ?? []) if (!children.some((x) => x.id === c.id)) children.push(c);
+  if (children.length === 0)
+    return <p className="px-6 py-5 text-sm text-muted-text">No tests have run yet.</p>;
+  return (
+    <ol aria-label="Tests in this suite" className="grid max-w-3xl gap-1 px-6 py-5">
+      {children.map((c, i) => (
+        <li
+          key={c.id}
+          className="flex items-center gap-3 rounded-md border border-border px-3 py-2 text-sm"
+        >
+          <span className="w-5 text-right font-mono text-xs text-muted-text">{i + 1}</span>
+          <RunStatus status={c.status} iconOnly />
+          <Link
+            to="/runs/$runId"
+            params={{ runId: c.id }}
+            className="flex-1 font-medium hover:underline"
+          >
+            {c.refName} #{c.runNumber}
+          </Link>
+          {c.failure ? (
+            <span className="truncate text-xs text-muted-text">{c.failure.message}</span>
+          ) : null}
+          <span className="text-xs text-muted-text">
+            {c.durationMs !== null ? formatDuration(c.durationMs) : ''}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}

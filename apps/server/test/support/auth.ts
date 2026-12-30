@@ -1,6 +1,6 @@
 import type { Express, Router } from 'express';
 import request from 'supertest';
-import { createApp } from '../../src/app.ts';
+import { type CreateAppOptions, createApp } from '../../src/app.ts';
 import type { AuditEvent } from '../../src/auth/audit.ts';
 import type { Level } from '../../src/auth/permissions.ts';
 import { SetupCode } from '../../src/auth/setup.ts';
@@ -28,6 +28,7 @@ export async function makeAuthApp(
   envOverrides: Record<string, string> = {},
   extend?: (api: Router) => void,
   extraRouteLevels?: Record<string, Level>,
+  appOptions: Partial<CreateAppOptions> = {},
 ): Promise<AuthTestApp> {
   const db = await createTestDb();
   const setupCode = SetupCode.generate();
@@ -42,6 +43,7 @@ export async function makeAuthApp(
     audit: { record: (e) => events.push(e) },
     ...(extend ? { extend } : {}),
     ...(extraRouteLevels ? { extraRouteLevels } : {}),
+    ...appOptions,
   });
   return { app, db, setupCode, events };
 }

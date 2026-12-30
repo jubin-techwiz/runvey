@@ -30,6 +30,14 @@ export class FetchFailedError extends HttpError {
   }
 }
 
+// The caller's signal aborted the request (a cancelled run), as opposed to a timeout.
+export class RequestCancelledError extends FetchFailedError {
+  constructor() {
+    super('Cancelled');
+    this.name = 'RequestCancelledError';
+  }
+}
+
 export type GuardedRequestOptions = {
   method?: string;
   headers?: Record<string, string>;
@@ -42,6 +50,8 @@ export type GuardedRequestOptions = {
   insecureTls?: boolean;
   // Called for each redirect hop with the URL it goes to.
   onRedirect?: (to: string) => void;
+  // Aborts the request and its body read: RequestCancelledError.
+  signal?: AbortSignal;
 };
 
 export type GuardedResponse = {
@@ -162,8 +172,13 @@ export async function guardedRequest(
 ): Promise<GuardedResponse> {
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const maxRedirects = opts.maxRedirects ?? 5;
+  if (opts.signal?.aborted) throw new RequestCancelledError();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const cancel = () => controller.abort();
+  opts.signal?.addEventListener('abort', cancel, { once: true });
+  const failure = (err: unknown, at: URL) =>
+    opts.signal?.aborted ? new RequestCancelledError() : describeNetworkError(err, at, timeoutMs);
 
   let url = guard.assertUrlAllowed(rawUrl);
   let method = (opts.method ?? 'GET').toUpperCase();
@@ -186,7 +201,7 @@ export async function guardedRequest(
       try {
         res = await send(url, agent, method, headers, body, controller.signal);
       } catch (err) {
-        throw describeNetworkError(err, url, timeoutMs);
+        throw failure(err, url);
       }
 
       const status = res.statusCode ?? 0;
@@ -231,12 +246,14 @@ export async function guardedRequest(
           finalUrl: url.toString(),
         };
       } catch (err) {
+        if (opts.signal?.aborted) throw new RequestCancelledError();
         if (err instanceof HttpError) throw err;
-        if ((err as Error)?.name === 'AbortError') throw describeNetworkError(err, url, timeoutMs);
+        if ((err as Error)?.name === 'AbortError') throw failure(err, url);
         throw new FetchFailedError(`${url.host} sent a response that couldn't be read.`);
       }
     }
   } finally {
     clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', cancel);
   }
 }

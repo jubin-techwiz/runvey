@@ -36,6 +36,21 @@ export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
   'GET /api/sources': () => ({ body: { sources: [] } }),
   'GET /api/apis': () => ({ body: { apis: [], total: 0 } }),
   'GET /api/apis/tags': () => ({ body: { tags: [] } }),
+  'GET /api/tests': () => ({ body: { tests: [], total: 0 } }),
+  'GET /api/runs': () => ({ body: { runs: [], total: 0 } }),
+  'GET /api/home': () => ({
+    body: {
+      since: '2026-12-26T00:00:00.000Z',
+      newFailures: [],
+      totals: { runs: 0, passed: 0, failed: 0, passPercent: null, avgDurationMs: null },
+      previous: null,
+      trend: [],
+      recent: [],
+      slowestEndpoints: [],
+      checklist: { hasApi: false, hasTest: false, hasRun: false },
+    },
+  }),
+  'POST /api/home/seen': () => ({ body: { ok: true } }),
 };
 
 export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {

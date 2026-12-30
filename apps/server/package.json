@@ -21,6 +21,7 @@
     "drizzle-orm": "0.45.4",
     "express": "5.3.0",
     "express-rate-limit": "8.7.6",
+    "jsonpath-plus": "11.3.0",
     "multer": "2.5.0",
     "pg": "8.23.1",
     "pino": "10.4.0",

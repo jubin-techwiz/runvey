@@ -57,6 +57,8 @@ export const userPreferences = pgTable(
     selectedEnvironmentId: text('selected_environment_id').references(() => environments.id, {
       onDelete: 'set null',
     }),
+    // When they last opened Home: its "Needs attention" lists failures since then.
+    homeSeenAt: timestamp('home_seen_at', { withTimezone: true }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -1,32 +1,21 @@
-import type { ApiDefinition, Environment, HttpMethod, TryRequest } from '@runvey/contracts';
+import type { ApiDefinition, Environment, TryRequest } from '@runvey/contracts';
 import { TryResponse } from '@runvey/contracts';
-import { Plus, Send, Trash2, TriangleAlert } from 'lucide-react';
+import { Send, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
-import { api, isApiError } from '@/api/client.ts';
+import { api } from '@/api/client.ts';
 import { useCurrentWorkspaceId } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
-import { FormAlert, FormField } from '@/components/FormField.tsx';
+import { FormAlert } from '@/components/FormField.tsx';
 import { formatBytes, formatDuration } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from '@/ui/alert-dialog.tsx';
+import { RequestEditor } from '@/requests/RequestEditor.tsx';
+import { displayUrl, type RequestDraft, specFromDraft } from '@/requests/request-draft.ts';
+import { RunConfirmDialog } from '@/runs/RunConfirmDialog.tsx';
+import { isProductionConfirm } from '@/runs/start-run.ts';
 import { Button } from '@/ui/button.tsx';
-import { Input } from '@/ui/input.tsx';
 import { Kbd } from '@/ui/kbd.tsx';
-import { NativeSelect } from '@/ui/native-select.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
-import { Textarea } from '@/ui/textarea.tsx';
 import { ResponseViewer } from './ResponseViewer.tsx';
-
-const METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-type Pair = { name: string; value: string };
 
 const exampleBody = (e: ApiDefinition | null) => {
   const example = e?.requestBody?.example;
@@ -34,65 +23,27 @@ const exampleBody = (e: ApiDefinition | null) => {
   return typeof example === 'string' ? example : JSON.stringify(example, null, 2);
 };
 
-function PairRows({
-  label,
-  rows,
-  onChange,
-}: {
-  label: 'Query parameter' | 'Header';
-  rows: Pair[];
-  onChange: (rows: Pair[]) => void;
-}) {
-  const set = (i: number, patch: Partial<Pair>) =>
-    onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  return (
-    <div className="grid gap-2">
-      {rows.map((row, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity besides position
-        <div key={i} className="flex gap-2">
-          <Input
-            aria-label={`${label} ${i + 1} name`}
-            className="font-mono"
-            value={row.name}
-            onChange={(e) => set(i, { name: e.currentTarget.value })}
-          />
-          <Input
-            aria-label={`${label} ${i + 1} value`}
-            className="font-mono"
-            value={row.value}
-            onChange={(e) => set(i, { value: e.currentTarget.value })}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={`Remove ${label.toLowerCase()} ${i + 1}`}
-            onClick={() => onChange(rows.filter((_, j) => j !== i))}
-          >
-            <Trash2 aria-hidden="true" />
-          </Button>
-        </div>
-      ))}
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onChange([...rows, { name: '', value: '' }])}
-        >
-          <Plus aria-hidden="true" />
-          Add {label.toLowerCase()}
-        </Button>
-      </div>
-    </div>
-  );
-}
+const exampleText = (v: unknown) =>
+  v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v);
 
-const toRecord = (rows: Pair[]) =>
-  Object.fromEntries(rows.filter((r) => r.name.trim()).map((r) => [r.name.trim(), r.value]));
+// The endpoint's request, with its examples filled in.
+const initialDraft = (e: ApiDefinition | null): RequestDraft => ({
+  method: e?.method ?? 'GET',
+  url: e?.path ?? '',
+  pathParams: Object.fromEntries(
+    (e?.parameters ?? [])
+      .filter((p) => p.in === 'path')
+      .map((p) => [p.name, exampleText(p.example)]),
+  ),
+  query: (e?.parameters ?? [])
+    .filter((p) => p.in === 'query' && p.required)
+    .map((p) => ({ name: p.name, value: exampleText(p.example) })),
+  headers: [],
+  body: exampleBody(e),
+});
 
 // Sends one request through the server (with the selected environment's variables, headers and
-// credentials) and shows the answer. Nothing is saved until tests arrive.
+// credentials) and shows the answer. Nothing is saved; a test case keeps a request.
 export function TryPanel({
   endpoint,
   environment,
@@ -101,15 +52,7 @@ export function TryPanel({
   environment: Environment | null;
 }) {
   const workspaceId = useCurrentWorkspaceId();
-  const [method, setMethod] = useState<HttpMethod>(endpoint?.method ?? 'GET');
-  const [url, setUrl] = useState(endpoint?.path ?? '');
-  const [query, setQuery] = useState<Pair[]>(
-    (endpoint?.parameters ?? [])
-      .filter((p) => p.in === 'query' && p.required)
-      .map((p) => ({ name: p.name, value: '' })),
-  );
-  const [headers, setHeaders] = useState<Pair[]>([]);
-  const [body, setBody] = useState(exampleBody(endpoint));
+  const [draft, setDraft] = useState<RequestDraft>(() => initialDraft(endpoint));
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -121,11 +64,7 @@ export function TryPanel({
     setSending(true);
     const request: TryRequest = {
       ...(endpoint ? { apiId: endpoint.id } : {}),
-      method,
-      url: url.trim(),
-      headers: toRecord(headers),
-      query: toRecord(query),
-      ...(body && method !== 'GET' && method !== 'HEAD' ? { body } : {}),
+      ...specFromDraft(draft),
       environmentId: environment?.id ?? null,
       ...(confirmProduction ? { confirmProduction: true } : {}),
     };
@@ -133,7 +72,7 @@ export function TryPanel({
       setResult(await api('POST', '/try', { body: request, schema: TryResponse, workspaceId }));
     } catch (err) {
       // The environment became protected since this page loaded: ask, as for any production send.
-      if (isApiError(err) && err.code === 'CONFLICT' && !confirmProduction) setConfirming(true);
+      if (isProductionConfirm(err) && !confirmProduction) setConfirming(true);
       else setFailure(formErrorMessage(err));
     } finally {
       setSending(false);
@@ -144,7 +83,7 @@ export function TryPanel({
     e.preventDefault();
     // The shortcut bypasses the disabled Send button: one request at a time.
     if (sending) return;
-    if (!url.trim()) return setUrlError('Enter a URL or a path.');
+    if (!draft.url.trim()) return setUrlError('Enter a URL or a path.');
     setUrlError(null);
     if (environment?.protected) setConfirming(true);
     else void send(false);
@@ -181,69 +120,20 @@ export function TryPanel({
             'No environment selected: enter a full URL, or pick an environment in the top bar.'
           )}
         </p>
-        <div className="flex flex-wrap items-start gap-2">
-          <div className="w-32">
-            <FormField label="Method">
-              <NativeSelect
-                value={method}
-                onChange={(e) => setMethod(e.currentTarget.value as HttpMethod)}
-              >
-                {METHODS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </NativeSelect>
-            </FormField>
-          </div>
-          <div className="min-w-60 flex-1">
-            <FormField label="URL" error={urlError ?? undefined}>
-              <Input
-                className="font-mono"
-                autoComplete="off"
-                spellCheck={false}
-                value={url}
-                onChange={(e) => setUrl(e.currentTarget.value)}
-              />
-            </FormField>
-          </div>
-          <Button type="submit" className="mt-6" disabled={sending}>
-            <Send aria-hidden="true" />
-            {sending ? 'Sending…' : 'Send'}
-            <Kbd className="ml-1 hidden sm:inline-flex" aria-hidden="true">
-              ⌘↵
-            </Kbd>
-          </Button>
-        </div>
-        <Tabs defaultValue="params">
-          <TabsList aria-label="Request">
-            <TabsTrigger value="params">Params {query.length > 0 ? query.length : ''}</TabsTrigger>
-            <TabsTrigger value="headers">
-              Headers {headers.length > 0 ? headers.length : ''}
-            </TabsTrigger>
-            <TabsTrigger value="body">Body</TabsTrigger>
-          </TabsList>
-          <TabsContent value="params" className="pt-3">
-            <PairRows label="Query parameter" rows={query} onChange={setQuery} />
-          </TabsContent>
-          <TabsContent value="headers" className="grid gap-2 pt-3">
-            <PairRows label="Header" rows={headers} onChange={setHeaders} />
-            <p className="text-xs text-muted-text">
-              The environment's default headers are added on the server. Headers here win.
-            </p>
-          </TabsContent>
-          <TabsContent value="body" className="pt-3">
-            <FormField label="Request body">
-              <Textarea
-                rows={8}
-                className="font-mono text-xs"
-                spellCheck={false}
-                value={body}
-                onChange={(e) => setBody(e.currentTarget.value)}
-              />
-            </FormField>
-          </TabsContent>
-        </Tabs>
+        <RequestEditor
+          value={draft}
+          onChange={setDraft}
+          urlError={urlError}
+          action={
+            <Button type="submit" className="mt-6" disabled={sending}>
+              <Send aria-hidden="true" />
+              {sending ? 'Sending…' : 'Send'}
+              <Kbd className="ml-1 hidden sm:inline-flex" aria-hidden="true">
+                ⌘↵
+              </Kbd>
+            </Button>
+          }
+        />
       </form>
 
       <FormAlert message={failure} />
@@ -310,20 +200,15 @@ export function TryPanel({
         </section>
       ) : null}
 
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogTitle>Send to production?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This is a production environment. Confirm to send the request.
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void send(true)}>
-              Send to production
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <RunConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        environment={environment}
+        method={draft.method}
+        url={displayUrl(draft, environment?.baseUrl)}
+        verb="Send"
+        onConfirm={() => void send(true)}
+      />
     </div>
   );
 }

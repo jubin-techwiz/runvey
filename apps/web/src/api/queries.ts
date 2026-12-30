@@ -4,16 +4,27 @@ import {
   type ApiQuery,
   AuthState,
   EnvironmentList,
+  HomeSummary,
   MemberCandidateList,
   MemberList,
+  Run,
+  RunList,
+  type RunListQuery,
   SelectedEnvironment,
   SessionList,
   SourceList,
+  Suite,
   TagList,
+  TestCase,
+  type TestKind,
+  TestList,
+  type TestListQuery,
+  Workflow,
   WorkspaceList,
 } from '@runvey/contracts';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
+import type { z } from 'zod';
 import { api, getCurrentWorkspace, subscribeWorkspace } from './client.ts';
 
 // Query options per resource. Workspace-owned data is keyed by the workspace it belongs to, so
@@ -103,6 +114,65 @@ export const apiTagsQuery = (workspaceId: string | null, sourceId?: string) =>
     queryKey: ['api-tags', workspaceId, sourceId ?? null],
     queryFn: ({ signal }) =>
       api('GET', '/apis/tags', { schema: TagList, query: { sourceId }, workspaceId, signal }),
+  });
+
+export type TestFilters = Partial<
+  Pick<TestListQuery, 'kind' | 'q' | 'apiId' | 'page' | 'pageSize'>
+>;
+
+export const testsQuery = (workspaceId: string | null, filters: TestFilters = {}) =>
+  queryOptions({
+    queryKey: ['tests', workspaceId, filters],
+    queryFn: ({ signal }) =>
+      api('GET', '/tests', { schema: TestList, query: filters, workspaceId, signal }),
+  });
+
+// Each kind lives at its own path; the Tests page joins them in one list.
+export const TEST_PATHS = {
+  'test-case': 'test-cases',
+  workflow: 'workflows',
+  suite: 'suites',
+} as const;
+const TEST_SCHEMAS = { 'test-case': TestCase, workflow: Workflow, suite: Suite } as const;
+
+type TestOf = { 'test-case': TestCase; workflow: Workflow; suite: Suite };
+
+export const testQuery = <K extends TestKind>(workspaceId: string | null, kind: K, id: string) =>
+  queryOptions<TestOf[K]>({
+    queryKey: ['test', workspaceId, kind, id],
+    queryFn: ({ signal }) =>
+      api('GET', `/${TEST_PATHS[kind]}/${encodeURIComponent(id)}`, {
+        schema: TEST_SCHEMAS[kind] as unknown as z.ZodType<TestOf[K]>,
+        workspaceId,
+        signal,
+      }),
+  });
+
+// As sent: status is a comma-separated list ("failed,error").
+export type RunFilters = Partial<
+  Omit<z.input<typeof RunListQuery>, 'page' | 'pageSize'> & { page: number; pageSize: number }
+>;
+
+export const runsQuery = (workspaceId: string | null, filters: RunFilters = {}) =>
+  queryOptions({
+    queryKey: ['runs', workspaceId, filters],
+    queryFn: ({ signal }) =>
+      api('GET', '/runs', { schema: RunList, query: filters, workspaceId, signal }),
+  });
+
+export const runQuery = (workspaceId: string | null, id: string) =>
+  queryOptions({
+    queryKey: ['run', workspaceId, id],
+    queryFn: ({ signal }) =>
+      api('GET', `/runs/${encodeURIComponent(id)}`, { schema: Run, workspaceId, signal }),
+  });
+
+// tz: minutes east of UTC, so "today" on Home is the browser's day.
+export const homeQuery = (workspaceId: string | null, tz: number) =>
+  queryOptions({
+    queryKey: ['home', workspaceId, tz],
+    queryFn: ({ signal }) =>
+      api('GET', '/home', { schema: HomeSummary, query: { tz }, workspaceId, signal }),
   });
 
 // The workspace the app is working in (null until the shell has chosen one).
