@@ -176,6 +176,7 @@ docker run --rm -v deploy_runvey-data:/data:ro -v "$PWD":/backup alpine \
 - The server runs as the unprivileged user `runvey` (uid 10001). The application files are owned by root and are read-only to that user.
 - The Compose file also makes the container's filesystem read-only, drops all Linux capabilities and blocks privilege escalation. Keep these settings if you write your own Compose file or Kubernetes manifest.
 - The image is built for `linux/amd64` and `linux/arm64`.
+- The image includes Chromium for browser steps, which makes it large: about 1.6 GB unpacked (a local arm64 build), most of it Chromium and its libraries.
 - Put Runvey behind a TLS-terminating reverse proxy before exposing it beyond your machine, and set `RUNVEY_PUBLIC_URL`, `RUNVEY_TRUST_PROXY` and `RUNVEY_SECURE_COOKIES=true`.
 - Live views use a WebSocket at `/api/live/`. The proxy must pass WebSocket upgrades through (nginx: `proxy_http_version 1.1` with the `Upgrade` and `Connection` headers; Caddy does it by default) and allow idle connections of at least a minute.
 - Runvey throttles failed sign-ins itself (per username and client address). Limit the overall request rate per client in that proxy, for example with nginx `limit_req` or the caddy-ratelimit plugin.

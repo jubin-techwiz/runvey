@@ -18,6 +18,14 @@ export const RECORD_AT = {
   go: { x: 250, y: 296 },
 } as const;
 
+// The centre of each control on /sign-in, in the 1280×800 viewport. Large, so a click through a
+// scaled-down live view still lands on them.
+export const SIGN_IN_AT = {
+  email: { x: 300, y: 124 },
+  password: { x: 300, y: 204 },
+  signIn: { x: 300, y: 284 },
+} as const;
+
 export const PAGES: Record<string, string> = {
   '/': page('Home', '<h1>Fixture shop</h1><a href="/form">Checkout</a>'),
   '/form': page(
@@ -84,6 +92,22 @@ export const PAGES: Record<string, string> = {
        onclick="document.querySelector('#out').textContent = 'Done'">Go</button>
      <p id="out" class="at" style="top: 340px"></p>`,
   ),
+  // Signs in with a POST, then goes to /welcome. See SIGN_IN_AT.
+  '/sign-in': page(
+    'Sign in',
+    `<style>body { margin: 0; font: 20px sans-serif } .at { position: absolute; left: 100px;
+       width: 400px; height: 48px; box-sizing: border-box; font: inherit }</style>
+     <form id="sign-in-form" onsubmit="event.preventDefault();
+         fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' },
+           body: JSON.stringify({ email: document.querySelector('#email').value }) })
+           .then(() => { location.href = '/welcome'; })">
+       <input id="email" name="email" type="email" class="at" style="top: 100px" aria-label="Email">
+       <input id="password" name="password" type="password" class="at" style="top: 180px"
+         aria-label="Password">
+       <button id="sign-in" data-test="sign-in" type="submit" class="at" style="top: 260px">Sign in</button>
+     </form>`,
+  ),
+  '/welcome': page('Welcome', '<h1>Welcome back</h1>'),
   // The button lost its id; a recorded fallback still finds it.
   '/changed': page(
     'Changed',

@@ -41,10 +41,23 @@ export default defineConfig({
         storageState: OWNER_STATE,
       },
     },
+    // The M3a journey runs next: it records a browser flow, runs it and leaves a run with a
+    // browser step for the page checks.
+    {
+      name: 'journey-m3a',
+      testMatch: /m3a\.spec\.ts/,
+      dependencies: ['journey-m2'],
+      retries: 0,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
     {
       name: 'chromium-desktop',
-      testIgnore: /m[12]\.spec\.ts/,
-      dependencies: ['journey-m2'],
+      testIgnore: /m(1|2|3a)\.spec\.ts/,
+      dependencies: ['journey-m3a'],
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 800 },
@@ -53,8 +66,8 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testIgnore: /m[12]\.spec\.ts/,
-      dependencies: ['journey-m2'],
+      testIgnore: /m(1|2|3a)\.spec\.ts/,
+      dependencies: ['journey-m3a'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },

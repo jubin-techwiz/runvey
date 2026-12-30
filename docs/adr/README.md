@@ -16,3 +16,4 @@ Each record states a decision, why it was made and what it costs. Copy [template
 | [0010](0010-executor-and-run-records.md) | One executor runs every test kind through a step-type registry; runs are queued rows whose steps are masked before they are stored or streamed | Accepted | 2026-12-27 |
 | [0011](0011-browser-runner.md) | One sandboxed Chromium per server, a context per run, and every browser connection through the egress proxy | Accepted | 2026-12-30 |
 | [0012](0012-api-workflow-from-browser.md) | An API workflow from a browser flow is a draft built by rules, held in the browser, that never holds a secret | Accepted | 2026-12-30 |
+| [0013](0013-live-views-over-websocket.md) | Live views use one WebSocket endpoint that repeats the API's access checks every 15 s and streams a screencast only while someone watches | Accepted | 2026-12-30 |
