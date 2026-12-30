@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type http from 'node:http';
 import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
@@ -19,6 +20,8 @@ import { browserSettingsFrom, type Env, netPolicyFrom, runSettingsFrom } from '.
 import type { DbHandle } from './db/client.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
+import { attachLiveSockets } from './live/live-socket.ts';
+import { RunLiveViews, runLiveSource } from './live/run-live-view.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
@@ -56,6 +59,8 @@ export type CreateAppOptions = {
   blobs?: BlobStore;
   // Smaller screenshot limits, for tests.
   screenshotLimits?: { perStep?: number; perRun?: number };
+  // The runs' live views; tests pass one that watches its CDP traffic.
+  liveViews?: RunLiveViews;
   db: DbHandle;
   // Encrypts stored secrets (see security/encryption.ts): the configured key, from initEncryption.
   keyring: Keyring;
@@ -139,8 +144,10 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
 
+  const trustedOrigins = env.RUNVEY_PUBLIC_URL ? [env.RUNVEY_PUBLIC_URL] : [];
+  const liveViews = opts.liveViews ?? new RunLiveViews();
   const api = Router();
-  api.use(originCheck(env.RUNVEY_PUBLIC_URL ? [env.RUNVEY_PUBLIC_URL] : []));
+  api.use(originCheck(trustedOrigins));
   api.use(healthRouter({ version, startedAt }));
   api.use(readyRouter({ db: opts.db, browsers: browserPool }));
   api.use(openApiRouter({ version }));
@@ -193,6 +200,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       ? { screenshotsPerStep: opts.screenshotLimits.perStep }
       : {}),
     browserTimeoutMs: browser.timeoutMs,
+    live: liveViews,
     logger,
   });
   api.use(
@@ -211,6 +219,15 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.locals.browserPool = browserPool;
   // The runs' browser contexts, for the tests that they close.
   app.locals.browserSessions = browserSessions;
+  // Live views are WebSockets, which Express never sees: index.ts attaches them to its server.
+  app.locals.attachLiveSockets = (server: http.Server) =>
+    attachLiveSockets(server, {
+      sessions,
+      trustedOrigins,
+      workspaces: directory,
+      runs: runLiveSource(runs, liveViews),
+      logger,
+    });
 
   if (env.SERVE_WEB) app.use(serveWeb(env.WEB_DIST_DIR));
   app.use((_req, res) => {

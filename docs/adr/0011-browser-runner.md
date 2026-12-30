@@ -26,6 +26,11 @@ M3a adds browser steps. A browser step opens pages that the test's author choose
   - non-web schemes (`file:`, `chrome:`, `ftp:` and the rest) are aborted in the context. The proxy stays the one place where addresses are checked.
 - **One context per run.** A run gets a fresh browser context the first time one of its steps needs a browser. Every browser step in the run uses it, nested workflows' steps included, so a login in step 2 carries to step 5. The context closes when the run finishes, however it finishes. Contexts don't accept downloads or bad certificates, and they block service workers unless the run's first browser step allows them.
 - **A limit on open contexts.** At most `RUNVEY_MAX_BROWSER_SESSIONS` contexts (default 4, range 1–32) are open at once. Others wait first in, first out, and cancelling a run takes it out of the queue. Recordings (M3a) have their own limit of 5, and each closes after 3 hours.
+- **Live views over one WebSocket endpoint.** `/api/live/{runs|recordings}/:id?workspace=<id>` streams Chromium's own screencast (CDP `Page.startScreencast`: JPEG at quality 60, at most 1280 wide, every second frame) as binary messages, with JSON text messages for `waiting` (the run hasn't reached a browser step yet), `page` (the page shown, or its address, changed) and `ended`. The screencast runs only while someone watches, and it stops when the last viewer leaves. Express never sees WebSocket requests, so the endpoint repeats the API's checks itself:
+  - a handshake from another site (its `Origin` isn't the server's own or `RUNVEY_PUBLIC_URL`) is refused with 403 before any socket opens;
+  - without a signed-in session the socket closes with code 4401;
+  - the viewer needs `read` (runs) or `write` (recordings) in the workspace named, and the object must belong to it. Anything else closes with 4404, the same as an id that doesn't exist;
+  - the session and access are checked again every 15 seconds, so signing out, removal or deactivation ends the view. Run views are read-only: what a viewer sends is ignored.
 - **Readiness reports the browser.** `/api/ready` adds `checks.browser`: `ready`, `not-installed` or `unavailable`. A missing browser doesn't make the server not ready: API tests still run, and browser steps say "Browser steps need Chromium, which isn't installed here."
 
 ## Alternatives considered
@@ -34,6 +39,7 @@ M3a adds browser steps. A browser step opens pages that the test's author choose
 - **Address checks in the page's request routing instead of a proxy.** Playwright's `route` doesn't see WebSocket handshakes or WebRTC, and it runs after Chromium has already resolved the host. The proxy sees every connection at the address it actually goes to.
 - **Running with `--no-sandbox` always.** Simplest, and common in container images, but it leaves a renderer bug one step from the server process. `auto` gives the sandbox wherever the host allows it.
 - **`CAP_SYS_ADMIN` or `--privileged` instead of a seccomp profile.** Both give far more than the four calls Chromium needs.
+- **Server-sent events for the live view, like run events.** SSE carries text only, so each frame would grow by a third as base64, and the recorder (M3a) needs input going the other way. One WebSocket endpoint serves both.
 - **Headed runs with a virtual display (Stitch did this).** Headed runs exist for watching a test run; Runvey's live view streams screenshots instead. Headed runs also need Xvfb in the image.
 
 ## Consequences

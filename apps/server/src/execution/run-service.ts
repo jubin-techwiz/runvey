@@ -18,6 +18,7 @@ import type { RunSettings } from '../config/env.ts';
 import { asSystem, requireWorkspace, runInContext } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
 import { conflict, notFound } from '../errors.ts';
+import type { RunLiveViews } from '../live/run-live-view.ts';
 import type { EnvironmentRow } from '../repositories/environment-repository.ts';
 import { RunRepository, type RunRow } from '../repositories/run-repository.ts';
 import {
@@ -144,6 +145,7 @@ export class RunService {
   private readonly logger: Logger | undefined;
   private readonly browsers: RunSessions | undefined;
   private readonly screenshots: ScreenshotSink | undefined;
+  private readonly live: RunLiveViews | undefined;
 
   constructor(deps: {
     db: Db;
@@ -158,6 +160,8 @@ export class RunService {
     screenshots?: ScreenshotSink;
     screenshotsPerStep?: number;
     browserTimeoutMs?: number;
+    // The runs' live views; each ends with its run.
+    live?: RunLiveViews;
     logger?: Logger;
   }) {
     this.runs = new RunRepository(deps.db);
@@ -170,6 +174,7 @@ export class RunService {
     this.logger = deps.logger;
     this.browsers = deps.browsers;
     this.screenshots = deps.screenshots;
+    this.live = deps.live;
     this.registry = createStepRegistry({
       runner: new RequestRunner(deps),
       loadWorkflow: async (id) => (await this.workflows.findByIds([id]))[0],
@@ -181,6 +186,7 @@ export class RunService {
               timeoutMs: deps.browserTimeoutMs ?? 30_000,
               ...(deps.screenshotsPerStep ? { screenshotsPerStep: deps.screenshotsPerStep } : {}),
               ...(deps.screenshots?.limit ? { screenshotsPerRun: deps.screenshots.limit } : {}),
+              ...(deps.live ? { live: deps.live } : {}),
             },
           }
         : {}),
@@ -330,6 +336,7 @@ export class RunService {
     } finally {
       await this.closeBrowser(run.id);
       this.events.complete(run.id);
+      this.live?.end(run.id);
       await this.runs
         .prune(this.settings.historyLimit)
         .then((deleted) => this.screenshots?.deleteRuns?.(run.workspaceId, deleted))
@@ -370,10 +377,13 @@ export class RunService {
     }
   }
 
+  // Also ends the run's live view; called again once the run is final, for a viewer who
+  // arrived in between.
   private async closeBrowser(runId: string): Promise<void> {
     await this.browsers
       ?.release(runId)
       .catch((err: unknown) => this.logger?.warn({ err, runId }, 'could not close a browser'));
+    this.live?.end(runId);
   }
 
   private async executeSteps(

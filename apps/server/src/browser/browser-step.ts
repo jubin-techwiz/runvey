@@ -34,6 +34,8 @@ export type BrowserStepDeps = {
   screenshotsPerStep?: number;
   // For the warning when the sink stops keeping them (300).
   screenshotsPerRun?: number;
+  // The run's live view, told which page the run is showing.
+  live?: { setActivePage(runId: string, page: Page): void };
 };
 
 export type BrowserStepInput = {
@@ -120,6 +122,8 @@ export async function executeBrowserStep(
     void deps.sessions.release(input.runId);
   };
   signal.addEventListener('abort', onAbort, { once: true });
+  const show = () => deps.live?.setActivePage(input.runId, browser.activePage);
+  show();
 
   try {
     const recorder = NetworkRecorder.for(browser.context);
@@ -192,6 +196,7 @@ export async function executeBrowserStep(
       },
       onStart: (i) => {
         current = i;
+        show(); // a popup switch, or a closed popup, moved the run to another page
       },
       onFailure: (i) =>
         capture(browser.activePage, {
@@ -211,6 +216,7 @@ export async function executeBrowserStep(
         : {}),
     });
     current = null;
+    show();
 
     const cancelled = signal.aborted;
     let extracted: Record<string, string> = {};

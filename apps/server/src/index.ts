@@ -61,6 +61,7 @@ const app = createApp(env, {
 const server = app.listen(env.PORT, () => {
   logger.info(`Runvey listening on :${env.PORT}`);
 });
+(app.locals.attachLiveSockets as (s: typeof server) => void)(server);
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
