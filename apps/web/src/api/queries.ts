@@ -20,6 +20,8 @@ import {
   TestList,
   type TestListQuery,
   Workflow,
+  WorkflowVersion,
+  WorkflowVersions,
   WorkspaceList,
 } from '@runvey/contracts';
 import { queryOptions, useQuery } from '@tanstack/react-query';
@@ -203,3 +205,30 @@ export const useApis = (filters: ApiFilters = {}) =>
   useQuery(apisQuery(useCurrentWorkspaceId(), filters));
 export const useApiTags = (sourceId?: string) =>
   useQuery(apiTagsQuery(useCurrentWorkspaceId(), sourceId));
+
+// A workflow's kept versions, newest first, and one version's content.
+export const workflowVersionsQuery = (workspaceId: string | null, workflowId: string) =>
+  queryOptions({
+    queryKey: ['workflow-versions', workspaceId, workflowId],
+    queryFn: ({ signal }) =>
+      api('GET', `/workflows/${encodeURIComponent(workflowId)}/versions`, {
+        schema: WorkflowVersions,
+        workspaceId,
+        signal,
+      }),
+  });
+
+export const workflowVersionQuery = (
+  workspaceId: string | null,
+  workflowId: string,
+  version: number,
+) =>
+  queryOptions({
+    queryKey: ['workflow-version', workspaceId, workflowId, version],
+    queryFn: ({ signal }) =>
+      api('GET', `/workflows/${encodeURIComponent(workflowId)}/versions/${version}`, {
+        schema: WorkflowVersion,
+        workspaceId,
+        signal,
+      }),
+  });

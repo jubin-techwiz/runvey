@@ -17,6 +17,20 @@ vi.mock('@/apis/MonacoViewer.tsx', async () => {
   };
 });
 
+vi.mock('@/workflows/history/VersionDiff.tsx', async () => {
+  const { createElement, Fragment } = await import('react');
+  type Props = { original: string; modified: string; originalLabel: string; modifiedLabel: string };
+  return {
+    default: ({ original, modified, originalLabel, modifiedLabel }: Props) =>
+      createElement(
+        Fragment,
+        null,
+        createElement('pre', { 'aria-label': originalLabel }, original),
+        createElement('pre', { 'aria-label': modifiedLabel }, modified),
+      ),
+  };
+});
+
 // jsdom lacks the layout APIs that cmdk, Radix and React Flow call; stub them for tests only.
 // React Flow shows a node once it has been measured, so the observer reports each element as it
 // starts watching it, and sizes come from inline styles (React Flow's testing guide).

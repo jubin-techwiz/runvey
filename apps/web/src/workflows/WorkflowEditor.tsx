@@ -2,7 +2,7 @@ import { Workflow } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Braces, List, MousePointerClick, Network, Plus, Route, Shuffle } from 'lucide-react';
 import { useState } from 'react';
-import { api } from '@/api/client.ts';
+import { api, isApiError } from '@/api/client.ts';
 import {
   apisQuery,
   runQuery,
@@ -16,7 +16,7 @@ import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
 import { useCurrentEnvironment } from '@/environments/use-environment.ts';
 import { useDocumentTitle } from '@/lib/document-title.ts';
-import { formatDuration } from '@/lib/format.ts';
+import { formatDuration, formatWhen } from '@/lib/format.ts';
 import { displayUrl, type Pair } from '@/requests/request-draft.ts';
 import { attemptText, RunBar } from '@/runs/RunBar.tsx';
 import type { ShownStatus } from '@/runs/status.tsx';
@@ -35,7 +35,9 @@ import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
 import { Textarea } from '@/ui/textarea.tsx';
+import { ChangedElsewhereDialog } from './ChangedElsewhereDialog.tsx';
 import { WorkflowCanvas } from './canvas/WorkflowCanvas.tsx';
+import { HistoryTab } from './history/HistoryTab.tsx';
 import { StepInspector } from './StepInspector.tsx';
 import { StepList, type StepState } from './StepList.tsx';
 import {
@@ -94,6 +96,8 @@ export function WorkflowEditor({
   const [selectedId, setSelectedId] = useState<string | null>(workflow.steps[0]?.id ?? null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // The newer copy someone else saved, while the "Changed elsewhere" dialog is open.
+  const [conflict, setConflict] = useState<Workflow | null>(null);
   useDocumentTitle(saved.name);
 
   const workflows = useQuery(testsQuery(workspaceId, { kind: 'workflow', pageSize: PICKER_SIZE }));
@@ -108,7 +112,20 @@ export function WorkflowEditor({
     ? (environments.data?.environments.find((e) => e.id === settings.environmentId) ?? null)
     : selectedEnvironment;
 
-  const save = async (): Promise<boolean> => {
+  // Shows another copy of the workflow (restored, or someone else's), dropping unsaved edits.
+  const reset = (next: Workflow) => {
+    setSaved(next);
+    setSteps(next.steps.map(draftFromStep));
+    setSettings(settingsOf(next));
+    setVariables(next.variables.map((v) => ({ ...v })));
+    setSelectedId((id) => (next.steps.some((s) => s.id === id) ? id : (next.steps[0]?.id ?? null)));
+    setFailure(null);
+    queryClient.setQueryData(testQuery(workspaceId, 'workflow', workflow.id).queryKey, next);
+    void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
+  };
+
+  // Overwrite saves without the copy's updatedAt, so a newer save elsewhere doesn't stop it.
+  const save = async (opts: { overwrite?: boolean } = {}): Promise<boolean> => {
     const problem = stepsProblem(steps);
     if (problem) {
       setFailure(problem);
@@ -119,7 +136,7 @@ export function WorkflowEditor({
     try {
       const next = await api('PATCH', `/workflows/${encodeURIComponent(workflow.id)}`, {
         schema: Workflow,
-        body: { ...changes, expectedUpdatedAt: saved.updatedAt },
+        body: opts.overwrite ? changes : { ...changes, expectedUpdatedAt: saved.updatedAt },
         workspaceId,
       });
       setSaved(next);
@@ -127,6 +144,19 @@ export function WorkflowEditor({
       void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
       return true;
     } catch (err) {
+      if (isApiError(err) && err.status === 412) {
+        try {
+          setConflict(
+            await api('GET', `/workflows/${encodeURIComponent(workflow.id)}`, {
+              schema: Workflow,
+              workspaceId,
+            }),
+          );
+          return false;
+        } catch {
+          // Fall through to the save's own message.
+        }
+      }
       setFailure(formErrorMessage(err));
       return false;
     } finally {
@@ -276,6 +306,11 @@ export function WorkflowEditor({
               · {plural(steps.length, 'step')}
               {on < steps.length ? ` · ${on} on` : ''}
             </span>
+            {saved.lastChange?.by ? (
+              <span>
+                · Last changed by {saved.lastChange.by} · {formatWhen(saved.lastChange.at)}
+              </span>
+            ) : null}
           </>
         }
         extra={
@@ -328,6 +363,7 @@ export function WorkflowEditor({
               Runs{runs.data && runs.data.total > 0 ? ` ${runs.data.total}` : ''}
             </TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
           <TabsContent value="steps" className="pt-4">
             {view === 'canvas' ? (
@@ -374,6 +410,14 @@ export function WorkflowEditor({
           </TabsContent>
           <TabsContent value="runs" className="pt-4">
             <RunsOfTest runs={runs.data?.runs ?? []} pending={runs.isPending} />
+          </TabsContent>
+          <TabsContent value="history" className="pt-4">
+            <HistoryTab
+              workflow={saved}
+              workspaceId={workspaceId}
+              canWrite={canWrite}
+              onRestored={reset}
+            />
           </TabsContent>
           <TabsContent value="settings" className="pt-4">
             <fieldset disabled={!canWrite} className="grid max-w-xl gap-4">
@@ -475,6 +519,19 @@ export function WorkflowEditor({
         </Tabs>
       </div>
       {runner.dialog}
+      <ChangedElsewhereDialog
+        latest={conflict}
+        editingVersion={saved.version}
+        onCancel={() => setConflict(null)}
+        onReload={() => {
+          if (conflict) reset(conflict);
+          setConflict(null);
+        }}
+        onOverwrite={() => {
+          setConflict(null);
+          void save({ overwrite: true });
+        }}
+      />
     </>
   );
 }
