@@ -12,6 +12,13 @@ export type ScreenshotMeta = {
 
 export type ScreenshotSink = {
   add(runId: string, jpeg: Buffer, meta: ScreenshotMeta): Promise<number | null>;
+  // The most one run keeps, for the warning past it.
+  readonly limit?: number;
+  // Removes the screenshots of runs that were deleted.
+  deleteRuns?(
+    workspaceId: string,
+    deleted: readonly { id: string; screenshotCount: number }[],
+  ): Promise<void>;
 };
 
 // Keeps nothing.

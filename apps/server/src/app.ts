@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
@@ -8,9 +9,12 @@ import { authenticate, originCheck } from './auth/middleware.ts';
 import { authorize, type Level } from './auth/permissions.ts';
 import { SessionService } from './auth/sessions.ts';
 import type { SetupCode } from './auth/setup.ts';
+import type { BlobStore } from './blobs/blob-store.ts';
+import { FsBlobStore } from './blobs/fs-blob-store.ts';
 import { BrowserPool } from './browser/browser-pool.ts';
 import { RunSessions } from './browser/run-sessions.ts';
 import type { ScreenshotSink } from './browser/screenshot-sink.ts';
+import { ScreenshotStore } from './browser/screenshot-store.ts';
 import { browserSettingsFrom, type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
 import { RunEventHub } from './execution/run-events.ts';
@@ -29,6 +33,7 @@ import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
 import { type LiveEventOptions, runsRouter } from './routes/runs.ts';
+import { screenshotsRouter } from './routes/screenshots.ts';
 import { testsRouter } from './routes/tests.ts';
 import { tryRouter } from './routes/try.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
@@ -45,8 +50,12 @@ const LARGE_BODY_PATH =
 export type CreateAppOptions = {
   // The server's Chromium; one is made (and started only when needed) when omitted.
   browserPool?: BrowserPool;
-  // Where browser steps' screenshots go.
+  // Where browser steps' screenshots go: the blob store unless a test passes its own.
   screenshots?: ScreenshotSink;
+  // Files kept outside the database; a directory under RUNVEY_DATA_DIR when omitted.
+  blobs?: BlobStore;
+  // Smaller screenshot limits, for tests.
+  screenshotLimits?: { perStep?: number; perRun?: number };
   db: DbHandle;
   // Encrypts stored secrets (see security/encryption.ts): the configured key, from initEncryption.
   keyring: Keyring;
@@ -100,6 +109,13 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   const browserPool =
     opts.browserPool ?? new BrowserPool({ guard, sandbox: browser.sandbox, logger });
   const browserSessions = new RunSessions(browserPool, { max: browser.maxSessions });
+  const blobs = opts.blobs ?? new FsBlobStore(path.join(env.RUNVEY_DATA_DIR, 'blobs'));
+  const screenshotStore = new ScreenshotStore({
+    blobs,
+    db: opts.db.db,
+    logger,
+    ...(opts.screenshotLimits?.perRun ? { perRun: opts.screenshotLimits.perRun } : {}),
+  });
 
   const app = express();
   app.disable('x-powered-by');
@@ -172,13 +188,17 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     settings: runSettingsFrom(env),
     events: hub,
     browsers: browserSessions,
-    ...(opts.screenshots ? { screenshots: opts.screenshots } : {}),
+    screenshots: opts.screenshots ?? screenshotStore,
+    ...(opts.screenshotLimits?.perStep
+      ? { screenshotsPerStep: opts.screenshotLimits.perStep }
+      : {}),
     browserTimeoutMs: browser.timeoutMs,
     logger,
   });
   api.use(
     runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
   );
+  api.use(screenshotsRouter({ screenshots: screenshotStore }));
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);

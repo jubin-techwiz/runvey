@@ -112,7 +112,7 @@ On Kubernetes, copy the file to each node's seccomp directory and set it as a `L
 
 Without the profile, or on hosts that switch off unprivileged user namespaces (Ubuntu 24.04's AppArmor rule, for example), the default `auto` runs Chromium without its sandbox and logs a warning that begins "Chromium's sandbox could not start here". The network guard still applies. Set `RUNVEY_BROWSER_SANDBOX=on` to refuse browser steps instead.
 
-Screenshots can't be scrubbed the way text can. Runvey masks secrets in a step's network log, console and errors, but if a page shows a token on screen, the screenshot shows it too.
+Browser steps' screenshots are JPEG files in `RUNVEY_DATA_DIR/blobs`, at most 50 per step and 300 per run, and are deleted with their run (including when old runs are pruned). Back that directory up with the database. Screenshots can't be scrubbed the way text can. Runvey masks secrets in a step's network log, console and errors, but if a page shows a token on screen, the screenshot shows it too.
 
 ## The encryption key
 

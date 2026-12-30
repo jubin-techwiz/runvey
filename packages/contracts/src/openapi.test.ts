@@ -42,6 +42,7 @@ describe('openapi document', () => {
       ['/api/runs/{id}', 'get'],
       ['/api/runs/{id}', 'delete'],
       ['/api/runs/{id}/cancel', 'post'],
+      ['/api/runs/{id}/screenshots/{n}', 'get'],
       ['/api/workspaces/{workspaceId}/runs/{runId}/events', 'get'],
       ['/api/home', 'get'],
       ['/api/home/seen', 'post'],

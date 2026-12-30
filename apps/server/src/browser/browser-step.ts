@@ -13,6 +13,7 @@ import { runBrowserExtracts } from './extracts.ts';
 import { NetworkRecorder, type RecordedEntry } from './network-recorder.ts';
 import { CANCELLED, type RunSessions } from './run-sessions.ts';
 import type { ScreenshotSink } from './screenshot-sink.ts';
+import { SCREENSHOTS_PER_RUN, SCREENSHOTS_PER_STEP } from './screenshot-store.ts';
 import {
   type BrowserSecrets,
   resolveActionSecrets,
@@ -29,6 +30,10 @@ export type BrowserStepDeps = {
   screenshots: ScreenshotSink;
   // RUNVEY_BROWSER_TIMEOUT_MS: each action's timeout unless the step or action sets one.
   timeoutMs: number;
+  // Screenshots one step keeps (50); the run's own limit is the sink's.
+  screenshotsPerStep?: number;
+  // For the warning when the sink stops keeping them (300).
+  screenshotsPerRun?: number;
 };
 
 export type BrowserStepInput = {
@@ -123,11 +128,19 @@ export async function executeBrowserStep(
     const screenshots: BrowserScreenshot[] = [];
     let current: number | null = null;
 
+    const perStep = deps.screenshotsPerStep ?? SCREENSHOTS_PER_STEP;
+    const runLimit = `This run reached its limit of ${deps.screenshotsPerRun ?? SCREENSHOTS_PER_RUN} screenshots; later ones weren't taken.`;
     const capture = async (
       page: Page,
       shot: { name: string; kind: BrowserScreenshot['kind']; actionIndex: number | null },
       fullPage = false,
     ): Promise<number | undefined> => {
+      if (screenshots.length >= perStep) {
+        warnings.add(
+          `This step reached its limit of ${perStep} screenshots; later ones weren't taken.`,
+        );
+        return undefined;
+      }
       try {
         const jpeg = await page.screenshot({
           type: 'jpeg',
@@ -139,7 +152,10 @@ export async function executeBrowserStep(
           workspaceId: input.workspaceId,
           ...shot,
         });
-        if (n === null) return undefined;
+        if (n === null) {
+          warnings.add(runLimit);
+          return undefined;
+        }
         screenshots.push({ n, ...shot });
         return n;
       } catch {

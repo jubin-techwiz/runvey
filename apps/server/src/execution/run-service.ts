@@ -143,6 +143,7 @@ export class RunService {
   private readonly events: RunEvents;
   private readonly logger: Logger | undefined;
   private readonly browsers: RunSessions | undefined;
+  private readonly screenshots: ScreenshotSink | undefined;
 
   constructor(deps: {
     db: Db;
@@ -153,7 +154,9 @@ export class RunService {
     events?: RunEvents;
     // Browser contexts for runs with browser steps; each closes when its run ends.
     browsers?: RunSessions;
+    // Where browser steps' screenshots go, and are deleted from with their run.
     screenshots?: ScreenshotSink;
+    screenshotsPerStep?: number;
     browserTimeoutMs?: number;
     logger?: Logger;
   }) {
@@ -166,6 +169,7 @@ export class RunService {
     this.events = deps.events ?? noRunEvents;
     this.logger = deps.logger;
     this.browsers = deps.browsers;
+    this.screenshots = deps.screenshots;
     this.registry = createStepRegistry({
       runner: new RequestRunner(deps),
       loadWorkflow: async (id) => (await this.workflows.findByIds([id]))[0],
@@ -175,6 +179,8 @@ export class RunService {
               sessions: deps.browsers,
               screenshots: deps.screenshots ?? discardScreenshots,
               timeoutMs: deps.browserTimeoutMs ?? 30_000,
+              ...(deps.screenshotsPerStep ? { screenshotsPerStep: deps.screenshotsPerStep } : {}),
+              ...(deps.screenshots?.limit ? { screenshotsPerRun: deps.screenshots.limit } : {}),
             },
           }
         : {}),
@@ -245,7 +251,8 @@ export class RunService {
     const row = await this.runs.find(id);
     if (!row) throw notFound('No such run.');
     if (ACTIVE.has(row.status)) throw conflict('Cancel this run before deleting it.');
-    await this.runs.delete(id);
+    const deleted = await this.runs.deleteTree(id);
+    await this.screenshots?.deleteRuns?.(row.workspaceId, deleted);
   }
 
   private emit(run: { id: string; workspaceId: string }, event: RunEvent): void {
@@ -325,6 +332,7 @@ export class RunService {
       this.events.complete(run.id);
       await this.runs
         .prune(this.settings.historyLimit)
+        .then((deleted) => this.screenshots?.deleteRuns?.(run.workspaceId, deleted))
         .catch((err: unknown) => this.logger?.warn({ err }, 'could not prune run history'));
     }
   }

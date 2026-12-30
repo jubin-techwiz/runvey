@@ -36,6 +36,8 @@ const columns = {
   startedByName: users.displayName,
 };
 
+export type DeletedRun = { id: string; screenshotCount: number };
+
 // Runs and their steps in the current workspace. Steps arrive already masked.
 export class RunRepository extends WorkspaceRepository<typeof runs> {
   constructor(db: Db) {
@@ -244,20 +246,53 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
     }));
   }
 
-  // Deletes the oldest finished top-level runs beyond `limit` (their member runs and steps go with
-  // them). Queued and running runs are never pruned.
-  async prune(limit: number): Promise<number> {
+  // Deletes the oldest finished top-level runs beyond `limit`, with their member runs and steps.
+  // Queued and running runs are never pruned. Returns every run deleted, members included, with
+  // its screenshot count, so their screenshots can be deleted too.
+  async prune(limit: number): Promise<DeletedRun[]> {
     const ws = this.workspaceId();
-    const rows = await rowsOf<{ id: string }>(
+    const rows = await rowsOf<{ id: string; screenshot_count: number }>(
       this.db,
-      sql`delete from ${runs} where id in (
+      sql`with doomed as (
           select id from ${runs}
           where workspace_id = ${ws} and parent_run_id is null and status not in ('queued', 'running')
           order by created_at desc, id desc
           offset ${limit}
-        ) returning id`,
+        )
+        delete from ${runs}
+        where workspace_id = ${ws}
+          and (id in (select id from doomed) or parent_run_id in (select id from doomed))
+        returning id, screenshot_count`,
     );
-    return rows.length;
+    return rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) }));
+  }
+
+  // Deletes a run with its member runs and steps; [] when it isn't in this workspace.
+  async deleteTree(id: string): Promise<DeletedRun[]> {
+    const ws = this.workspaceId();
+    const rows = await rowsOf<{ id: string; screenshot_count: number }>(
+      this.db,
+      sql`delete from ${runs}
+        where workspace_id = ${ws} and (id = ${id} or parent_run_id = ${id})
+        returning id, screenshot_count`,
+    );
+    return rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) }));
+  }
+
+  // Numbers the run's next screenshot (1, 2, 3…), or null once it has `max`.
+  async nextScreenshot(id: string, max: number): Promise<number | null> {
+    const rows = await this.db
+      .update(runs)
+      .set({ screenshotCount: sql`${runs.screenshotCount} + 1` })
+      .where(
+        and(
+          eq(runs.workspaceId, this.workspaceId()),
+          eq(runs.id, id),
+          sql`${runs.screenshotCount} < ${max}`,
+        ),
+      )
+      .returning({ n: runs.screenshotCount });
+    return rows[0]?.n ?? null;
   }
 
   // At start-up: runs left queued or running by a stopped server can never finish.
