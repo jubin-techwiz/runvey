@@ -117,7 +117,13 @@ export class RunSessions {
           if (run.activePage === page && run.pages[0]) run.activePage = run.pages[0];
         });
       });
-      run.activePage = await context.newPage();
+      try {
+        run.activePage = await context.newPage();
+      } catch (err) {
+        // Don't leave a context with no page open; its slot is freed below.
+        await context.close().catch(() => {});
+        throw err;
+      }
       return run;
     } catch (err) {
       this.free();

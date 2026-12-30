@@ -6,6 +6,7 @@ import {
   HEALING_ACTIONS,
 } from '@runvey/contracts';
 import type { Locator, Page, Response } from 'playwright-core';
+import { cleanErrorText } from './error-text.ts';
 import { ActionFailed, withFallbacks } from './fallbacks.ts';
 import { beforeAction, INTERACTIVE } from './pacing.ts';
 import { CANCELLED, type RunBrowser } from './run-sessions.ts';
@@ -51,7 +52,7 @@ type El = {
 const MAX_MESSAGE = 2000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const messageOf = (err: unknown) =>
-  (err instanceof Error ? err.message : String(err)).slice(0, MAX_MESSAGE);
+  cleanErrorText(err instanceof Error ? err.message : String(err)).slice(0, MAX_MESSAGE);
 const joined = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ') || undefined;
 
 // ---- one action
