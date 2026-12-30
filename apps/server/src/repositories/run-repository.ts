@@ -2,7 +2,7 @@ import type { RunListQuery } from '@runvey/contracts';
 import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { currentContext } from '../context/request-context.ts';
 import { type Db, rowsOf } from '../db/client.ts';
-import { runCounters, runSteps, runs, users } from '../db/schema/index.ts';
+import { apiDefinitions, runCounters, runSteps, runs, users } from '../db/schema/index.ts';
 import { likeContains, withoutNul } from '../util/text.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
@@ -24,7 +24,8 @@ export type DayTotals = {
   failed: number;
   totalMs: number;
 };
-export type SlowStep = { method: string; url: string; maxMs: number };
+// An API step's method and URL, and its endpoint's path when it was made from one that still exists.
+export type SlowStep = { method: string; url: string; endpointPath: string | null; maxMs: number };
 
 const FINISHED = sql.raw(`('passed', 'failed', 'error', 'cancelled')`);
 
@@ -34,6 +35,8 @@ const columns = {
   run: runs,
   startedByName: users.displayName,
 };
+
+export type DeletedRun = { id: string; screenshotCount: number };
 
 // Runs and their steps in the current workspace. Steps arrive already masked.
 export class RunRepository extends WorkspaceRepository<typeof runs> {
@@ -210,39 +213,86 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
   // top-level runs finished since `from`. A polled step counts its whole poll. Only these fields
   // leave the database, never the stored bodies.
   async slowestSteps(from: Date, limit: number): Promise<SlowStep[]> {
-    const rows = await rowsOf<{ method: string; url: string; max_ms: string | number }>(
+    const ws = this.workspaceId();
+    const rows = await rowsOf<{
+      method: string;
+      url: string;
+      endpoint_method: string | null;
+      endpoint_path: string | null;
+      max_ms: string | number;
+    }>(
       this.db,
       sql`select s->'request'->>'method' as method, s->'request'->>'url' as url,
+          d.method as endpoint_method, d.path as endpoint_path,
           max(case when jsonb_typeof(s->'poll') = 'object' then (s->>'durationMs')::int
                    else (s->'response'->>'durationMs')::int end) as max_ms
         from ${runSteps} rs
         join ${runs} r on r.id = rs.run_id
         cross join lateral jsonb_path_query(rs.data, 'strict $.** ? (@.type == "api" || @.type == "request")') as s
-        where rs.workspace_id = ${this.workspaceId()} and r.parent_run_id is null
+        left join ${apiDefinitions} d on d.workspace_id = ${ws} and d.id::text = s->>'apiId'
+        where rs.workspace_id = ${ws} and r.parent_run_id is null
           and r.finished_at >= ${from.toISOString()}::timestamptz
           and jsonb_typeof(s->'request') = 'object'
           and (jsonb_typeof(s->'response') = 'object' or jsonb_typeof(s->'poll') = 'object')
-        group by 1, 2
-        order by 3 desc nulls last
+        group by 1, 2, 3, 4
+        order by 5 desc nulls last
         limit ${limit}`,
     );
-    return rows.map((r) => ({ method: r.method, url: r.url, maxMs: Number(r.max_ms) }));
+    return rows.map((r) => ({
+      method: r.endpoint_method ?? r.method,
+      url: r.url,
+      endpointPath: r.endpoint_path,
+      maxMs: Number(r.max_ms),
+    }));
   }
 
-  // Deletes the oldest finished top-level runs beyond `limit` (their member runs and steps go with
-  // them). Queued and running runs are never pruned.
-  async prune(limit: number): Promise<number> {
+  // Deletes the oldest finished top-level runs beyond `limit`, with their member runs and steps.
+  // Queued and running runs are never pruned. Returns every run deleted, members included, with
+  // its screenshot count, so their screenshots can be deleted too.
+  async prune(limit: number): Promise<DeletedRun[]> {
     const ws = this.workspaceId();
-    const rows = await rowsOf<{ id: string }>(
+    const rows = await rowsOf<{ id: string; screenshot_count: number }>(
       this.db,
-      sql`delete from ${runs} where id in (
+      sql`with doomed as (
           select id from ${runs}
           where workspace_id = ${ws} and parent_run_id is null and status not in ('queued', 'running')
           order by created_at desc, id desc
           offset ${limit}
-        ) returning id`,
+        )
+        delete from ${runs}
+        where workspace_id = ${ws}
+          and (id in (select id from doomed) or parent_run_id in (select id from doomed))
+        returning id, screenshot_count`,
     );
-    return rows.length;
+    return rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) }));
+  }
+
+  // Deletes a run with its member runs and steps; [] when it isn't in this workspace.
+  async deleteTree(id: string): Promise<DeletedRun[]> {
+    const ws = this.workspaceId();
+    const rows = await rowsOf<{ id: string; screenshot_count: number }>(
+      this.db,
+      sql`delete from ${runs}
+        where workspace_id = ${ws} and (id = ${id} or parent_run_id = ${id})
+        returning id, screenshot_count`,
+    );
+    return rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) }));
+  }
+
+  // Numbers the run's next screenshot (1, 2, 3…), or null once it has `max`.
+  async nextScreenshot(id: string, max: number): Promise<number | null> {
+    const rows = await this.db
+      .update(runs)
+      .set({ screenshotCount: sql`${runs.screenshotCount} + 1` })
+      .where(
+        and(
+          eq(runs.workspaceId, this.workspaceId()),
+          eq(runs.id, id),
+          sql`${runs.screenshotCount} < ${max}`,
+        ),
+      )
+      .returning({ n: runs.screenshotCount });
+    return rows[0]?.n ?? null;
   }
 
   // At start-up: runs left queued or running by a stopped server can never finish.

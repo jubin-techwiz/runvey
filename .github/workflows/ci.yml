@@ -85,6 +85,23 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @runvey/server exec node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium
+        id: chromium-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Browser-step tests launch real Chromium. The system libraries are installed every time;
+      # the browser itself comes from the cache when the Playwright version hasn't changed.
+      - name: Install Chromium
+        run: pnpm --filter @runvey/server exec playwright-core install --with-deps --no-shell chromium
+        if: steps.chromium-cache.outputs.cache-hit != 'true'
+      - name: Chromium system libraries
+        run: pnpm --filter @runvey/server exec playwright-core install-deps chromium
+        if: steps.chromium-cache.outputs.cache-hit == 'true'
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

@@ -13,6 +13,8 @@ export type RunState = {
   // Left by the M2 journey for the page checks: a test case and its failed run.
   testId?: string;
   runId?: string;
+  // Left by the M3a journey: a passed run with a browser step and its screenshot.
+  browserRunId?: string;
 };
 
 export function readState(): RunState {

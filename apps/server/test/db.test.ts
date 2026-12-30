@@ -30,7 +30,14 @@ describe('database', () => {
       '/api/ready',
     );
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ready' });
+    // The browser is reported but never fails readiness, and the check doesn't start it.
+    expect(res.body).toEqual({
+      status: 'ready',
+      checks: {
+        database: 'up',
+        browser: expect.stringMatching(/^(ready|not-installed|unavailable)$/),
+      },
+    });
   });
 });
 
@@ -42,7 +49,10 @@ describe('readiness without a database', () => {
       '/api/ready',
     );
     expect(res.status).toBe(503);
-    expect(res.body).toEqual({ status: 'not-ready', checks: { database: 'down' } });
+    expect(res.body).toEqual({
+      status: 'not-ready',
+      checks: { database: 'down', browser: expect.any(String) },
+    });
   });
 });
 

@@ -11,6 +11,13 @@ import {
   NEW_ASSERTION,
 } from '@/requests/AssertionsEditor.tsx';
 import { draftFromSpec, type RequestDraft, specFromDraft } from '@/requests/request-draft.ts';
+import {
+  type BrowserDraft,
+  browserFromDraft,
+  browserProblem,
+  draftFromBrowser,
+  newBrowser,
+} from './browser/browser-draft.ts';
 
 type Base = { id: string; name: string; enabled: boolean; continueOnFailure: boolean };
 
@@ -36,7 +43,7 @@ export type StepDraft =
     })
   | (Base & { type: 'transform'; transform: TransformOperation; extracts: ExtractRule[] })
   | (Base & { type: 'workflow'; workflowId: string })
-  | (Base & { type: 'browser'; browser: unknown });
+  | (Base & { type: 'browser'; browser: BrowserDraft });
 
 export type StepType = StepDraft['type'];
 
@@ -94,7 +101,7 @@ export function draftFromStep(s: WorkflowStep): StepDraft {
     case 'workflow':
       return { ...base(s), type: 'workflow', workflowId: s.workflowId };
     case 'browser':
-      return { ...base(s), type: 'browser', browser: s.browser };
+      return { ...base(s), type: 'browser', browser: draftFromBrowser(s.browser) };
   }
 }
 
@@ -124,14 +131,17 @@ export function stepFromDraft(d: StepDraft): WorkflowStep {
     case 'workflow':
       return { ...b, type: 'workflow', workflowId: d.workflowId };
     case 'browser':
-      return { ...b, type: 'browser', browser: d.browser };
+      return { ...b, type: 'browser', browser: browserFromDraft(d.browser) };
   }
 }
 
 const newId = () => `s${crypto.randomUUID().slice(0, 8)}`;
 
-export function newStep(type: Exclude<StepType, 'browser'>): StepDraft {
+// A new browser step opens the environment's base URL when there is one.
+export function newStep(type: StepType, opts: { hasBaseUrl?: boolean } = {}): StepDraft {
   const b = { id: newId(), enabled: true, continueOnFailure: false };
+  if (type === 'browser')
+    return { ...b, name: 'Browser', type, browser: newBrowser(opts.hasBaseUrl === true) };
   if (type === 'api')
     return {
       ...b,
@@ -160,3 +170,13 @@ export const TRANSFORM_LABELS: Record<TransformOperation['op'], string> = {
   'set-variable': 'Set variables',
   'js-expr': 'JavaScript expression',
 };
+
+// The first thing that would stop the workflow saving, as "Step 2 · Sign in, action 3: …".
+export function stepsProblem(steps: StepDraft[]): string | null {
+  for (const [i, s] of steps.entries()) {
+    if (s.type !== 'browser') continue;
+    const problem = browserProblem(s.browser);
+    if (problem) return `Step ${i + 1} · ${s.name}, ${problem}`;
+  }
+  return null;
+}

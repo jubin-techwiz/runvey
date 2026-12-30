@@ -1,5 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, expectNoSeriousA11yViolations, THEMES, test, watchCsp } from './fixtures.ts';
+import {
+  expect,
+  expectNoSeriousA11yViolations,
+  THEMES,
+  test,
+  watchCsp,
+  watchErrors,
+} from './fixtures.ts';
 import { writeState } from './state.ts';
 
 // Checks the page in both themes. The theme is stored, so this reloads: call it once a page's
@@ -23,6 +30,7 @@ test('create a test from an endpoint, run it, see why it failed, and chain a wor
 }) => {
   test.setTimeout(180_000);
   const csp = watchCsp(page);
+  const errors = watchErrors(page);
   const main = page.getByRole('main');
 
   // 1. Tests → New test → From an API: GET /pets. The test opens; run it, and it passes.
@@ -72,6 +80,10 @@ test('create a test from an endpoint, run it, see why it failed, and chain a wor
   await expect(failing.getByRole('cell').nth(2)).toHaveText('Rexx');
   await expect(failing.getByRole('cell').nth(3)).toHaveText(/^Rex(?!x)/);
   await expect(failing).toContainText('Failed');
+  // The response opens in the read-only viewer, which starts without console errors.
+  await main.getByRole('tab', { name: 'Response' }).click();
+  await expect(main.locator('.monaco-editor')).toContainText('Rex');
+  expect(errors).toEqual([]);
   writeState({ testId, runId });
   await checkBothThemes(page);
 

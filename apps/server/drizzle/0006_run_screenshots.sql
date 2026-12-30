@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD COLUMN "screenshot_count" integer DEFAULT 0 NOT NULL;

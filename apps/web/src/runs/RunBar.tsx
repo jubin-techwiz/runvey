@@ -1,11 +1,12 @@
 import { OkResponse } from '@runvey/contracts';
 import { Link } from '@tanstack/react-router';
-import { Square } from 'lucide-react';
+import { MonitorPlay, Square } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '@/api/client.ts';
-import { useCurrentWorkspaceId } from '@/api/queries.ts';
+import { useCurrentWorkspace } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { formatDuration } from '@/lib/format.ts';
+import { LiveView } from '@/live/LiveView.tsx';
 import { Button } from '@/ui/button.tsx';
 import { RunStatus } from './status.tsx';
 import type { RunStream } from './use-run-stream.ts';
@@ -23,8 +24,18 @@ export const attemptText = (p: { attempt: number; nextInMs: number | null }) =>
 
 // The bar under the editor while a run goes: where it is, what passed, Cancel; then the result
 // and a link to the run. It stays after the run ends until another run starts.
-export function RunBar({ runId, stream }: { runId: string; stream: RunStream }) {
-  const workspaceId = useCurrentWorkspaceId();
+export function RunBar({
+  runId,
+  stream,
+  mayBrowse = false,
+}: {
+  runId: string;
+  stream: RunStream;
+  // The run may reach a browser step, so it offers a live view while it runs.
+  mayBrowse?: boolean;
+}) {
+  const workspaceId = useCurrentWorkspace()?.id ?? null;
+  const [watching, setWatching] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [failure, setFailure] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -69,6 +80,11 @@ export function RunBar({ runId, stream }: { runId: string; stream: RunStream }) 
         .filter(Boolean)
         .join(' ') + (run?.startedAt ? ` · ${clock(elapsed)}` : '');
 
+  const liveUrl =
+    mayBrowse && !done && workspaceId
+      ? `/api/live/runs/${encodeURIComponent(runId)}?workspace=${encodeURIComponent(workspaceId)}`
+      : null;
+
   return (
     <section
       aria-label="Run"
@@ -85,6 +101,17 @@ export function RunBar({ runId, stream }: { runId: string; stream: RunStream }) 
         </span>
       ) : null}
       <span className="ml-auto flex items-center gap-2">
+        {liveUrl ? (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-pressed={watching}
+            onClick={() => setWatching(!watching)}
+          >
+            <MonitorPlay aria-hidden="true" />
+            {watching ? 'Hide live view' : 'Show live view'}
+          </Button>
+        ) : null}
         {!done ? (
           <Button variant="outline" size="sm" disabled={cancelling} onClick={() => void cancel()}>
             <Square aria-hidden="true" />
@@ -96,6 +123,11 @@ export function RunBar({ runId, stream }: { runId: string; stream: RunStream }) 
           </Link>
         ) : null}
       </span>
+      {liveUrl && watching ? (
+        <div className="w-full max-w-4xl">
+          <LiveView url={liveUrl} interactive={false} />
+        </div>
+      ) : null}
     </section>
   );
 }

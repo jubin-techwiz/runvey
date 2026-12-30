@@ -34,7 +34,8 @@ ENV NODE_ENV=production \
     SERVE_WEB=true \
     PORT=4000 \
     WEB_DIST_DIR=/app/web \
-    RUNVEY_DATA_DIR=/data
+    RUNVEY_DATA_DIR=/data \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN groupadd --system --gid 10001 runvey \
  && useradd --system --uid 10001 --gid runvey --no-create-home --shell /usr/sbin/nologin runvey \
  && mkdir /data && chown runvey:runvey /data && chmod 700 /data
@@ -44,6 +45,12 @@ VOLUME ["/data"]
 WORKDIR /app
 # Files stay owned by root: the runvey user can read the app but not change it.
 COPY --from=build /out/ ./
+# Chromium for browser steps, from the Playwright release the server is pinned to, with the
+# system libraries it needs. Installed as root and readable by everyone, so the runvey user can run
+# it but not change it. --no-shell skips the separate headless shell: Runvey runs full Chromium.
+RUN node node_modules/playwright-core/cli.js install --with-deps --no-shell chromium \
+ && rm -rf /var/lib/apt/lists/* \
+ && chmod -R a+rX /ms-playwright
 COPY --from=build /repo/apps/web/dist ./web
 COPY LICENSE ./
 USER 10001:10001

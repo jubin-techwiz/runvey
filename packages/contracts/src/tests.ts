@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HttpMethod } from './apis.ts';
+import { BrowserOperation } from './browser.ts';
 import { HeaderName, HeaderValue, VariableName } from './environments.ts';
 import { RunStatus, TestKind } from './kinds.ts';
 
@@ -144,8 +145,7 @@ export const WorkflowStep = z
       extracts: Extracts.default([]),
     }),
     z.object({ ...StepBase, type: z.literal('workflow'), workflowId: Id }),
-    // Stored as is; runs fail with "This step type isn't available yet." until browser steps exist.
-    z.object({ ...StepBase, type: z.literal('browser'), browser: z.unknown() }),
+    z.object({ ...StepBase, type: z.literal('browser'), browser: BrowserOperation }),
   ])
   .meta({ id: 'WorkflowStep' });
 export type WorkflowStep = z.infer<typeof WorkflowStep>;

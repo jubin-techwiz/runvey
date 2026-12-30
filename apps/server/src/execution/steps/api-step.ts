@@ -132,6 +132,7 @@ export async function runApiStep(
         : 'passed';
   return {
     step: newStep(index, who, status, {
+      ...(call.apiId ? { apiId: call.apiId } : {}),
       durationMs: poll ? poll.elapsedMs : sent.durationMs,
       request: sent.request,
       response: storedResponse(sent),

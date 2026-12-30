@@ -38,7 +38,14 @@ import { Textarea } from '@/ui/textarea.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
 import { StepInspector } from './StepInspector.tsx';
 import { StepList, type StepState } from './StepList.tsx';
-import { draftFromStep, newStep, type StepDraft, stepFromDraft } from './step-draft.ts';
+import {
+  draftFromStep,
+  newStep,
+  type StepDraft,
+  type StepType,
+  stepFromDraft,
+  stepsProblem,
+} from './step-draft.ts';
 
 export const LATER_VERSION = 'Coming in a later version';
 
@@ -94,6 +101,11 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
     : selectedEnvironment;
 
   const save = async (): Promise<boolean> => {
+    const problem = stepsProblem(steps);
+    if (problem) {
+      setFailure(problem);
+      return false;
+    }
     setSaving(true);
     setFailure(null);
     try {
@@ -180,8 +192,8 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
       : []),
     ...picker.tests.filter((t) => t.id !== workflow.id).map((t) => ({ id: t.id, name: t.name })),
   ];
-  const add = (type: 'api' | 'transform' | 'workflow') => {
-    const step = newStep(type);
+  const add = (type: StepType) => {
+    const step = newStep(type, { hasBaseUrl: Boolean(environment?.baseUrl) });
     setSteps([...steps, step]);
     setSelectedId(step.id);
   };
@@ -233,7 +245,15 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
       />
       <div className="grid gap-3 px-6 py-4">
         <FormAlert message={failure ?? runner.failure} />
-        {runner.runId ? <RunBar runId={runner.runId} stream={stream} /> : null}
+        {runner.runId ? (
+          <RunBar
+            runId={runner.runId}
+            stream={stream}
+            mayBrowse={steps.some(
+              (s) => s.enabled && (s.type === 'browser' || s.type === 'workflow'),
+            )}
+          />
+        ) : null}
         <Tabs defaultValue="steps">
           <TabsList aria-label="Workflow sections">
             <TabsTrigger value="steps">Steps</TabsTrigger>
@@ -276,10 +296,9 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
                           <Route aria-hidden="true" />
                           Run a workflow
                         </DropdownMenuItem>
-                        <DropdownMenuItem disabled>
+                        <DropdownMenuItem onSelect={() => add('browser')}>
                           <MousePointerClick aria-hidden="true" />
                           Browser
-                          <span className="ml-auto text-xs text-muted-text">{LATER_VERSION}</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

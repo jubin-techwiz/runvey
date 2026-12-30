@@ -1,4 +1,4 @@
-import type { RunStep } from '@runvey/contracts';
+import type { BrowserStepResult, RunStep } from '@runvey/contracts';
 import type { KnownSecrets } from '../security/known-secrets.ts';
 import { isSensitiveName, REDACTED } from '../security/redact.ts';
 import { toCurl } from './curl.ts';
@@ -9,6 +9,19 @@ const redactByName = (headers: Record<string, string>) =>
   Object.fromEntries(
     Object.entries(headers).map(([k, v]) => [k, isSensitiveName(k) && v !== '' ? REDACTED : v]),
   );
+
+// A browser step's network log: credential headers by name, as for requests (values were scrubbed
+// with the rest of the step). Cookie values are never recorded.
+function maskBrowser(result: BrowserStepResult): BrowserStepResult {
+  return {
+    ...result,
+    network: result.network.map((e) => ({
+      ...e,
+      ...(e.requestHeaders ? { requestHeaders: redactByName(e.requestHeaders) } : {}),
+      ...(e.responseHeaders ? { responseHeaders: redactByName(e.responseHeaders) } : {}),
+    })),
+  };
+}
 
 function maskOne(step: RunStep, known: KnownSecrets): RunStep {
   const scrubbed = known.mask(step);
@@ -24,6 +37,7 @@ function maskOne(step: RunStep, known: KnownSecrets): RunStep {
     response,
     // Rebuilt from the masked request, so it can't hold what the request no longer shows.
     curl: request ? toCurl(request) : null,
+    browser: scrubbed.browser ? maskBrowser(scrubbed.browser) : null,
     extracted: Object.fromEntries(
       Object.entries(scrubbed.extracted).map(([k, v]) => [k, isSensitiveName(k) ? REDACTED : v]),
     ),
@@ -41,6 +55,7 @@ export function maskStep(step: RunStep, known: KnownSecrets): RunStep {
     return {
       index: step.index,
       stepId: step.stepId,
+      ...(step.apiId ? { apiId: step.apiId } : {}),
       name: step.name,
       type: step.type,
       status: step.status,
@@ -54,6 +69,7 @@ export function maskStep(step: RunStep, known: KnownSecrets): RunStep {
       error: HIDDEN_DETAILS,
       curl: null,
       poll: null,
+      browser: null,
       children: [],
     };
   }

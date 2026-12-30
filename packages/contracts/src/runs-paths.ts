@@ -57,6 +57,22 @@ export const runsPaths: Paths = {
       responses: { '200': json(OkResponse, 'Cancelling'), default: errorResponse },
     },
   },
+  '/api/runs/{id}/screenshots/{n}': {
+    get: {
+      tags,
+      summary: "One of a run's browser screenshots",
+      description:
+        "A JPEG, numbered from 1 in the order the run took them (a step's browser.screenshots lists its own). Pictures can't hide secrets the way text does.",
+      requestParams: { path: z.object({ id: z.string(), n: z.coerce.number().int().min(1) }) },
+      responses: {
+        '200': {
+          description: 'The screenshot',
+          content: { 'image/jpeg': { schema: z.string().meta({ format: 'binary' }) } },
+        },
+        default: errorResponse,
+      },
+    },
+  },
   '/api/workspaces/{workspaceId}/runs/{runId}/events': {
     get: {
       tags,

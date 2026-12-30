@@ -14,6 +14,14 @@ Runvey uses these words, and only these, in its interface and documentation.
 | **Extract** | A value a workflow step takes from its response with a JSONPath and saves as a variable, such as `petId` from `$.id`. Later steps use it as `{{petId}}`. |
 | **Poll until** | A step option that repeats a request every few seconds until its assertions pass (or a "fail when" check matches), up to a number of attempts. Use it to wait for work the API does in the background. |
 | **Run status** | Where a run or step stands. **Queued**: waiting for a free slot. **Running**: in progress. **Passed**: every assertion passed. **Failed**: an assertion did not pass. **Error**: it could not finish, for example the request failed or a limit was reached. **Cancelled**: someone stopped it. **Skipped**: a step that did not run because an earlier one failed or it is turned off. |
+| **Browser step** | A workflow step that drives a real browser through a list of actions, then can extract values from the page or its network calls. |
+| **Action** | One thing a browser step does: go to an address, click, fill, type, choose in a list, tick, wait, take a screenshot or run JavaScript. |
+| **Selector** | How an action finds its element on the page, such as `role=button[name="Sign in"]` or `#email`. |
+| **Fallback selector** | Up to five more selectors an action tries, in order, when its selector finds nothing. A run that used one says **Fallback used**, and **Use this selector** makes it the action's selector. |
+| **Recording** | A browser session in which Runvey captures what you click and type in a live view, then turns it into a browser step for you to review and save. |
+| **Live view** | The picture of a remote browser, streamed while it works: read-only for a run, and driven with your mouse and keyboard while recording. |
+| **Screenshot** | A picture of the page a browser step took: when an action fails, when the step passes, or after every action, as its settings say. |
+| **API workflow** | A workflow of API calls made from the calls a browser flow's pages sent, reviewed in a draft before it is created. |
 | **Environment** | A named set of base URLs, headers, variables and secrets that a run uses. |
 | **Workspace** | A private or shared space that holds tests, runs, APIs, environments and settings, with its own members and roles. |
 | **API** | A description of a service you test, imported from an OpenAPI, Swagger or Postman definition. It lists the service's endpoints. |

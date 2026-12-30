@@ -1,9 +1,11 @@
 import { createDocument } from 'zod-openapi';
+import { apiDraftsPaths } from './api-drafts-paths.ts';
 import { apisPaths } from './apis-paths.ts';
 import { authPaths } from './auth-paths.ts';
 import { environmentsPaths } from './environments-paths.ts';
 import { HealthResponse, ReadyResponse } from './health.ts';
 import { errorResponse } from './openapi-helpers.ts';
+import { recordingsPaths } from './recordings-paths.ts';
 import { runsPaths } from './runs-paths.ts';
 import { testsPaths } from './tests-paths.ts';
 import { workspacesPaths } from './workspaces-paths.ts';
@@ -21,6 +23,8 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...apisPaths,
       ...testsPaths,
       ...runsPaths,
+      ...recordingsPaths,
+      ...apiDraftsPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',

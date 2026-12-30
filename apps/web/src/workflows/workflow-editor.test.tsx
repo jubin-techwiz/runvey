@@ -145,9 +145,8 @@ describe('workflow editor', () => {
       'true',
     );
     await u.click(within(main()).getByRole('button', { name: 'Add step' }));
-    expect(await screen.findByRole('menuitem', { name: /Browser/ })).toHaveAttribute(
+    expect(await screen.findByRole('menuitem', { name: /Browser/ })).not.toHaveAttribute(
       'aria-disabled',
-      'true',
     );
     await u.click(screen.getByRole('menuitem', { name: /Transform/ }));
     expect(stepNames()).toEqual(['Sign in', 'Read claims', 'Create order', 'Transform']);

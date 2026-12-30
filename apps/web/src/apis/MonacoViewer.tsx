@@ -1,4 +1,7 @@
 import * as monaco from 'monaco-editor/editor/editor.api.js';
+// The editor's own features (code lens, hover, folding…), which the JSON language support needs;
+// the bare editor API alone logs "depends on UNKNOWN service" errors.
+import 'monaco-editor/features/register.all.js';
 import 'monaco-editor/languages/features/json/register.js';
 import 'monaco-editor/languages/definitions/xml/register.js';
 import 'monaco-editor/languages/definitions/html/register.js';

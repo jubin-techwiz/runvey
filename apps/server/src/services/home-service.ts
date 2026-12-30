@@ -34,11 +34,23 @@ function totalsOf(days: DayTotals[]): Totals {
   };
 }
 
-const pathOf = (url: string) => {
+const ID_SEGMENT =
+  /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\{\{[^{}]*\}\})$/i;
+
+// A URL's path with every segment that's digits, a UUID or a {{variable}} shown as {id}, so
+// /pets/3 and /pets/9 are one endpoint.
+export const endpointPathOf = (url: string) => {
+  const path = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/)[0] || '/';
+  return path
+    .split('/')
+    .map((seg) => (ID_SEGMENT.test(decodeSegment(seg)) ? '{id}' : seg))
+    .join('/');
+};
+const decodeSegment = (seg: string) => {
   try {
-    return new URL(url).pathname;
+    return decodeURIComponent(seg);
   } catch {
-    return url.split(/[?#]/)[0] ?? url;
+    return seg;
   }
 };
 
@@ -78,8 +90,9 @@ export class HomeService {
     });
 
     const slowest = new Map<string, { method: string; path: string; maxMs: number }>();
-    for (const s of await this.runs.slowestSteps(startOf(first, tz), 50)) {
-      const path = pathOf(s.url);
+    // Steps made from an endpoint group under its METHOD path; others by their URL's shape.
+    for (const s of await this.runs.slowestSteps(startOf(first, tz), 500)) {
+      const path = s.endpointPath ?? endpointPathOf(s.url);
       const key = `${s.method} ${path}`;
       if ((slowest.get(key)?.maxMs ?? -1) < s.maxMs)
         slowest.set(key, { method: s.method, path, maxMs: s.maxMs });

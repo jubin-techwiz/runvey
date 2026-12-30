@@ -150,19 +150,18 @@ describe('Tests list', () => {
     expect(router.state.location.search).toEqual({ kind: 'test-case' });
   });
 
-  it('record and AI are coming soon', async () => {
+  it('AI is coming soon, and Record in browser opens the recorder', async () => {
     testsServer();
-    await renderApp('/tests');
+    const { router } = await renderApp('/tests');
     const u = userEvent.setup();
     await u.click(await within(main()).findByRole('button', { name: 'New test' }));
-    const record = await screen.findByRole('menuitem', { name: /Record in browser/ });
-    const ai = screen.getByRole('menuitem', { name: /Describe to AI/ });
-    for (const item of [record, ai]) {
-      expect(item).toHaveAttribute('aria-disabled', 'true');
-      expect(within(item).getByText('Coming soon')).toBeInTheDocument();
-    }
-    for (const name of [/^Test case/, /^Workflow/, /^Suite/])
+    const ai = await screen.findByRole('menuitem', { name: /Describe to AI/ });
+    expect(ai).toHaveAttribute('aria-disabled', 'true');
+    expect(within(ai).getByText('Coming soon')).toBeInTheDocument();
+    for (const name of [/^Record in browser/, /^Test case/, /^Workflow/, /^Suite/])
       expect(screen.getByRole('menuitem', { name })).not.toHaveAttribute('aria-disabled');
+    await u.click(screen.getByRole('menuitem', { name: /^Record in browser/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tests/record'));
   });
 
   it('viewers do not see New test or Run', async () => {

@@ -1,10 +1,11 @@
 import { Suite, TestCase, type TestKind, Workflow } from '@runvey/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Braces, ChevronDown, MousePointerClick, Plus, Sparkles } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Braces, ChevronDown, MousePointerClick, Network, Plus, Sparkles } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { api } from '@/api/client.ts';
 import { TEST_PATHS, useCurrentWorkspaceId } from '@/api/queries.ts';
+import { BrowserFlowPicker } from '@/api-draft/BrowserFlowPicker.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { toast } from '@/components/Toaster.tsx';
 import { Button } from '@/ui/button.tsx';
@@ -70,11 +71,12 @@ function Item({
   );
 }
 
-// New test: from an API, or blank. Recording and AI are shown, disabled, as what is coming.
+// New test: from an API, recorded in a browser, or blank. AI is shown, disabled, as what is coming.
 export function NewTestMenu({ onFromApi }: { onFromApi: () => void }) {
   const workspaceId = useCurrentWorkspaceId();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [fromFlow, setFromFlow] = useState(false);
 
   const blank = async (kind: TestKind) => {
     try {
@@ -87,53 +89,62 @@ export function NewTestMenu({ onFromApi }: { onFromApi: () => void }) {
   };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button>
-          <Plus aria-hidden="true" />
-          New test
-          <ChevronDown aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label="New test" className="w-72">
-        <DropdownMenuItem onSelect={onFromApi}>
-          <Item
-            icon={<Braces className="size-4" aria-hidden="true" />}
-            title="From an API"
-            hint="One test case per endpoint you pick"
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled>
-          <Item
-            icon={<MousePointerClick className="size-4" aria-hidden="true" />}
-            title="Record in browser"
-            hint="Click through your app; Runvey writes the steps"
-            soon
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled>
-          <Item
-            icon={<Sparkles className="size-4" aria-hidden="true" />}
-            title="Describe to AI"
-            hint="Say what to check in plain words"
-            soon
-          />
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs text-muted-text">Blank</DropdownMenuLabel>
-        {(Object.keys(BLANK) as TestKind[]).map((kind) => {
-          const Icon = kindIcon(kind);
-          return (
-            <DropdownMenuItem key={kind} onSelect={() => void blank(kind)}>
-              <Item
-                icon={<Icon className="size-4" aria-hidden="true" />}
-                title={BLANK[kind].label}
-                hint={BLANK[kind].hint}
-              />
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button>
+            <Plus aria-hidden="true" />
+            New test
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" aria-label="New test" className="w-72">
+          <DropdownMenuItem onSelect={onFromApi}>
+            <Item
+              icon={<Braces className="size-4" aria-hidden="true" />}
+              title="From an API"
+              hint="One test case per endpoint you pick"
+            />
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void navigate({ to: '/tests/record' })}>
+            <Item
+              icon={<MousePointerClick className="size-4" aria-hidden="true" />}
+              title="Record in browser"
+              hint="Click through your app; Runvey writes the steps"
+            />
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setFromFlow(true)}>
+            <Item
+              icon={<Network className="size-4" aria-hidden="true" />}
+              title="From a browser flow"
+              hint="An API workflow from the calls a browser workflow makes"
+            />
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled>
+            <Item
+              icon={<Sparkles className="size-4" aria-hidden="true" />}
+              title="Describe to AI"
+              hint="Say what to check in plain words"
+              soon
+            />
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-xs text-muted-text">Blank</DropdownMenuLabel>
+          {(Object.keys(BLANK) as TestKind[]).map((kind) => {
+            const Icon = kindIcon(kind);
+            return (
+              <DropdownMenuItem key={kind} onSelect={() => void blank(kind)}>
+                <Item
+                  icon={<Icon className="size-4" aria-hidden="true" />}
+                  title={BLANK[kind].label}
+                  hint={BLANK[kind].hint}
+                />
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <BrowserFlowPicker open={fromFlow} onOpenChange={setFromFlow} workspaceId={workspaceId} />
+    </>
   );
 }

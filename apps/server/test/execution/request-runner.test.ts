@@ -161,6 +161,7 @@ describe('request runner', () => {
       error: null,
       curl: sent.curl,
       poll: null,
+      browser: null,
       children: [],
     };
     const masked = maskStep(step, sent.known);

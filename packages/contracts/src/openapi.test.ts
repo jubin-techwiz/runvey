@@ -42,9 +42,23 @@ describe('openapi document', () => {
       ['/api/runs/{id}', 'get'],
       ['/api/runs/{id}', 'delete'],
       ['/api/runs/{id}/cancel', 'post'],
+      ['/api/runs/{id}/screenshots/{n}', 'get'],
       ['/api/workspaces/{workspaceId}/runs/{runId}/events', 'get'],
       ['/api/home', 'get'],
       ['/api/home/seen', 'post'],
+      ['/api/recordings', 'post'],
+      ['/api/recordings/{id}', 'get'],
+      ['/api/recordings/{id}', 'delete'],
+      ['/api/recordings/{id}/stop', 'post'],
+      ['/api/recordings/{id}/review', 'post'],
+      ['/api/recordings/{id}/events/{seq}', 'delete'],
+      ['/api/recordings/{id}/screenshots/{seq}', 'get'],
+      ['/api/workspaces/{workspaceId}/recordings/{id}/stream', 'get'],
+      ['/api/recordings/{id}/api-draft', 'post'],
+      ['/api/api-drafts/from-run', 'post'],
+      ['/api/api-drafts/capture-run', 'post'],
+      ['/api/api-drafts/preview-run', 'post'],
+      ['/api/api-drafts/create', 'post'],
     ];
     const missing = expected.filter(([path, method]) => !p[path]?.[method]).map((e) => e.join(' '));
     expect(missing).toEqual([]);
@@ -56,6 +70,10 @@ describe('openapi document', () => {
       'RunSummary',
       'RunEvent',
       'HomeSummary',
+      'Recording',
+      'RecordingEvent',
+      'ApiDraft',
+      'PreviewRunResult',
     ]) {
       expect(doc.components?.schemas?.[s], s).toBeDefined();
     }
