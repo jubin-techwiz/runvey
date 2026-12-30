@@ -6,6 +6,7 @@ import { environmentsPaths } from './environments-paths.ts';
 import { HealthResponse, ReadyResponse } from './health.ts';
 import { errorResponse } from './openapi-helpers.ts';
 import { recordingsPaths } from './recordings-paths.ts';
+import { requestFilesPaths } from './request-files-paths.ts';
 import { runsPaths } from './runs-paths.ts';
 import { testsPaths } from './tests-paths.ts';
 import { workspacesPaths } from './workspaces-paths.ts';
@@ -22,6 +23,7 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...environmentsPaths,
       ...apisPaths,
       ...testsPaths,
+      ...requestFilesPaths,
       ...runsPaths,
       ...recordingsPaths,
       ...apiDraftsPaths,

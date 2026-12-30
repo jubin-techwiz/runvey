@@ -37,6 +37,7 @@ import type { NetGuard } from '../security/net-guard.ts';
 import type { EnvironmentService } from '../services/environment-service.ts';
 import { PRODUCTION_CONFIRM } from '../services/try-service.ts';
 import { type ResumeAt, type ReusedFrom, runSequence, runTestCase } from './executor.ts';
+import type { RequestFileReader } from './multipart.ts';
 import { RequestRunner } from './request-runner.ts';
 import { createRunBudget } from './run-budget.ts';
 import { createRunContext, type ResumeState } from './run-context.ts';
@@ -209,6 +210,8 @@ export class RunService {
     live?: RunLiveViews;
     // Runs capturing their browser calls for an API draft.
     captures?: NetworkCaptures;
+    // Uploaded files that API steps send as multipart form data.
+    files?: RequestFileReader;
     logger?: Logger;
   }) {
     this.runs = new RunRepository(deps.db);

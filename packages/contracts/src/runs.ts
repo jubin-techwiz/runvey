@@ -19,7 +19,22 @@ export const RunStepRequest = z
     method: HttpMethod,
     url: z.string(),
     headers: z.record(z.string(), z.string()),
+    // For a multipart request, a readable summary: each field as name=value, each file by name.
     body: z.string().optional(),
+    // A multipart request's form as sent: field values and file names, never the file bytes.
+    form: z
+      .object({
+        fields: z.array(z.object({ name: z.string(), value: z.string() })),
+        files: z.array(
+          z.object({
+            field: z.string(),
+            filename: z.string(),
+            contentType: z.string(),
+            sizeBytes: z.number().int().nonnegative(),
+          }),
+        ),
+      })
+      .optional(),
   })
   .meta({ id: 'RunStepRequest' });
 export type RunStepRequest = z.infer<typeof RunStepRequest>;

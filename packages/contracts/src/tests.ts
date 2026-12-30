@@ -3,6 +3,7 @@ import { HttpMethod } from './apis.ts';
 import { BrowserOperation } from './browser.ts';
 import { HeaderName, HeaderValue, VariableName } from './environments.ts';
 import { RunStatus, TestKind } from './kinds.ts';
+import { RequestForm } from './request-files.ts';
 
 const MiB = 1024 * 1024;
 const Name = z.string().trim().min(1, 'Give it a name.').max(200);
@@ -31,6 +32,12 @@ export const RequestSpec = z
       .string()
       .max(10 * MiB)
       .optional(),
+    // Form fields and files, sent as multipart/form-data instead of a body.
+    form: RequestForm.optional(),
+  })
+  .refine((r) => r.body === undefined || r.form === undefined, {
+    message: 'Use either a body or form fields, not both.',
+    path: ['form'],
   })
   .meta({ id: 'RequestSpec' });
 export type RequestSpec = z.infer<typeof RequestSpec>;

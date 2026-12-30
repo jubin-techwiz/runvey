@@ -20,6 +20,7 @@ import {
 } from '../util/interpolate.ts';
 import { trimTrailingSlashes } from '../util/text.ts';
 import { toCurl } from './curl.ts';
+import { buildMultipart, type RequestFileReader } from './multipart.ts';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 const NO_BASE = 'Choose an environment with a base URL, or enter a full URL.';
@@ -135,11 +136,13 @@ export class RequestRunner {
   private readonly definitions: DefinitionRepository;
   private readonly sources: SourceRepository;
   readonly guard: NetGuard;
+  private readonly files: RequestFileReader | undefined;
 
-  constructor(deps: { db: Db; keyring: Keyring; guard: NetGuard }) {
+  constructor(deps: { db: Db; keyring: Keyring; guard: NetGuard; files?: RequestFileReader }) {
     this.definitions = new DefinitionRepository(deps.db);
     this.sources = new SourceRepository(deps.db, new SecretCodec(deps.keyring));
     this.guard = deps.guard;
+    this.files = deps.files;
   }
 
   async send(input: SendInput): Promise<SentRequest> {
@@ -233,6 +236,13 @@ export class RequestRunner {
         ),
         body: spec.body === undefined ? undefined : interpolateString(spec.body, safeCtx),
         pathParams: interpolate(spec.pathParams, safeCtx),
+        form: spec.form && {
+          fields: spec.form.fields.map((f) => ({
+            name: f.name,
+            value: interpolateString(f.value, safeCtx),
+          })),
+          files: spec.form.files,
+        },
       },
       markers,
       {
@@ -253,6 +263,34 @@ export class RequestRunner {
       headers: sent.headers,
       ...(sent.body !== undefined ? { body: sent.body } : {}),
     };
+    // A form goes out as multipart; the step keeps a readable summary, never the file bytes.
+    let wireBody: string | Buffer | undefined = request.body;
+    if (sent.form) {
+      try {
+        const multipart = await buildMultipart(sent.form, this.files);
+        request.headers = {
+          ...Object.fromEntries(
+            Object.entries(sent.headers).filter(([k]) => k.toLowerCase() !== 'content-type'),
+          ),
+          'Content-Type': multipart.contentType,
+        };
+        request.body = multipart.display;
+        request.form = multipart.shown;
+        wireBody = multipart.body;
+      } catch (err) {
+        if (!(err instanceof HttpError)) throw err;
+        request.form = {
+          fields: sent.form.fields,
+          files: sent.form.files.map(({ field, filename, contentType, sizeBytes }) => ({
+            field,
+            filename,
+            contentType,
+            sizeBytes,
+          })),
+        };
+        return { ...fail(err), request, curl: toCurl(request) };
+      }
+    }
     for (const [name, value] of Object.entries(sent.headers)) {
       if (/[\r\n]/.test(value)) {
         return fail(
@@ -268,7 +306,15 @@ export class RequestRunner {
     const warnings = [
       ...unresolvedWarning(
         findUnresolved(
-          [spec.url, spec.query, spec.headers, spec.body, spec.pathParams, rawDefaults],
+          [
+            spec.url,
+            spec.query,
+            spec.headers,
+            spec.body,
+            spec.pathParams,
+            spec.form?.fields.map((f) => f.value),
+            rawDefaults,
+          ],
           ctx,
         ),
       ),
@@ -285,7 +331,7 @@ export class RequestRunner {
       res = await guardedRequest(this.guard, request.url, {
         method: spec.method,
         headers: request.headers,
-        ...(request.body !== undefined ? { body: request.body } : {}),
+        ...(wireBody !== undefined ? { body: wireBody } : {}),
         timeoutMs: input.timeoutMs ?? env?.requestTimeoutMs ?? DEFAULT_TIMEOUT_MS,
         maxBytes,
         overflow: 'truncate',

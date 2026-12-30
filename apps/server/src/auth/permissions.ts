@@ -80,6 +80,8 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /test-cases/:id': 'read',
   'PATCH /test-cases/:id': 'write',
   'DELETE /test-cases/:id': 'write',
+  'POST /request-files': 'write',
+  'GET /request-files/:id': 'read',
   'POST /workflows': 'write',
   'GET /workflows/:id': 'read',
   'PATCH /workflows/:id': 'write',

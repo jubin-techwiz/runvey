@@ -62,6 +62,8 @@ const EnvSchema = z.object({
   RUNVEY_RUN_MAX_SECONDS: z.coerce.number().int().min(10).max(86_400).default(1800),
   RUNVEY_MAX_CONCURRENT_RUNS: z.coerce.number().int().min(1).max(32).default(4),
   RUNVEY_RUN_HISTORY_LIMIT: z.coerce.number().int().min(50).max(100_000).default(1000),
+  // The largest file an API request may send, in MB.
+  RUNVEY_MAX_REQUEST_FILE_MB: z.coerce.number().int().min(1).max(100).default(10),
   // Versions kept per workflow (the current one is never removed).
   RUNVEY_WORKFLOW_VERSIONS: z.coerce.number().int().min(1).max(1000).default(50),
   // The most step data one run stores; later steps are stored without bodies.

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import type { AuditSink } from '../auth/audit.ts';
 import { requireSignedIn } from '../auth/middleware.ts';
 import type { Db } from '../db/client.ts';
+import type { RequestFileReader } from '../execution/multipart.ts';
 import { parseBody } from '../middleware/validate.ts';
 import type { Keyring } from '../security/encryption.ts';
 import type { NetGuard } from '../security/net-guard.ts';
@@ -15,6 +16,7 @@ export function tryRouter(deps: {
   keyring: Keyring;
   guard: NetGuard;
   audit: AuditSink;
+  files?: RequestFileReader;
 }): Router {
   const service = new TryService({
     ...deps,

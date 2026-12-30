@@ -1,4 +1,5 @@
 // First: switches V8 to a linear-time regex engine on runaway backtracking, before any regex runs.
+import type { RequestFileService } from './services/request-file-service.ts';
 import './security/regex-safety.ts';
 import { createApp, sessionServiceFor } from './app.ts';
 import { SetupCode } from './auth/setup.ts';
@@ -58,6 +59,13 @@ const app = createApp(env, {
   sessions,
   ...(setupCode ? { setupCode } : {}),
 });
+// Uploaded request files nothing refers to any more, a day after upload.
+const fileSweep = setInterval(() => {
+  (app.locals.requestFiles as RequestFileService)
+    .sweep()
+    .catch((err: unknown) => logger.warn({ err }, 'could not delete unused request files'));
+}, 60 * 60_000);
+fileSweep.unref();
 const server = app.listen(env.PORT, () => {
   logger.info(`Runvey listening on :${env.PORT}`);
 });
