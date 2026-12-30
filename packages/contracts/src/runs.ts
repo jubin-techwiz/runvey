@@ -77,6 +77,8 @@ export interface RunStep {
   poll: PollRecord | null;
   // A browser step's actions, network, console and screenshots; null for other steps.
   browser: BrowserStepResult | null;
+  // A step a resumed run didn't run again: the run its result came from.
+  reused?: { runId: string; runNumber: number } | undefined;
   children: RunStep[];
 }
 
@@ -100,6 +102,7 @@ export const RunStep: z.ZodType<RunStep> = z
     poll: PollRecord.nullable(),
     // Steps stored before browser steps existed have none.
     browser: BrowserStepResult.nullable().default(null),
+    reused: z.object({ runId: z.string(), runNumber: z.number().int().positive() }).optional(),
     // The steps of a nested workflow.
     get children() {
       return z.array(RunStep);
@@ -141,12 +144,44 @@ export const RunSummary = z
   .meta({ id: 'RunSummary' });
 export type RunSummary = z.infer<typeof RunSummary>;
 
+// Whether a failed workflow run can be re-run from its failed step, and if not, why.
+export const ResumeInfo = z
+  .discriminatedUnion('available', [
+    z.object({
+      available: z.literal(true),
+      // Where the failed step is now in the workflow.
+      stepIndex: z.number().int().nonnegative(),
+      stepName: z.string(),
+    }),
+    z.object({ available: z.literal(false), reason: z.string() }),
+  ])
+  .meta({ id: 'ResumeInfo' });
+export type ResumeInfo = z.infer<typeof ResumeInfo>;
+
 export const Run = RunSummary.extend({
   steps: z.array(RunStep),
   // A suite's member runs, in order.
   children: z.array(RunSummary),
+  // Null unless this is a failed workflow run.
+  resume: ResumeInfo.nullable(),
+  // The run this one continued, and the step it started at.
+  resumedFrom: z
+    .object({
+      runId: z.string(),
+      runNumber: z.number().int().positive(),
+      stepIndex: z.number().int().nonnegative(),
+    })
+    .nullable(),
 }).meta({ id: 'Run' });
 export type Run = z.infer<typeof Run>;
+
+export const ResumeRunRequest = z
+  .object({
+    // Required to run against a protected (production) environment.
+    confirmProduction: z.boolean().optional(),
+  })
+  .meta({ id: 'ResumeRunRequest' });
+export type ResumeRunRequest = z.infer<typeof ResumeRunRequest>;
 
 // The 409 message when a request or run targets a protected environment without confirming.
 export const PRODUCTION_CONFIRM = 'This is a production environment. Confirm to send the request.';

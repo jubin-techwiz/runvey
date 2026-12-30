@@ -48,6 +48,10 @@ const identity = (step: WorkflowStep): Identity => ({
 // from just before that step ran.
 export type ResumeAt = { stepId: string; stepIndex: number; state: ResumeState };
 export type SequenceResult = { steps: RunStep[]; resumeAt?: ResumeAt };
+// The run a resumed run's earlier steps came from.
+export type ReusedFrom = { runId: string; runNumber: number };
+// A resume: start at this index; steps before it read skipped, reused from that run.
+export type SequenceOptions = { startAt?: number; reused?: ReusedFrom };
 
 // Runs steps in order. The first step that doesn't pass stops the sequence unless it continues on
 // failure; a run that reached its budget stops regardless. Later enabled steps and steps that are
@@ -56,14 +60,22 @@ export async function runSequence(
   steps: WorkflowStep[],
   ctx: RunContext,
   io: StepIo,
+  opts: SequenceOptions = {},
 ): Promise<SequenceResult> {
   const total = steps.filter((s) => s.enabled).length;
+  const startAt = opts.startAt ?? 0;
   const out: RunStep[] = [];
   const topLevel = io.path.length === 0;
   let resumeAt: ResumeAt | undefined;
   let stop = false;
   for (const [index, step] of steps.entries()) {
     const path = [...io.path, index];
+    if (index < startAt) {
+      const extra = { disabled: !step.enabled, ...(opts.reused ? { reused: opts.reused } : {}) };
+      out.push(newStep(index, identity(step), 'skipped', extra));
+      io.emit({ type: 'step-skip', path, name: step.name, disabled: !step.enabled });
+      continue;
+    }
     if (!step.enabled || stop || io.signal.aborted) {
       out.push(newStep(index, identity(step), 'skipped', { disabled: !step.enabled }));
       io.emit({ type: 'step-skip', path, name: step.name, disabled: !step.enabled });

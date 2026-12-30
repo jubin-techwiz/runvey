@@ -129,6 +129,8 @@ export {
   HomeSummary,
   PollRecord,
   PRODUCTION_CONFIRM,
+  ResumeInfo,
+  ResumeRunRequest,
   Run,
   RunEnvironmentRef,
   RunEvent,

@@ -95,6 +95,7 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'POST /runs': 'write',
   'GET /runs': 'read',
   'GET /runs/:id': 'read',
+  'POST /runs/:id/resume': 'write',
   'POST /runs/:id/cancel': 'write',
   'DELETE /runs/:id': 'write',
   'GET /runs/:id/screenshots/:n': 'read',

@@ -57,6 +57,12 @@ export const runs = pgTable(
     resumeState: text('resume_state'),
     resumeStepId: text('resume_step_id'),
     resumeStepIndex: integer('resume_step_index'),
+    // Set on a run that continued another from its failed step.
+    resumedFrom: jsonb('resumed_from').$type<{
+      runId: string;
+      runNumber: number;
+      stepIndex: number;
+    } | null>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

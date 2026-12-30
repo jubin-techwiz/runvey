@@ -1,5 +1,7 @@
 import type {
   BrowserPacing,
+  ResumeInfo,
+  ResumeRunRequest,
   Run,
   RunEvent,
   RunList,
@@ -21,7 +23,7 @@ import type { Db } from '../db/client.ts';
 import { conflict, notFound, unavailable } from '../errors.ts';
 import type { RunLiveViews } from '../live/run-live-view.ts';
 import type { EnvironmentRow } from '../repositories/environment-repository.ts';
-import { RunRepository, type RunRow } from '../repositories/run-repository.ts';
+import { RunRepository, type RunRow, type RunWithSteps } from '../repositories/run-repository.ts';
 import {
   SuiteRepository,
   type SuiteRow,
@@ -34,10 +36,10 @@ import type { Keyring } from '../security/encryption.ts';
 import type { NetGuard } from '../security/net-guard.ts';
 import type { EnvironmentService } from '../services/environment-service.ts';
 import { PRODUCTION_CONFIRM } from '../services/try-service.ts';
-import { type ResumeAt, runSequence, runTestCase } from './executor.ts';
+import { type ResumeAt, type ReusedFrom, runSequence, runTestCase } from './executor.ts';
 import { RequestRunner } from './request-runner.ts';
 import { createRunBudget } from './run-budget.ts';
-import { createRunContext } from './run-context.ts';
+import { createRunContext, type ResumeState } from './run-context.ts';
 import { type RunEnvironmentChoice, resolveRunEnvironment } from './run-environment.ts';
 import { RunQueue } from './run-queue.ts';
 import { storageLimit } from './run-storage.ts';
@@ -138,7 +140,35 @@ export function recoverInterruptedRuns(db: Db): Promise<number> {
 }
 
 // What the person starting a run chose besides its target and environment.
-type RunInputs = { variables: Record<string, string>; browserPacing?: BrowserPacing | undefined };
+// A resumed run starts at startAt with the failed run's extracted values.
+type ResumeInputs = {
+  startAt: number;
+  reused: ReusedFrom;
+  extracted: Record<string, string>;
+  secretNames: string[];
+};
+type RunInputs = {
+  variables: Record<string, string>;
+  browserPacing?: BrowserPacing | undefined;
+  resume?: ResumeInputs;
+};
+
+// Why a failed workflow run can't be re-run from its failed step, in the order they're checked.
+export const RESUME_REFUSED = {
+  notFailedWorkflow: 'Only a failed workflow run can be re-run from its failed step.',
+  keptNothing: 'This run kept nothing to resume from. Re-run the whole workflow.',
+  tooLarge: ' Its values were larger than 1 MB.',
+  stepRemoved: 'The failed step was removed from the workflow. Re-run the whole workflow.',
+  stepsChanged: (n: number) =>
+    `Steps before step ${n} changed since that run. Re-run the whole workflow.`,
+  afterBrowser: (n: number) =>
+    `Step ${n} comes after a browser step, whose page and sign-in can't be restored. Re-run the whole workflow.`,
+  environmentGone:
+    'The environment this run used was deleted. Re-run the whole workflow on another one.',
+} as const;
+
+type ResumePlan =
+  { reason: string } | { workflow: WorkflowRow; index: number; env: EnvironmentRow | undefined };
 
 // Starts runs (a queued row first, so the caller can follow it at once), executes them in the
 // background through the queue, stores each step masked as it completes, and cancels them.
@@ -301,7 +331,91 @@ export class RunService {
       ...toRunSummary(run),
       steps: run.steps as RunStep[],
       children: run.children.map(toRunSummary),
+      resume: await this.resumeInfo(run),
+      resumedFrom: run.resumedFrom ?? null,
     };
+  }
+
+  // Null unless the run is a failed workflow run.
+  async resumeInfo(run: RunWithSteps): Promise<ResumeInfo | null> {
+    if (run.kind !== 'workflow' || run.status !== 'failed') return null;
+    const plan = await this.planResume(run);
+    if ('reason' in plan) return { available: false, reason: plan.reason };
+    const step = plan.workflow.steps[plan.index];
+    return { available: true, stepIndex: plan.index, stepName: step?.name ?? '' };
+  }
+
+  // A new run of the workflow's current definition on the failed run's environment, starting at
+  // the failed step (found by id) with the values the steps before it extracted. Ruling P3.
+  async resume(userId: string, runId: string, input: ResumeRunRequest): Promise<StartedRun> {
+    const failed = await this.runs.get(runId);
+    if (!failed) throw notFound('No such run.');
+    if (failed.kind !== 'workflow' || failed.status !== 'failed')
+      throw conflict(RESUME_REFUSED.notFailedWorkflow);
+    const plan = await this.planResume(failed);
+    if ('reason' in plan) throw conflict(plan.reason);
+    if (plan.env?.protected && !input.confirmProduction) throw conflict(PRODUCTION_CONFIRM);
+    let state: ResumeState;
+    try {
+      state = JSON.parse(
+        this.keyring.decrypt(failed.resumeState ?? '', `run:${failed.id}:resume`),
+      ) as ResumeState;
+    } catch {
+      throw conflict(RESUME_REFUSED.keptNothing);
+    }
+    const target: SingleTarget = { kind: 'workflow', row: plan.workflow };
+    const reused = { runId: failed.id, runNumber: failed.runNumber };
+    const choice = { ...(plan.env ? { env: plan.env } : {}), source: failed.environmentSource };
+    const run = await this.createRun(target, choice, userId, null, {
+      ...reused,
+      stepIndex: plan.index,
+    });
+    const ctx = requireWorkspace('Runs');
+    const resume = {
+      startAt: plan.index,
+      reused,
+      extracted: state.extracted,
+      secretNames: state.secretNames,
+    };
+    this.queue.enqueue(run.id, (signal) =>
+      runInContext(ctx, () =>
+        this.execute(
+          run,
+          target,
+          plan.env?.id ?? null,
+          { variables: state.runtime, resume },
+          signal,
+          undefined,
+        ),
+      ),
+    );
+    return { runId: run.id };
+  }
+
+  private async planResume(run: RunWithSteps): Promise<ResumePlan> {
+    if (!run.resumeStepId || !run.resumeState) {
+      const large = run.resumeStepId === TOO_LARGE ? RESUME_REFUSED.tooLarge : '';
+      return { reason: `${RESUME_REFUSED.keptNothing}${large}` };
+    }
+    const workflow = (await this.workflows.findByIds([run.refId]))[0];
+    const index = workflow?.steps.findIndex((s) => s.id === run.resumeStepId) ?? -1;
+    if (!workflow || index < 0) return { reason: RESUME_REFUSED.stepRemoved };
+    // Every step now before it must have passed in that run (or been reused by it). Steps that
+    // are off now don't run either way.
+    const was = new Map(
+      (run.steps as RunStep[]).map((s) => [s.stepId, s.status === 'passed' || !!s.reused]),
+    );
+    const before = workflow.steps.slice(0, index).filter((s) => s.enabled);
+    if (before.some((s) => !was.get(s.id)))
+      return { reason: RESUME_REFUSED.stepsChanged(index + 1) };
+    if (before.some((s) => s.type === 'browser'))
+      return { reason: RESUME_REFUSED.afterBrowser(index + 1) };
+    let env: EnvironmentRow | undefined;
+    if (run.environment) {
+      env = await this.environments.forUse(run.environment.id).catch(() => undefined);
+      if (!env) return { reason: RESUME_REFUSED.environmentGone };
+    }
+    return { workflow, index, env };
   }
 
   async list(query: RunListQuery): Promise<RunList> {
@@ -346,9 +460,11 @@ export class RunService {
     choice: RunEnvironmentChoice,
     userId: string | null,
     parentRunId: string | null,
+    resumedFrom: RunRow['resumedFrom'] = null,
   ): Promise<RunRow> {
     const env = choice.env;
     return this.runs.create({
+      resumedFrom,
       kind: target.kind,
       refId: target.row.id,
       refName: target.row.name,
@@ -502,7 +618,13 @@ export class RunService {
     let resumeAt: ResumeAt | undefined;
     try {
       if (target.kind === 'test-case') steps = [await runTestCase(target.row, ctx, io)];
-      else ({ steps, resumeAt } = await runSequence(target.row.steps, ctx, io));
+      else {
+        const resume = inputs.resume;
+        for (const [name, value] of Object.entries(resume?.extracted ?? {}))
+          ctx.assign(name, value, resume?.secretNames.includes(name) ?? false);
+        const opts = resume ? { startAt: resume.startAt, reused: resume.reused } : {};
+        ({ steps, resumeAt } = await runSequence(target.row.steps, ctx, io, opts));
+      }
     } finally {
       clearTimeout(timer);
     }
