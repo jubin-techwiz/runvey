@@ -10,12 +10,18 @@ export const HealthResponse = z
 
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
+// Browser steps' Chromium. Reported, never a reason to be not ready: API tests still work.
+const BrowserCheck = z.enum(['ready', 'not-installed', 'unavailable']);
+
 export const ReadyResponse = z
   .discriminatedUnion('status', [
-    z.object({ status: z.literal('ready') }),
+    z.object({
+      status: z.literal('ready'),
+      checks: z.object({ database: z.literal('up'), browser: BrowserCheck }),
+    }),
     z.object({
       status: z.literal('not-ready'),
-      checks: z.object({ database: z.enum(['up', 'down']) }),
+      checks: z.object({ database: z.enum(['up', 'down']), browser: BrowserCheck }),
     }),
   ])
   .meta({ id: 'ReadyResponse' });

@@ -1,0 +1,132 @@
+import type { BrowserContext, Page } from 'playwright-core';
+import type { BrowserPool } from './browser-pool.ts';
+
+// One browser context per run: created on the run's first browser step, shared by every browser
+// step of the run (nested workflows too, so a sign-in carries over), and closed when the run
+// ends however it ends. At most `max` contexts are open for runs (RUNVEY_MAX_BROWSER_SESSIONS); a
+// run that needs one while all are taken waits its turn, and the wait counts against its time.
+
+export const VIEWPORT = { width: 1280, height: 800 } as const;
+export const CANCELLED = 'Cancelled.';
+
+export type RunBrowser = {
+  context: BrowserContext;
+  // Open pages, in the order they opened; closed ones are removed.
+  pages: Page[];
+  // The page actions act on (popups can switch it).
+  activePage: Page;
+};
+
+export type ContextOptions = { serviceWorkers?: 'allow' | 'block' };
+
+const WEB = /^(https?|wss?|data|blob|about):/i;
+
+type Waiter = { resolve: () => void; reject: (err: Error) => void; signal: AbortSignal };
+
+export class RunSessions {
+  private readonly pool: BrowserPool;
+  private readonly max: number;
+  private readonly runs = new Map<string, Promise<RunBrowser>>();
+  private readonly waiters: Waiter[] = [];
+  private held = 0;
+
+  constructor(pool: BrowserPool, opts: { max: number }) {
+    this.pool = pool;
+    this.max = opts.max;
+  }
+
+  // Contexts open (or opening) for runs.
+  get active(): number {
+    return this.held;
+  }
+
+  acquire(runId: string, signal: AbortSignal, options: ContextOptions = {}): Promise<RunBrowser> {
+    const existing = this.runs.get(runId);
+    if (existing) return existing;
+    const created = this.open(signal, options);
+    this.runs.set(runId, created);
+    created.catch(() => {
+      if (this.runs.get(runId) === created) this.runs.delete(runId);
+    });
+    return created;
+  }
+
+  // Closes the run's context and its pages. Safe to call for a run that never had one.
+  async release(runId: string): Promise<void> {
+    const entry = this.runs.get(runId);
+    if (!entry) return;
+    this.runs.delete(runId);
+    const run = await entry.catch(() => null);
+    if (!run) return;
+    try {
+      await run.context.close();
+    } catch {
+      // The browser went away; the context went with it.
+    } finally {
+      this.free();
+    }
+  }
+
+  private async open(signal: AbortSignal, options: ContextOptions): Promise<RunBrowser> {
+    await this.slot(signal);
+    try {
+      const browser = await this.pool.browser();
+      if (signal.aborted) throw new Error(CANCELLED);
+      const context = await browser.newContext({
+        viewport: VIEWPORT,
+        serviceWorkers: options.serviceWorkers ?? 'block',
+        ignoreHTTPSErrors: false,
+        acceptDownloads: false,
+      });
+      // No file:, chrome: or other non-web schemes, for navigations and sub-resources. Addresses
+      // are the proxy's job.
+      await context.route(
+        (url) => !WEB.test(url.protocol),
+        (route) => route.abort('blockedbyclient'),
+      );
+      const run: RunBrowser = { context, pages: [], activePage: undefined as unknown as Page };
+      context.on('page', (page) => {
+        run.pages.push(page);
+        page.on('close', () => {
+          run.pages = run.pages.filter((p) => p !== page);
+          if (run.activePage === page && run.pages[0]) run.activePage = run.pages[0];
+        });
+      });
+      run.activePage = await context.newPage();
+      return run;
+    } catch (err) {
+      this.free();
+      throw err;
+    }
+  }
+
+  // Waits, first come first served, until fewer than max contexts are open.
+  private slot(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return Promise.reject(new Error(CANCELLED));
+    if (this.held < this.max && this.waiters.length === 0) {
+      this.held += 1;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve, reject) => {
+      const waiter: Waiter = { resolve, reject, signal };
+      const onAbort = () => {
+        const at = this.waiters.indexOf(waiter);
+        if (at !== -1) this.waiters.splice(at, 1);
+        reject(new Error(CANCELLED));
+      };
+      waiter.resolve = () => {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.waiters.push(waiter);
+    });
+  }
+
+  private free(): void {
+    const next = this.waiters.shift();
+    if (next)
+      next.resolve(); // the slot passes straight to the next run
+    else this.held = Math.max(0, this.held - 1);
+  }
+}

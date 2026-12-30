@@ -52,12 +52,13 @@ const sweep = setInterval(() => {
 }, 10 * 60_000);
 sweep.unref();
 
-const server = createApp(env, {
+const app = createApp(env, {
   db,
   keyring,
   sessions,
   ...(setupCode ? { setupCode } : {}),
-}).listen(env.PORT, () => {
+});
+const server = app.listen(env.PORT, () => {
   logger.info(`Runvey listening on :${env.PORT}`);
 });
 
@@ -65,7 +66,10 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
     logger.info({ signal }, 'shutting down');
     server.close(() => {
-      db.close().finally(() => process.exit(0));
+      const browsers = app.locals.browserPool as { close(): Promise<void> } | undefined;
+      Promise.resolve(browsers?.close())
+        .catch(() => {})
+        .finally(() => db.close().finally(() => process.exit(0)));
     });
   });
 }

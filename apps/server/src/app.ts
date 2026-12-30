@@ -8,7 +8,9 @@ import { authenticate, originCheck } from './auth/middleware.ts';
 import { authorize, type Level } from './auth/permissions.ts';
 import { SessionService } from './auth/sessions.ts';
 import type { SetupCode } from './auth/setup.ts';
-import { type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
+import { BrowserPool } from './browser/browser-pool.ts';
+import { RunSessions } from './browser/run-sessions.ts';
+import { browserSettingsFrom, type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
@@ -40,6 +42,8 @@ const LARGE_BODY_PATH =
   /^\/api\/(imports|try|test-cases|workflows|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
 
 export type CreateAppOptions = {
+  // The server's Chromium; one is made (and started only when needed) when omitted.
+  browserPool?: BrowserPool;
   db: DbHandle;
   // Encrypts stored secrets (see security/encryption.ts): the configured key, from initEncryption.
   keyring: Keyring;
@@ -89,6 +93,10 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   const sessions = opts.sessions ?? sessionServiceFor(env, opts.db);
   const audit = opts.audit ?? logAuditSink(logger);
   const guard = createNetGuard(netPolicyFrom(env));
+  const browser = browserSettingsFrom(env);
+  const browserPool =
+    opts.browserPool ?? new BrowserPool({ guard, sandbox: browser.sandbox, logger });
+  const browserSessions = new RunSessions(browserPool, { max: browser.maxSessions });
 
   const app = express();
   app.disable('x-powered-by');
@@ -115,7 +123,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   const api = Router();
   api.use(originCheck(env.RUNVEY_PUBLIC_URL ? [env.RUNVEY_PUBLIC_URL] : []));
   api.use(healthRouter({ version, startedAt }));
-  api.use(readyRouter({ db: opts.db }));
+  api.use(readyRouter({ db: opts.db, browsers: browserPool }));
   api.use(openApiRouter({ version }));
   api.use(authenticate(sessions));
   const directory = new WorkspaceDirectory(opts.db.db);
@@ -160,6 +168,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     environments: new EnvironmentService(opts.db.db, opts.keyring, audit),
     settings: runSettingsFrom(env),
     events: hub,
+    browsers: browserSessions,
     logger,
   });
   api.use(
@@ -173,6 +182,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.locals.apiRouter = api;
   // The live run events, for the tests that streams let go of them.
   app.locals.runEventHub = hub;
+  // Closed on shutdown (index.ts).
+  app.locals.browserPool = browserPool;
 
   if (env.SERVE_WEB) app.use(serveWeb(env.WEB_DIST_DIR));
   app.use((_req, res) => {

@@ -11,6 +11,7 @@ import type {
   TestKind,
 } from '@runvey/contracts';
 import type { Logger } from 'pino';
+import type { RunSessions } from '../browser/run-sessions.ts';
 import type { RunSettings } from '../config/env.ts';
 import { asSystem, requireWorkspace, runInContext } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
@@ -136,6 +137,7 @@ export class RunService {
   private readonly settings: RunSettings;
   private readonly events: RunEvents;
   private readonly logger: Logger | undefined;
+  private readonly browsers: RunSessions | undefined;
 
   constructor(deps: {
     db: Db;
@@ -144,6 +146,8 @@ export class RunService {
     environments: EnvironmentService;
     settings: RunSettings;
     events?: RunEvents;
+    // Browser contexts for runs with browser steps; each closes when its run ends.
+    browsers?: RunSessions;
     logger?: Logger;
   }) {
     this.runs = new RunRepository(deps.db);
@@ -154,6 +158,7 @@ export class RunService {
     this.settings = deps.settings;
     this.events = deps.events ?? noRunEvents;
     this.logger = deps.logger;
+    this.browsers = deps.browsers;
     this.registry = createStepRegistry({
       runner: new RequestRunner(deps),
       loadWorkflow: async (id) => (await this.workflows.findByIds([id]))[0],
@@ -293,6 +298,7 @@ export class RunService {
         (e: unknown) => this.logger?.error({ err: e, runId: run.id }, 'could not record a run'),
       );
     } finally {
+      await this.closeBrowser(run.id);
       this.events.complete(run.id);
       await this.runs
         .prune(this.settings.historyLimit)
@@ -319,6 +325,27 @@ export class RunService {
   }
 
   private async executeOne(
+    run: RunRow,
+    target: SingleTarget,
+    env: EnvironmentRow | undefined,
+    variables: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<RunRow | undefined> {
+    try {
+      return await this.executeSteps(run, target, env, variables, signal);
+    } finally {
+      // A suite's member runs each have their own browser context.
+      await this.closeBrowser(run.id);
+    }
+  }
+
+  private async closeBrowser(runId: string): Promise<void> {
+    await this.browsers
+      ?.release(runId)
+      .catch((err: unknown) => this.logger?.warn({ err, runId }, 'could not close a browser'));
+  }
+
+  private async executeSteps(
     run: RunRow,
     target: SingleTarget,
     env: EnvironmentRow | undefined,

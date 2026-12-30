@@ -14,3 +14,4 @@ Each record states a decision, why it was made and what it costs. Copy [template
 | [0008](0008-accounts-and-cookie-sessions.md) | Built-in accounts with server-side cookie sessions; first-run setup needs a code from the server log | Accepted | 2026-12-27 |
 | [0009](0009-route-permission-table.md) | One table gives every API route a permission level; unlisted routes need instance admin and fail a test | Accepted | 2026-12-27 |
 | [0010](0010-executor-and-run-records.md) | One executor runs every test kind through a step-type registry; runs are queued rows whose steps are masked before they are stored or streamed | Accepted | 2026-12-27 |
+| [0011](0011-browser-runner.md) | One sandboxed Chromium per server, a context per run, and every browser connection through the egress proxy | Accepted | 2026-12-30 |

@@ -25,6 +25,9 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+      # Docker's default seccomp profile plus the namespace calls Chromium's sandbox needs
+      # (docs/adr/0011-browser-runner.md). Without it, browser steps run with the sandbox off.
+      - seccomp=./seccomp-chromium.json
 
   postgres:
     image: postgres:18-alpine

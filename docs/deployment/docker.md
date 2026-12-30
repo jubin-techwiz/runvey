@@ -21,10 +21,10 @@ Open <http://localhost:4000>. The Compose file publishes the port on the loopbac
 curl http://localhost:4000/api/health   # liveness: the process runs
 # {"status":"ok","version":"0.1.0","uptimeSeconds":12}
 curl http://localhost:4000/api/ready    # readiness: the database answers
-# {"status":"ready"}
+# {"status":"ready","checks":{"database":"up","browser":"ready"}}
 ```
 
-Point load balancers and orchestrator readiness probes at `/api/ready`, and liveness probes at `/api/health`.
+Point load balancers and orchestrator readiness probes at `/api/ready`, and liveness probes at `/api/health`. `checks.browser` is `ready`, `not-installed` or `unavailable`. A missing browser doesn't make Runvey not ready: API tests still run, and only browser steps fail.
 
 ### Create the owner account
 
@@ -86,6 +86,9 @@ The built-in health check always calls port 4000, so it reports unhealthy if you
 | `RUNVEY_RUN_MAX_SECONDS` | `1800` | Longest a run may take, in seconds (10–86400). Waits in "Poll until" count. |
 | `RUNVEY_RUN_HISTORY_LIMIT` | `1000` | Finished runs kept per workspace (50–100000). The oldest are deleted, with their steps and a suite's member runs. |
 | `RUNVEY_RUN_MAX_STORED_MB` | `50` | The most step data one run stores (5–2000). Past it, later steps are stored without request and response bodies, and say so. |
+| `RUNVEY_BROWSER_SANDBOX` | `auto` | Chromium's sandbox for browser steps. `auto` uses it when the host allows and otherwise runs without it, with a warning in the log. `on` refuses browser steps without it. `off` never uses it. See [The browser sandbox](#the-browser-sandbox). |
+| `RUNVEY_MAX_BROWSER_SESSIONS` | `4` | Runs that may have a browser open at once (1–32). Each takes roughly 150–300 MB. Others wait in order. |
+| `RUNVEY_BROWSER_TIMEOUT_MS` | `30000` | How long a browser action waits by default, in milliseconds (1000–300000). A step's settings can change it. |
 | `RUNVEY_ENCRYPTION_KEY_FILE` | unset | File holding the 64-hex-character key that encrypts stored secrets. Preferred: mount it read-only from a secret store, outside the data volume. |
 | `RUNVEY_ENCRYPTION_KEY` | unset | The same key as a variable, if you can't mount a file. |
 | `RUNVEY_ENCRYPTION_KEY_PREV` | empty | Comma-separated retired keys that can still decrypt, while you rotate. |
@@ -94,6 +97,22 @@ The built-in health check always calls port 4000, so it reports unhealthy if you
 | `RUNVEY_SECURE_COOKIES` | `auto` | `auto` marks the session cookie Secure on HTTPS requests. `true` always does, which is what you want behind a TLS proxy. `false` never does. |
 | `RUNVEY_SESSION_IDLE_MINUTES` | `720` | Sign out after this long without activity. |
 | `RUNVEY_SESSION_MAX_DAYS` | `7` | Sign out after this long, active or not. |
+
+## The browser sandbox
+
+Browser steps open pages that run code you didn't write, so Runvey runs Chromium inside its own sandbox where the host allows it. Every connection the browser makes goes through Runvey's network guard, the same as API steps.
+
+The sandbox creates Linux namespaces and a chroot for each page. Docker's default seccomp profile allows those only to containers with `CAP_SYS_ADMIN` and `CAP_SYS_CHROOT`, and Runvey drops every capability. The Compose file uses `deploy/seccomp-chromium.json` instead: Docker's default profile plus `chroot`, `clone`, `setns` and `unshare`. With `docker run`, add:
+
+```sh
+--security-opt seccomp=deploy/seccomp-chromium.json
+```
+
+On Kubernetes, copy the file to each node's seccomp directory and set it as a `Localhost` profile in the pod's `securityContext`.
+
+Without the profile, or on hosts that switch off unprivileged user namespaces (Ubuntu 24.04's AppArmor rule, for example), the default `auto` runs Chromium without its sandbox and logs a warning that begins "Chromium's sandbox could not start here". The network guard still applies. Set `RUNVEY_BROWSER_SANDBOX=on` to refuse browser steps instead.
+
+Screenshots can't be scrubbed the way text can. Runvey masks secrets in a step's network log, console and errors, but if a page shows a token on screen, the screenshot shows it too.
 
 ## The encryption key
 
