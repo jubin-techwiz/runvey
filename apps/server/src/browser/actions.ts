@@ -439,7 +439,25 @@ async function waitForResponse(action: Of<'waitForResponse'>, run: BrowserRunSta
   const pending = run.pendingResponse;
   if (pending) {
     run.pendingResponse = undefined;
-    await pending;
+    // Armed with no timeout before the action, so the wait counts from here: a click that
+    // healed through its fallbacks may have taken longer than this wait allows.
+    let timer: NodeJS.Timeout | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              `page.waitForResponse: Timeout ${ms}ms exceeded while waiting for event "response"`,
+            ),
+          ),
+        ms,
+      );
+    });
+    try {
+      await Promise.race([pending, expired]);
+    } finally {
+      clearTimeout(timer);
+    }
     return;
   }
   await run.browser.activePage.waitForResponse((r) => r.url().includes(action.urlContains), {
@@ -554,18 +572,15 @@ async function highlight(run: BrowserRunState, action: BrowserAction): Promise<v
 
 // A response wait right after the action that causes it is started before that action runs, so a
 // fast response can't come and go in between.
-function armResponseWait(
-  actions: readonly BrowserAction[],
-  index: number,
-  run: BrowserRunState,
-  defaultMs: number,
-) {
+function armResponseWait(actions: readonly BrowserAction[], index: number, run: BrowserRunState) {
   const action = actions[index];
   const next = actions[index + 1];
   if (!action || !INTERACTIVE.has(action.type) || next?.type !== 'waitForResponse') return;
+  // No timeout here (it would start before the action runs): waitForResponse applies it. A wait
+  // that is never reached ends with its page, when the step's browser context closes.
   const pending = run.browser.activePage.waitForResponse(
     (r) => r.url().includes(next.urlContains),
-    { timeout: next.timeoutMs ?? defaultMs },
+    { timeout: 0 },
   );
   pending.catch(() => {});
   run.pendingResponse = pending;
@@ -603,7 +618,7 @@ export async function runActions(
 
       const selector = selectorOf(action);
       const ms = ('timeoutMs' in action ? action.timeoutMs : undefined) ?? opts.timeoutMs;
-      armResponseWait(actions, i, run, opts.timeoutMs);
+      armResponseWait(actions, i, run);
       const startedAt = Date.now();
       try {
         const result = await runAction(opts.prepare ? opts.prepare(action, i) : action, run, ms);

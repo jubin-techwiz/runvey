@@ -294,6 +294,37 @@ describe('a list of actions', () => {
     expect(result.log.map((l) => l.status)).toEqual(['passed', 'passed']);
   });
 
+  it('a response wait after a click that heals counts from the click, not from before it', async () => {
+    const run = await open('/login');
+    const result = await runActions(
+      [
+        // The primary waits out the action timeout (2.5 s) before the fallback clicks.
+        a({ type: 'click', selector: '#gone', fallbackSelectors: ['#load'] }),
+        a({ type: 'waitForResponse', urlContains: '/api/slow', timeoutMs: 1000 }),
+      ],
+      run,
+      { pacing: 'instant', timeoutMs: 2500, continueOnActionFailure: false, highlight: false },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.log.map((l) => l.status)).toEqual(['passed', 'passed']);
+    expect(result.log[0]?.usedSelector).toBe('#load');
+  });
+
+  it('a response wait after a click still times out when nothing answers', async () => {
+    const run = await open('/login');
+    const result = await runActions(
+      [
+        a({ type: 'click', selector: '#load' }),
+        a({ type: 'waitForResponse', urlContains: '/api/never', timeoutMs: 1000 }),
+      ],
+      run,
+      { pacing: 'instant', timeoutMs: 2500, continueOnActionFailure: false, highlight: false },
+    );
+    expect(result.error).toMatch(
+      /^Action #2 \(waitForResponse\) failed: .*Timeout 1000ms exceeded/,
+    );
+  });
+
   it('settle never fails an action', async () => {
     const run = await open('/long-poll');
     const started = Date.now();
