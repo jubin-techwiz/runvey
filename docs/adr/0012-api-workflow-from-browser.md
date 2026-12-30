@@ -30,7 +30,7 @@ A browser flow is slow and brittle compared with the API calls behind it. People
   - by shape: a body whose text reads like a credential (a password inside a GraphQL query) is left out, with a note;
   - cookies: only their names are ever captured. A call that sends a session cookie set earlier in the flow gets a `{{sessionCookie}}` placeholder and a `cookie-session` warning. Runvey does not reproduce browser cookies: the person keeps the sign-in call first or supplies the session.
 - **Preview without side effects.** `POST /api-drafts/preview-run` sends the selected calls through the API step runner (variables, the secrets policy, checks, extracts) and stores nothing. It sends only GET calls unless `confirmedMutating` is true, decided before the first request. A secret with no value stops it before anything is sent. A call whose provider did not pass waits instead of being sent with a missing token. The result is masked of every secret the preview used.
-- **Secrets are saved empty.** The created workflow lists each secret variable with no value, and its description says to set it in an environment, where secrets are encrypted and go only to that environment's hosts.
+- **Secrets are not saved.** The created workflow keeps the draft's plain variables only; its description names each secret to set in an environment, where secrets are encrypted and go only to that environment's hosts. Not even an empty secret is saved: workflow variables apply over the environment's, so an empty one would hide the real value.
 - **Limits.** Every route needs `write`, and the five share a limit of 30 requests a minute per person.
 
 ## Alternatives considered
@@ -40,7 +40,7 @@ A browser flow is slow and brittle compared with the API calls behind it. People
 - **A preview that runs everything by default.** Faster to try, but a preview should never change data by surprise.
 
 ## Consequences
-- An API workflow from a browser flow takes a review, not a rewrite, and holds no secret until the person adds one to an environment.
+- An API workflow from a browser flow takes a review, not a rewrite, and holds no secret: the person sets each one in an environment.
 - Rules miss some APIs: an unusual auth scheme, a token in a custom header with an innocent name. The review shows every call and header, and hidden calls can be restored.
 - A cookie-only sign-in can't be replayed as recorded; the person keeps the sign-in call first or supplies the session.
 - A capture run is a real run: it can change data, and it appears in History.

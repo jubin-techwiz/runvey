@@ -60,7 +60,7 @@ export const apiDraftsPaths: Paths = {
       tags,
       summary: 'Save a draft as a workflow',
       description:
-        'The selected calls become API steps of a new workflow. Secret variables are saved empty: give them values in an environment.',
+        'The selected calls become API steps of a new workflow, with the plain variables. Secrets are not saved: the description names them, to set in an environment.',
       requestBody: jsonBody(CreateFromDraftRequest),
       responses: { '201': json(Workflow, 'Workflow'), default: errorResponse },
     },

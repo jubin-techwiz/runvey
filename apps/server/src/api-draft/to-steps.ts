@@ -36,9 +36,10 @@ export function callToStep(call: ApiDraftCall, id: string = call.id): WorkflowSt
   };
 }
 
-// The selected calls in the order given, with new step ids, and the draft's variables. A secret is
-// always saved empty, whatever value came with it: the person sets it in an environment, where
-// secrets are kept encrypted and go only to that environment's hosts.
+// The selected calls in the order given, with new step ids, and the draft's plain variables. A
+// secret is never saved, whatever value came with it, not even empty: a workflow variable is
+// applied over the environment's, so an empty one would hide the real value. The description
+// names the secrets to set in an environment, where they are encrypted and go only to its hosts.
 export function draftToWorkflow(name: string, draft: ApiDraft): CreateWorkflowRequest {
   const secrets = draft.variables.filter((v) => v.secret).map((v) => `{{${v.name}}}`);
   return {
@@ -51,7 +52,9 @@ export function draftToWorkflow(name: string, draft: ApiDraft): CreateWorkflowRe
     ].join(' '),
     tags: [],
     environmentId: null,
-    variables: draft.variables.map((v) => ({ name: v.name, value: v.secret ? '' : v.value })),
+    variables: draft.variables
+      .filter((v) => !v.secret)
+      .map((v) => ({ name: v.name, value: v.value })),
     steps: draft.calls.filter((c) => c.include).map((c) => callToStep(c, randomUUID())),
   };
 }

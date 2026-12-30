@@ -159,7 +159,7 @@ describe('draft to workflow steps', () => {
     expect(form.type === 'api' && form.request.body).toBe('a=1&b={{x}}');
   });
 
-  it('only included calls, in order; a secret is saved empty, other variables keep theirs', () => {
+  it('only included calls, in order; a secret is left to the environment, other variables keep theirs', () => {
     const [login, list, create, send] = calls() as ApiDraftCall[];
     const input = draftToWorkflow('From browser', {
       ...draftOf(
@@ -178,10 +178,7 @@ describe('draft to workflow steps', () => {
     expect(input.name).toBe('From browser');
     expect(input.steps?.map((s) => s.name)).toEqual(['Log in', 'Create invoice', 'Send invoice']);
     expect(new Set(input.steps?.map((s) => s.id)).size).toBe(3);
-    expect(input.variables).toEqual([
-      { name: 'password', value: '' },
-      { name: 'baseUrl2', value: 'https://other.example' },
-    ]);
+    expect(input.variables).toEqual([{ name: 'baseUrl2', value: 'https://other.example' }]);
     expect(input.description).toMatch(/\{\{password\}\}/);
     expect(JSON.stringify(input)).not.toContain(PW);
   });
@@ -397,7 +394,7 @@ describe('API draft routes', () => {
     expect(ok.results[0]?.state).toBe('passed');
   });
 
-  it('a draft becomes an ordinary workflow, with secrets saved empty', async () => {
+  it('a draft becomes an ordinary workflow that takes its secrets from the environment', async () => {
     await setUp();
     const created = (
       await owner
@@ -415,10 +412,35 @@ describe('API draft routes', () => {
       'Send invoice',
       'Ping',
     ]);
-    expect(created.variables).toEqual([{ name: 'password', value: '' }]);
+    // A secret isn't a workflow variable: an empty one would hide the environment's value.
+    expect(created.variables).toEqual([]);
+    expect(created.description).toMatch(/\{\{password\}\}/);
     expect(JSON.stringify(created)).not.toContain(PW);
     const read = (await owner.get(`/api/workflows/${created.id}`).expect(200)).body;
     expect(read.steps[0].request.url).toBe('/api/login');
+    // Run against an environment that holds the secret, it signs in with the real value.
+    const withPassword = (
+      await owner
+        .post('/api/environments')
+        .send({
+          name: 'Mock with password',
+          baseUrl: origin,
+          variables: [{ name: 'password', value: PW, secret: true }],
+        })
+        .expect(201)
+    ).body.id;
+    const runId = (
+      await owner
+        .post('/api/runs')
+        .send({ target: { kind: 'workflow', id: created.id }, environmentId: withPassword })
+        .expect(202)
+    ).body.runId;
+    let run = (await owner.get(`/api/runs/${runId}`).expect(200)).body;
+    for (let i = 0; i < 400 && !['passed', 'failed', 'error'].includes(run.status); i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      run = (await owner.get(`/api/runs/${runId}`).expect(200)).body;
+    }
+    expect(run.status).toBe('passed');
     // Nothing selected is refused.
     await owner
       .post('/api/api-drafts/create')
