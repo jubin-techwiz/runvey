@@ -18,6 +18,7 @@ import type { ScreenshotSink } from './browser/screenshot-sink.ts';
 import { ScreenshotStore } from './browser/screenshot-store.ts';
 import { browserSettingsFrom, type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
+import { HttpError } from './errors.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
 import { attachLiveSockets } from './live/live-socket.ts';
@@ -25,6 +26,8 @@ import { RunLiveViews, runLiveSource } from './live/run-live-view.ts';
 import { createLogger } from './logger.ts';
 import { apiNotFound, errorHandler } from './middleware/error-handler.ts';
 import { securityHeaders } from './middleware/security-headers.ts';
+import { type RecorderOptions, RecorderService } from './recorder/recorder-service.ts';
+import { recordingLiveSource } from './recorder/recording-live-view.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
 import { authRouter } from './routes/auth.ts';
@@ -35,6 +38,7 @@ import { homeRouter } from './routes/home.ts';
 import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
+import { recordingsRouter } from './routes/recordings.ts';
 import { type LiveEventOptions, runsRouter } from './routes/runs.ts';
 import { screenshotsRouter } from './routes/screenshots.ts';
 import { testsRouter } from './routes/tests.ts';
@@ -61,6 +65,8 @@ export type CreateAppOptions = {
   screenshotLimits?: { perStep?: number; perRun?: number };
   // The runs' live views; tests pass one that watches its CDP traffic.
   liveViews?: RunLiveViews;
+  // The recorder's clock and limits, for tests.
+  recorder?: RecorderOptions;
   db: DbHandle;
   // Encrypts stored secrets (see security/encryption.ts): the configured key, from initEncryption.
   keyring: Keyring;
@@ -187,11 +193,12 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   const hub = new RunEventHub(
     opts.liveEvents?.keepMs !== undefined ? { keepMs: opts.liveEvents.keepMs } : {},
   );
+  const environments = new EnvironmentService(opts.db.db, opts.keyring, audit);
   const runs = new RunService({
     db: opts.db.db,
     keyring: opts.keyring,
     guard,
-    environments: new EnvironmentService(opts.db.db, opts.keyring, audit),
+    environments,
     settings: runSettingsFrom(env),
     events: hub,
     browsers: browserSessions,
@@ -207,6 +214,22 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
   );
   api.use(screenshotsRouter({ screenshots: screenshotStore }));
+  const recorder = new RecorderService(
+    {
+      pool: browserPool,
+      environmentExists: (id) =>
+        environments.get(id).then(
+          () => true,
+          (err: unknown) => {
+            if (err instanceof HttpError && err.status === 404) return false;
+            throw err;
+          },
+        ),
+      logger,
+    },
+    opts.recorder,
+  );
+  api.use(recordingsRouter({ recorder, directory }));
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);
@@ -215,8 +238,9 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.locals.apiRouter = api;
   // The live run events, for the tests that streams let go of them.
   app.locals.runEventHub = hub;
-  // Closed on shutdown (index.ts).
+  // Closed on shutdown (index.ts), the recorder first.
   app.locals.browserPool = browserPool;
+  app.locals.recorder = recorder;
   // The runs' browser contexts, for the tests that they close.
   app.locals.browserSessions = browserSessions;
   // Live views are WebSockets, which Express never sees: index.ts attaches them to its server.
@@ -226,6 +250,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       trustedOrigins,
       workspaces: directory,
       runs: runLiveSource(runs, liveViews),
+      recordings: recordingLiveSource(recorder),
       logger,
     });
 

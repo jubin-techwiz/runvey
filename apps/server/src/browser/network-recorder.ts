@@ -12,6 +12,8 @@ import type { BrowserContext, ConsoleMessage, Request, Response } from 'playwrig
 // - at most 200 console entries per step, 2 KB each.
 
 export const NETWORK_LIMIT = 200;
+// A recording keeps more: a draft API workflow needs its first calls too.
+export const RECORDING_NETWORK_LIMIT = 2000;
 export const CONSOLE_LIMIT = 200;
 export const CONSOLE_TEXT_BYTES = 2048;
 export const RAW_BODY_BYTES = 64 * 1024;
@@ -61,16 +63,19 @@ export class NetworkRecorder {
   // API calls pushed out of a full log, for drafts that would otherwise miss early calls.
   droppedApi = 0;
 
-  static for(context: BrowserContext): NetworkRecorder {
+  static for(context: BrowserContext, opts: { limit?: number } = {}): NetworkRecorder {
     let recorder = recorders.get(context);
     if (!recorder) {
-      recorder = new NetworkRecorder(context);
+      recorder = new NetworkRecorder(context, opts.limit ?? NETWORK_LIMIT);
       recorders.set(context, recorder);
     }
     return recorder;
   }
 
-  private constructor(context: BrowserContext) {
+  private readonly limit: number;
+
+  private constructor(context: BrowserContext, limit: number) {
+    this.limit = limit;
     context.on('request', (req) => this.sentAt.set(req, Date.now()));
     context.on('response', (res) => {
       const recording = this.record(res).catch(() => {});
@@ -117,6 +122,11 @@ export class NetworkRecorder {
       dropped: this.stepDropped,
       console: consoleSince.slice(-CONSOLE_LIMIT),
     };
+  }
+
+  // Everything kept, oldest first.
+  all(): RecordedEntry[] {
+    return [...this.entries].sort((a, b) => a.startedAt - b.startedAt);
   }
 
   // The newest response whose address contains part.
@@ -194,7 +204,7 @@ export class NetworkRecorder {
 
   private push(entry: RecordedEntry): void {
     this.entries.push(entry);
-    while (this.entries.length > NETWORK_LIMIT) {
+    while (this.entries.length > this.limit) {
       const asset = this.entries.findIndex((e) => !API.has(e.resourceType ?? ''));
       const [gone] = this.entries.splice(Math.max(asset, 0), 1);
       if (asset < 0) this.droppedApi += 1;

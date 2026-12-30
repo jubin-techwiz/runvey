@@ -37,6 +37,11 @@ export class BrowserPool {
     this.logger = opts.logger;
   }
 
+  // The policy the egress proxy enforces, for checks made before the browser goes anywhere.
+  get netGuard(): NetGuard {
+    return this.guard;
+  }
+
   // What the readiness check reports; it never launches Chromium.
   status(): BrowserStatus {
     return this.state;

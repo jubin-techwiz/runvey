@@ -7,7 +7,7 @@ import { WebSocketServer } from 'ws';
 import { readCookie, SESSION_COOKIE } from '../auth/middleware.ts';
 import { type Level, roleAllows } from '../auth/permissions.ts';
 import type { SessionService } from '../auth/sessions.ts';
-import { runInWorkspace } from '../context/request-context.ts';
+import { runInWorkspace, type WorkspaceContext } from '../context/request-context.ts';
 import type { WorkspaceDirectory } from '../repositories/workspace-directory.ts';
 
 // The one WebSocket endpoint: /api/live/{runs|recordings}/:id?workspace=<id>. Express never sees
@@ -22,6 +22,7 @@ export const CLOSE_SIGNED_OUT = 4401;
 const CLOSE_ERROR = 1011;
 
 export type LiveState = 'live' | 'ended';
+type WorkspaceCtx = Omit<WorkspaceContext, 'kind'>;
 
 // One kind of thing that can be watched.
 export type LiveSource = {
@@ -29,8 +30,9 @@ export type LiveSource = {
   level: Level;
   // Runs in the workspace's context: whether the id names one of its objects, and if it's over.
   state(id: string): Promise<LiveState | undefined>;
-  // Hands over a checked socket.
-  subscribe(id: string, ws: WebSocket): void;
+  // Hands over a checked socket. allowed() checks the viewer again (at most once a second),
+  // closing the socket when they may no longer watch; recordings call it before applying input.
+  subscribe(id: string, ws: WebSocket, allowed: () => Promise<boolean>): void;
 };
 
 export type LiveSocketDeps = {
@@ -96,7 +98,7 @@ export function attachLiveSockets(server: http.Server, deps: LiveSocketDeps): vo
     source: LiveSource | undefined,
     req: { id: string; workspaceId: string; token: string | undefined },
     userId?: string,
-  ): Promise<{ result: Check; userId?: string }> => {
+  ): Promise<{ result: Check; userId?: string; ctx?: WorkspaceCtx }> => {
     const found = await deps.sessions.lookup(req.token);
     if (!found || (userId && found.user.id !== userId)) return { result: CLOSE_SIGNED_OUT };
     const user = found.user;
@@ -107,17 +109,15 @@ export function attachLiveSockets(server: http.Server, deps: LiveSocketDeps): vo
     if (!access) return { result: CLOSE_NOT_FOUND };
     const role = WorkspaceRole.parse(access.role);
     if (!roleAllows(role, source.level)) return { result: CLOSE_NOT_FOUND };
-    const state = await runInWorkspace(
-      {
-        workspaceId: req.workspaceId,
-        userId: user.id,
-        role,
-        actor: { kind: 'user', userId: user.id, name: user.username },
-      },
-      () => source.state(req.id),
-    );
+    const ctx: WorkspaceCtx = {
+      workspaceId: req.workspaceId,
+      userId: user.id,
+      role,
+      actor: { kind: 'user', userId: user.id, name: user.username },
+    };
+    const state = await runInWorkspace(ctx, () => source.state(req.id));
     if (!state) return { result: CLOSE_NOT_FOUND };
-    return { result: state === 'ended' ? 'ended' : 'ok', userId: user.id };
+    return { result: state === 'ended' ? 'ended' : 'ok', userId: user.id, ctx };
   };
 
   const end = (ws: WebSocket, result: Exclude<Check, 'ok'>) => {
@@ -142,20 +142,33 @@ export function attachLiveSockets(server: http.Server, deps: LiveSocketDeps): vo
       return end(ws, first.result === 'ok' ? CLOSE_NOT_FOUND : first.result);
     if (ws.readyState !== ws.OPEN) return;
 
-    let checking = false;
-    const timer = setInterval(() => {
-      if (checking) return;
-      checking = true;
-      check(source, req, first.userId)
+    // One check at a time; a check less than a second old answers for itself.
+    let checking: Promise<boolean> | undefined;
+    let checkedAt = Date.now();
+    const allowed = (maxAgeMs: number): Promise<boolean> => {
+      if (ws.readyState !== ws.OPEN) return Promise.resolve(false);
+      if (Date.now() - checkedAt < maxAgeMs) return Promise.resolve(true);
+      checking ??= check(source, req, first.userId)
         .then(({ result }) => {
-          if (result !== 'ok') end(ws, result);
+          if (result !== 'ok') {
+            end(ws, result);
+            return false;
+          }
+          checkedAt = Date.now();
+          return true;
         })
-        .catch(() => ws.close(CLOSE_ERROR))
+        .catch(() => {
+          ws.close(CLOSE_ERROR);
+          return false;
+        })
         .finally(() => {
-          checking = false;
+          checking = undefined;
         });
-    }, recheckMs);
+      return checking;
+    };
+    const timer = setInterval(() => void allowed(0), recheckMs);
     ws.once('close', () => clearInterval(timer));
-    source.subscribe(req.id, ws);
+    const ctx = first.ctx as WorkspaceCtx;
+    runInWorkspace(ctx, () => source.subscribe(req.id, ws, () => allowed(1000)));
   }
 }

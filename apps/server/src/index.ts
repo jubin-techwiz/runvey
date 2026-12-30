@@ -68,7 +68,10 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     logger.info({ signal }, 'shutting down');
     server.close(() => {
       const browsers = app.locals.browserPool as { close(): Promise<void> } | undefined;
-      Promise.resolve(browsers?.close())
+      const recorder = app.locals.recorder as { close(): Promise<void> } | undefined;
+      Promise.resolve(recorder?.close())
+        .catch(() => {})
+        .then(() => browsers?.close())
         .catch(() => {})
         .finally(() => db.close().finally(() => process.exit(0)));
     });

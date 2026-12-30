@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from 'playwright-core';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
 import type { BrowserPool } from './browser-pool.ts';
 import { trackRequests } from './settle.ts';
 
@@ -21,6 +21,30 @@ export type RunBrowser = {
 export type ContextOptions = { serviceWorkers?: 'allow' | 'block' };
 
 const WEB = /^(https?|wss?|data|blob|about):/i;
+
+// A fresh, isolated context with Runvey's browser rules: the fixed viewport, no downloads or bad
+// certificates, service workers blocked unless allowed, no non-web schemes. Runs and recordings
+// both start from one.
+export async function newBrowserContext(
+  browser: Browser,
+  options: ContextOptions = {},
+): Promise<BrowserContext> {
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    serviceWorkers: options.serviceWorkers ?? 'block',
+    ignoreHTTPSErrors: false,
+    acceptDownloads: false,
+  });
+  // No file:, chrome: or other non-web schemes, for navigations and sub-resources. Addresses are
+  // the proxy's job.
+  await context.route(
+    (url) => !WEB.test(url.protocol),
+    (route) => route.abort('blockedbyclient'),
+  );
+  // Settling before an action needs to know which requests are in flight.
+  trackRequests(context);
+  return context;
+}
 
 type Waiter = { resolve: () => void; reject: (err: Error) => void; signal: AbortSignal };
 
@@ -73,20 +97,7 @@ export class RunSessions {
     try {
       const browser = await this.pool.browser();
       if (signal.aborted) throw new Error(CANCELLED);
-      const context = await browser.newContext({
-        viewport: VIEWPORT,
-        serviceWorkers: options.serviceWorkers ?? 'block',
-        ignoreHTTPSErrors: false,
-        acceptDownloads: false,
-      });
-      // No file:, chrome: or other non-web schemes, for navigations and sub-resources. Addresses
-      // are the proxy's job.
-      await context.route(
-        (url) => !WEB.test(url.protocol),
-        (route) => route.abort('blockedbyclient'),
-      );
-      // Settling before an action needs to know which requests are in flight.
-      trackRequests(context);
+      const context = await newBrowserContext(browser, options);
       const run: RunBrowser = { context, pages: [], activePage: undefined as unknown as Page };
       context.on('page', (page) => {
         run.pages.push(page);

@@ -10,6 +10,14 @@ const page = (title: string, body: string, script = '') =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>` +
   `<body>${body}${script ? `<script>${script}</script>` : ''}</body></html>`;
 
+// The centre of each control on /record, in the 1280×800 viewport.
+export const RECORD_AT = {
+  email: { x: 250, y: 116 },
+  password: { x: 250, y: 176 },
+  plan: { x: 250, y: 236 },
+  go: { x: 250, y: 296 },
+} as const;
+
 export const PAGES: Record<string, string> = {
   '/': page('Home', '<h1>Fixture shop</h1><a href="/form">Checkout</a>'),
   '/form': page(
@@ -63,6 +71,19 @@ export const PAGES: Record<string, string> = {
   ),
   '/card': page('Card', '<label>Card number <input id="card-number"></label>'),
   '/help': page('Help centre', '<h1>Help centre</h1>'),
+  // Fixed positions, so recorder tests can click by coordinates (see RECORD_AT).
+  '/record': page(
+    'Sign up',
+    `<style>body { margin: 0 } .at { position: absolute; left: 100px; width: 300px; height: 32px }</style>
+     <input id="email" name="email" type="email" class="at" style="top: 100px" aria-label="Email">
+     <input id="password" name="password" type="password" class="at" style="top: 160px">
+     <select id="plan" name="plan" class="at" style="top: 220px">
+       <option value="">Choose</option><option value="basic">Basic</option><option value="pro">Pro</option>
+     </select>
+     <button id="go" type="button" class="at" style="top: 280px"
+       onclick="document.querySelector('#out').textContent = 'Done'">Go</button>
+     <p id="out" class="at" style="top: 340px"></p>`,
+  ),
   // The button lost its id; a recorded fallback still finds it.
   '/changed': page(
     'Changed',
