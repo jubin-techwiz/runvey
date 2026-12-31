@@ -90,7 +90,14 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     server.close(() => {
       const browsers = app.locals.browserPool as { close(): Promise<void> } | undefined;
       const recorder = app.locals.recorder as { close(): Promise<void> } | undefined;
-      Promise.resolve(recorder?.close())
+      const alerts = app.locals.alerts as { idle(): Promise<void> };
+      // Alerts on their way get a few seconds to arrive before the database closes.
+      const alertsSent = Promise.race([
+        alerts.idle(),
+        new Promise((resolve) => setTimeout(resolve, 5000).unref()),
+      ]);
+      Promise.resolve(alertsSent)
+        .then(() => recorder?.close())
         .catch(() => {})
         .then(() => browsers?.close())
         .catch(() => {})

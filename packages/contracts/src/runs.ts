@@ -137,6 +137,19 @@ export const RunTrigger = z
   .meta({ id: 'RunTrigger' });
 export type RunTrigger = z.infer<typeof RunTrigger>;
 
+// One alert a scheduled run sent, to one channel, and whether it arrived.
+export const RunAlert = z
+  .object({
+    channelId: z.string(),
+    channelName: z.string(),
+    kind: z.enum(['failed', 'recovered']),
+    ok: z.boolean(),
+    error: z.string().optional(),
+    at: z.iso.datetime(),
+  })
+  .meta({ id: 'RunAlert' });
+export type RunAlert = z.infer<typeof RunAlert>;
+
 export const RunSummary = z
   .object({
     id: z.string(),
@@ -162,6 +175,8 @@ export const RunSummary = z
       .nullable(),
     parentRunId: z.string().nullable(),
     startedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+    // The alerts this run caused; null when it caused none.
+    alerts: z.array(RunAlert).nullable(),
     createdAt: z.iso.datetime(),
   })
   .meta({ id: 'RunSummary' });

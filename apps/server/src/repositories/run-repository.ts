@@ -1,4 +1,4 @@
-import type { RunListQuery, RunStatus } from '@runvey/contracts';
+import type { RunAlert, RunListQuery, RunStatus } from '@runvey/contracts';
 import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { currentContext } from '../context/request-context.ts';
 import { type Db, rowsOf } from '../db/client.ts';
@@ -84,6 +84,17 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       patch.failure ? { ...patch, failure: withoutNul(patch.failure) } : patch,
     );
     return row ? this.find(id) : undefined;
+  }
+
+  // Adds the alerts a run caused (a run pruned meanwhile is simply not found).
+  async appendAlerts(id: string, alerts: RunAlert[]): Promise<void> {
+    if (alerts.length === 0) return;
+    await this.db
+      .update(runs)
+      .set({
+        alerts: sql`coalesce(${runs.alerts}, '[]'::jsonb) || ${JSON.stringify(alerts)}::jsonb`,
+      })
+      .where(this.scope(eq(runs.id, id)));
   }
 
   // Ends a run only while it is still queued or running: one that finished in the meantime

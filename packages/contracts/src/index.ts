@@ -154,6 +154,7 @@ export {
   ResumeInfo,
   ResumeRunRequest,
   Run,
+  RunAlert,
   RunEnvironmentRef,
   RunEvent,
   RunKind,

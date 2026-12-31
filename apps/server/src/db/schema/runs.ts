@@ -1,4 +1,4 @@
-import type { RunStatus, TestKind } from '@runvey/contracts';
+import type { RunAlert, RunStatus, TestKind } from '@runvey/contracts';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -53,6 +53,8 @@ export const runs = pgTable(
       .notNull()
       .default({ total: 0, passed: 0, failed: 0, skipped: 0 }),
     failure: jsonb('failure').$type<RunFailure | null>(),
+    // The alerts a scheduled run caused, appended once they were sent (see alerts/alerting.ts).
+    alerts: jsonb('alerts').$type<RunAlert[] | null>(),
     // Screenshots its browser steps stored, numbered 1..n (blob keys <workspace>/screenshot/<id>-<n>).
     screenshotCount: integer('screenshot_count').notNull().default(0),
     // A failed workflow run's values from just before its failed top-level step, encrypted

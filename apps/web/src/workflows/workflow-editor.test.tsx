@@ -74,6 +74,7 @@ const runSummary = (status: string, over: object = {}) => ({
   runNumber: 48,
   status,
   trigger: { type: 'manual', refId: null, name: null },
+  alerts: null,
   environment: { id: 'e1', name: 'Staging', protected: false },
   environmentSource: 'selected',
   startedAt: '2026-12-27T10:00:00.000Z',

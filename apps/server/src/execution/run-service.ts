@@ -120,6 +120,7 @@ export function toRunSummary(row: RunRow): RunSummary {
     failure: row.failure ?? null,
     parentRunId: row.parentRunId,
     startedBy: row.startedBy ? { id: row.startedBy, name: row.startedByName ?? '' } : null,
+    alerts: row.alerts ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }

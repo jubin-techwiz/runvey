@@ -18,6 +18,7 @@ import {
   type AlertChannelRow,
   type AlertChannelValues,
 } from '../repositories/alert-channel-repository.ts';
+import { ScheduleRepository } from '../repositories/schedule-repository.ts';
 import { DecryptError, type Keyring } from '../security/encryption.ts';
 import { BlockedDestinationError, type NetGuard } from '../security/net-guard.ts';
 import { oneLine, testMessage } from './formats.ts';
@@ -44,6 +45,28 @@ export function toAlertChannel(row: AlertChannelRow): AlertChannel {
   };
 }
 
+// The channel with its URL decrypted, for sending. A URL the configured key can't read is null,
+// so nothing is sent ("This channel has no webhook URL.") rather than ciphertext.
+export function channelWithSecret(row: AlertChannelRow, keyring: Keyring): ChannelWithSecret {
+  let url: string | null = null;
+  if (row.type === 'webhook' && row.url) {
+    try {
+      url = keyring.decrypt(row.url, urlAad(row.id));
+    } catch (err) {
+      if (!(err instanceof DecryptError)) throw err;
+    }
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    format: row.type === 'webhook' ? (row.format ?? 'generic') : null,
+    url,
+    recipients: row.recipients,
+    enabled: row.enabled,
+  };
+}
+
 export type ChannelServiceDeps = {
   db: Db;
   keyring: Keyring;
@@ -57,6 +80,7 @@ export type ChannelServiceDeps = {
 // encrypted before it is stored, and never returned: the API shows its host.
 export class AlertChannelService {
   private readonly repo: AlertChannelRepository;
+  private readonly schedules: ScheduleRepository;
   private readonly keyring: Keyring;
   private readonly audit: AuditSink;
   private readonly netGuard: NetGuard;
@@ -65,6 +89,7 @@ export class AlertChannelService {
 
   constructor(deps: ChannelServiceDeps) {
     this.repo = new AlertChannelRepository(deps.db);
+    this.schedules = new ScheduleRepository(deps.db);
     this.keyring = deps.keyring;
     this.audit = deps.audit;
     this.netGuard = deps.netGuard;
@@ -134,6 +159,7 @@ export class AlertChannelService {
 
   async delete(id: string): Promise<void> {
     if (!(await this.repo.delete(id))) throw notFound(NOT_FOUND);
+    await this.schedules.removeChannel(id);
     this.record('alert-channel.deleted', id);
   }
 
@@ -152,25 +178,8 @@ export class AlertChannelService {
     }
   }
 
-  // The channel with its URL decrypted, for sending. A URL the configured key can't read is null.
   withSecret(row: AlertChannelRow): ChannelWithSecret {
-    let url: string | null = null;
-    if (row.type === 'webhook' && row.url) {
-      try {
-        url = this.keyring.decrypt(row.url, urlAad(row.id));
-      } catch (err) {
-        if (!(err instanceof DecryptError)) throw err;
-      }
-    }
-    return {
-      id: row.id,
-      name: row.name,
-      type: row.type,
-      format: row.type === 'webhook' ? (row.format ?? 'generic') : null,
-      url,
-      recipients: row.recipients,
-      enabled: row.enabled,
-    };
+    return channelWithSecret(row, this.keyring);
   }
 
   private checkUrl(raw: string): { url: string; host: string } {

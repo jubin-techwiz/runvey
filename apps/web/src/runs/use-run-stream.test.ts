@@ -15,6 +15,7 @@ const summary = (status: string) => ({
   runNumber: 48,
   status,
   trigger: { type: 'manual', refId: null, name: null },
+  alerts: null,
   environment: null,
   environmentSource: 'none',
   startedAt: '2026-12-27T10:00:00.000Z',

@@ -4,6 +4,7 @@ import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { type AlertDeliveryOptions, ScheduleAlerts } from './alerts/alerting.ts';
 import { type Mailer, noMailer, smtpMailer } from './alerts/mailer.ts';
 import { PreviewRunner } from './api-draft/preview-run.ts';
 import { type AuditSink, logAuditSink } from './auth/audit.ts';
@@ -107,6 +108,8 @@ export type CreateAppOptions = {
   clock?: () => Date;
   // Where email alerts go; SMTP from the RUNVEY_SMTP_* settings when omitted (none without a host).
   mailer?: Mailer;
+  // Shorter webhook timeouts and retry waits, for tests.
+  alertDelivery?: AlertDeliveryOptions;
   // Called after a scheduled run is recorded on its schedule (tests watch it).
   onScheduledRunFinished?: ScheduledRunFinished;
 };
@@ -246,6 +249,16 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     files: requestFiles,
     logger,
   });
+  const alerts = new ScheduleAlerts({
+    db: opts.db.db,
+    keyring: opts.keyring,
+    netGuard: guard,
+    mailer,
+    publicUrl: env.RUNVEY_PUBLIC_URL,
+    now: clock,
+    logger,
+    ...(opts.alertDelivery ? { delivery: opts.alertDelivery } : {}),
+  });
   scheduler = new Scheduler({
     db: opts.db.db,
     runs,
@@ -253,7 +266,10 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     tickSeconds: env.RUNVEY_SCHEDULER_TICK_SECONDS,
     missedAfterSeconds: env.RUNVEY_SCHEDULE_MISSED_AFTER_SECONDS,
     logger,
-    ...(opts.onScheduledRunFinished ? { onRunFinished: opts.onScheduledRunFinished } : {}),
+    onRunFinished: async (schedule, run, failuresBefore) => {
+      await alerts.runFinished(schedule, run, failuresBefore);
+      await opts.onScheduledRunFinished?.(schedule, run, failuresBefore);
+    },
   });
   api.use(
     runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
@@ -308,6 +324,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.use('/api', api);
   // Started by index.ts when RUNVEY_SCHEDULER is on; tests drive its tick themselves.
   app.locals.scheduler = scheduler;
+  app.locals.alerts = alerts;
   app.locals.runs = runs;
   // The API router, for the test that every route is in the permission table.
   app.locals.apiRouter = api;

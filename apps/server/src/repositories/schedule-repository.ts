@@ -63,6 +63,19 @@ export class ScheduleRepository extends WorkspaceRepository<typeof schedules> {
     );
   }
 
+  // Whether its alerts last said failing or ok. Not an edit: updated_at stays.
+  async setAlertState(id: string, state: ScheduleRow['alertState']): Promise<void> {
+    await this.update(id, { alertState: state } as RowPatch<typeof schedules>);
+  }
+
+  // A deleted alert channel drops out of every schedule that listed it.
+  async removeChannel(channelId: string): Promise<void> {
+    await this.db
+      .update(schedules)
+      .set({ notifyChannelIds: sql`array_remove(${schedules.notifyChannelIds}, ${channelId})` })
+      .where(this.scope(sql`${channelId} = any(${schedules.notifyChannelIds})`));
+  }
+
   // After a run of the schedule: its last result and, for timetable runs, its failure count.
   async recordRun(
     id: string,
