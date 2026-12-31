@@ -93,6 +93,52 @@ describe('test library', () => {
     expect(legacy?.name).toBe('GET /legacy');
   });
 
+  // POST and PUT tests start with a body: the spec's example, or a sample from its schema.
+  it('a test from an endpoint with a body starts with its example or a sample', async () => {
+    const BODIES = `openapi: 3.0.3
+info: { title: Shop, version: '1' }
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: integer, readOnly: true }
+                item: { type: string }
+                quantity: { type: integer, minimum: 1 }
+                status: { type: string, enum: [placed, paid] }
+      responses: { '201': { description: created } }
+  /orders/{orderId}:
+    put:
+      operationId: replaceOrder
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+            examples:
+              paid: { summary: A paid order, value: { item: lamp, status: paid } }
+      responses: { '200': { description: ok } }
+`;
+    await owner.post('/api/imports').send({ content: BODIES }).expect(201);
+    const list = (await owner.get('/api/apis').expect(200)).body.apis as Array<{
+      id: string;
+      path: string;
+    }>;
+    const idOf = (path: string) => list.find((a) => a.path === path)?.id as string;
+    const [post, put] = await fromApis([idOf('/orders'), idOf('/orders/{orderId}')]);
+    const bodyOf = async (id: string | undefined) =>
+      JSON.parse((await owner.get(`/api/test-cases/${id}`).expect(200)).body.request.body);
+    expect(await bodyOf(post?.id)).toEqual({ item: 'string', quantity: 1, status: 'placed' });
+    // A named example is unwrapped to its value.
+    expect(await bodyOf(put?.id)).toEqual({ item: 'lamp', status: 'paid' });
+    const endpoint = (await owner.get(`/api/apis/${idOf('/orders/{orderId}')}`).expect(200)).body;
+    expect(endpoint.requestBody.example).toEqual({ item: 'lamp', status: 'paid' });
+  });
+
   it('optional query parameters without an example are left out of a new test', async () => {
     const [summary] = await fromApis([apiIds['GET /pets/{petId}'] as string]);
     const tc = (await owner.get(`/api/test-cases/${summary?.id}`).expect(200)).body;

@@ -26,6 +26,7 @@ import type {
   WorkflowVersion,
   WorkflowVersions,
 } from '@runvey/contracts';
+import { requestBodyText } from '@runvey/contracts';
 import type { Db } from '../db/client.ts';
 import { badRequest, conflict, notFound, preconditionFailed } from '../errors.ts';
 import { DefinitionRepository, type DefinitionRow } from '../repositories/definition-repository.ts';
@@ -198,7 +199,16 @@ export function requestFromEndpoint(def: DefinitionRow): RequestSpec {
   if (def.requestBody?.contentType && !hasContentType) {
     headers['Content-Type'] = def.requestBody.contentType;
   }
-  return { method: def.method, url: def.path, pathParams, query, headers };
+  // The spec's example body, or a sample built from its schema, so a POST or PUT doesn't start empty.
+  const body = requestBodyText(def.requestBody);
+  return {
+    method: def.method,
+    url: def.path,
+    pathParams,
+    query,
+    headers,
+    ...(body === undefined ? {} : { body }),
+  };
 }
 
 // For re-import previews: the test cases and workflows that use each endpoint.

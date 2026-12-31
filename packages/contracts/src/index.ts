@@ -126,6 +126,7 @@ export {
   SaveRecordingSecretsRequest,
   StartRecordingRequest,
 } from './recordings.ts';
+export { requestBodyText, sampleFromSchema } from './request-body-sample.ts';
 export {
   FormField,
   FormFile,

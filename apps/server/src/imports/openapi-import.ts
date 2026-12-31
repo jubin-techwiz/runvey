@@ -69,6 +69,16 @@ function toParameters(list: unknown[]): ApiParameter[] {
   return out;
 }
 
+// OpenAPI 3's named examples ({name: {summary, value}}): the first one's value. An example kept
+// only at an external URL isn't fetched.
+function firstExample(examples: unknown): unknown {
+  for (const entry of Object.values(obj(examples))) {
+    const value = obj(entry).value;
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
 function toRequestBody(op: Obj, params: unknown[]): ApiRequestBody | null {
   const body = obj(op.requestBody);
   const content = obj(body.content);
@@ -80,7 +90,7 @@ function toRequestBody(op: Obj, params: unknown[]): ApiRequestBody | null {
       required: body.required === true,
       contentType: type,
       schema: orNull(media.schema),
-      example: orNull(media.example ?? media.examples),
+      example: orNull(media.example ?? firstExample(media.examples)),
     };
   }
   const bodyParam = params.map(obj).find((p) => p.in === 'body');
@@ -131,7 +141,9 @@ function toResponses(raw: unknown): ApiResponse[] {
         contentType: type,
         schema: orNull(type ? media.schema : def.schema),
         example: orNull(
-          type ? (media.example ?? media.examples) : obj(def.examples)['application/json'],
+          type
+            ? (media.example ?? firstExample(media.examples))
+            : obj(def.examples)['application/json'],
         ),
       };
     });
