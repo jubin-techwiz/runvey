@@ -51,9 +51,9 @@ export const runStep = (over: Record<string, unknown> = {}) => ({
 });
 
 export const runDetail = (over: Record<string, unknown> = {}, steps: unknown[] = []) => ({
+  resume: null,
+  resumedFrom: null,
   ...runSummary(over),
   steps,
   children: [],
-  resume: null,
-  resumedFrom: null,
 });

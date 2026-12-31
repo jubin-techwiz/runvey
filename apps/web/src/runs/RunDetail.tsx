@@ -1,8 +1,17 @@
 import { OkResponse, type Run } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, Copy, MonitorPlay, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ChevronRight,
+  Copy,
+  History,
+  MonitorPlay,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Trash2,
+} from 'lucide-react';
+import { useId, useState } from 'react';
 import { api } from '@/api/client.ts';
 import { testQuery, useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
@@ -34,10 +43,11 @@ import {
   DialogTitle,
 } from '@/ui/dialog.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
 import { RunConfirmDialog } from './RunConfirmDialog.tsx';
 import { findItem, firstFailing, RunTimeline, timelineOf } from './RunTimeline.tsx';
 import { StepDetail } from './StepDetail.tsx';
-import { startRun } from './start-run.ts';
+import { resumeRun, startRun } from './start-run.ts';
 import { RunStatus } from './status.tsx';
 import { useRunStream } from './use-run-stream.ts';
 
@@ -124,6 +134,38 @@ export function RunDetail({ run: stored }: { run: Run }) {
             ),
         },
       );
+      if (runId) {
+        void queryClient.invalidateQueries({ queryKey: ['runs', workspaceId] });
+        await navigate({ to: '/runs/$runId', params: { runId } });
+      }
+    } catch (err) {
+      setFailure(formErrorMessage(err));
+    }
+  };
+
+  // Continuing from the failed step: on the environment the run used, production confirmed first.
+  const resume = run.resume;
+  const resumeAt = resume?.available ? resume.stepIndex : (run.failure?.stepIndex ?? 0);
+  const reasonId = useId();
+  const resumeFromFailed = async () => {
+    if (!resume?.available) return;
+    setFailure(null);
+    const at =
+      stored.steps.find((s) => s.index === run.failure?.stepIndex)?.request ?? firstRequest;
+    try {
+      const runId = await resumeRun(run.id, {
+        workspaceId,
+        protected: recorded?.protected ?? false,
+        confirm: () =>
+          new Promise<boolean>((answer) =>
+            setAsking({
+              environment: { name: recorded?.name ?? 'production' },
+              method: at?.method ?? '',
+              url: at?.url ?? run.refName,
+              answer,
+            }),
+          ),
+      });
       if (runId) {
         void queryClient.invalidateQueries({ queryKey: ['runs', workspaceId] });
         await navigate({ to: '/runs/$runId', params: { runId } });
@@ -254,8 +296,31 @@ export function RunDetail({ run: stored }: { run: Run }) {
                 Cancel run
               </Button>
             ) : null}
+            {canWrite && !live && resume ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    aria-disabled={!resume.available}
+                    aria-describedby={resume.available ? undefined : reasonId}
+                    className={resume.available ? undefined : 'cursor-not-allowed opacity-50'}
+                    onClick={(e) => {
+                      if (!resume.available) e.preventDefault();
+                      else void resumeFromFailed();
+                    }}
+                  >
+                    <History aria-hidden="true" />
+                    Re-run from step {resumeAt + 1}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  {resume.available
+                    ? `Starts at step ${resumeAt + 1} with the values earlier steps extracted in this run. Earlier steps are not sent again.`
+                    : resume.reason}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
             {canWrite && !live ? (
-              <Button onClick={onRerun}>
+              <Button variant={resume ? 'outline' : 'default'} onClick={onRerun}>
                 <RotateCcw aria-hidden="true" />
                 Re-run
               </Button>
@@ -275,6 +340,28 @@ export function RunDetail({ run: stored }: { run: Run }) {
             ) : null}
           </div>
         </div>
+        {run.resumedFrom ? (
+          <p className="flex items-center gap-1.5 text-sm">
+            <History aria-hidden="true" className="size-4 text-info" />
+            <span>
+              Continued from{' '}
+              <Link
+                to="/runs/$runId"
+                params={{ runId: run.resumedFrom.runId }}
+                className="underline-offset-2 hover:underline"
+              >
+                run #{run.resumedFrom.runNumber}
+              </Link>{' '}
+              at step {run.resumedFrom.stepIndex + 1}
+            </span>
+          </p>
+        ) : null}
+        {canWrite && !live && resume && !resume.available ? (
+          <p id={reasonId} className="rounded-md border border-warning px-3 py-2 text-sm">
+            <strong className="font-semibold">Can't re-run from step {resumeAt + 1}.</strong>{' '}
+            <span>{resume.reason}</span>
+          </p>
+        ) : null}
         {run.failure ? (
           <p className="text-sm">
             {`Failed at Step ${run.failure.stepIndex + 1} › ${where}: ${run.failure.message}`}

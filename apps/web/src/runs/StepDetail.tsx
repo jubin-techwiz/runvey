@@ -1,4 +1,5 @@
 import type { Run, RunStep } from '@runvey/contracts';
+import { Link } from '@tanstack/react-router';
 import { ResponseViewer } from '@/apis/ResponseViewer.tsx';
 import { formatBytes, formatDuration } from '@/lib/format.ts';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
@@ -52,7 +53,10 @@ export function StepDetail({
     <section aria-label={label} className="grid min-w-0 content-start gap-3">
       <div className="grid gap-1">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <RunStatus status={step.disabled ? 'off' : step.status} iconOnly />
+          <RunStatus
+            status={step.disabled ? 'off' : step.reused ? 'reused' : step.status}
+            iconOnly
+          />
           {label}
         </h2>
         {step.request ? (
@@ -62,6 +66,19 @@ export function StepDetail({
           </p>
         ) : null}
         {step.error ? <p className="text-sm text-warning">{step.error}</p> : null}
+        {step.reused ? (
+          <p className="text-sm">
+            Reused from{' '}
+            <Link
+              to="/runs/$runId"
+              params={{ runId: step.reused.runId }}
+              className="underline-offset-2 hover:underline"
+            >
+              run #{step.reused.runNumber}
+            </Link>
+            . This step wasn't sent again; its extracted values came from that run.
+          </p>
+        ) : null}
       </div>
       {step.type === 'browser' && step.browser && browser ? (
         <BrowserStepDetail step={step} result={step.browser} {...browser} />

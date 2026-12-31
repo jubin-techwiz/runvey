@@ -6,6 +6,7 @@ import {
   CircleOff,
   CircleX,
   Clock,
+  History,
   LoaderCircle,
   type LucideIcon,
   TriangleAlert,
@@ -15,7 +16,8 @@ import { cn } from '@/lib/utils.ts';
 // Every status is an icon and a word, never colour alone. Failed (an assertion did not hold) is
 // red with a crossed circle; Error (it could not run) is amber with a triangle. "Off" is a
 // disabled step, which is not the same as one skipped after a failure.
-export type ShownStatus = RunStatusValue | StepStatus | 'off';
+// "Reused" is a step a continued run took from the run it continued, without sending it again.
+export type ShownStatus = RunStatusValue | StepStatus | 'off' | 'reused';
 
 const STATUS: Record<ShownStatus, { label: string; icon: LucideIcon; tone: string }> = {
   queued: { label: 'Queued', icon: Clock, tone: 'text-muted-text' },
@@ -26,6 +28,7 @@ const STATUS: Record<ShownStatus, { label: string; icon: LucideIcon; tone: strin
   cancelled: { label: 'Cancelled', icon: Ban, tone: 'text-muted-text' },
   skipped: { label: 'Skipped', icon: CircleDashed, tone: 'text-muted-text' },
   off: { label: 'Off', icon: CircleOff, tone: 'text-muted-text' },
+  reused: { label: 'Reused', icon: History, tone: 'text-info' },
 };
 
 export const statusLabel = (status: ShownStatus): string => STATUS[status].label;
