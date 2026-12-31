@@ -60,6 +60,11 @@ export class RequestFileService {
     data: Buffer;
     userId: string | null;
   }): Promise<RequestFile> {
+    // A repeated query parameter or header can arrive as an array; only a single string is used.
+    if (typeof input.filename !== 'string')
+      throw new HttpError(400, 'VALIDATION_FAILED', 'Give the file one name.');
+    if (input.contentType !== undefined && typeof input.contentType !== 'string')
+      throw new HttpError(400, 'VALIDATION_FAILED', 'Give the file one type.');
     if (input.data.length > this.maxBytes) {
       throw new HttpError(413, 'PAYLOAD_TOO_LARGE', tooLargeMessage(this.maxBytes));
     }

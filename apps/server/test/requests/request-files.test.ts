@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { sql } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { RequestFileService } from '../../src/services/request-file-service.ts';
+import { RequestFileService } from '../../src/services/request-file-service.ts';
 import { echoUpload, type UploadEcho } from '../fixtures/upload-echo.ts';
 import {
   type AuthTestApp,
@@ -70,6 +70,17 @@ describe('request files', () => {
     expect(blobs.data.get(`${ws}/request-file/${res.body.id}`)?.toString()).toBe('hello');
     const got = await owner.get(`/api/request-files/${res.body.id}`).expect(200);
     expect(got.body).toEqual(res.body);
+  });
+
+  // A repeated query parameter or header arrives as an array; it must be refused, never used.
+  it('a repeated file name is refused', async () => {
+    await setUp();
+    const res = await owner
+      .post('/api/request-files?filename=a.txt&filename=b.txt')
+      .set('Content-Type', 'text/plain')
+      .send(Buffer.from('x'))
+      .expect(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
   });
 
   it('a file name is required', async () => {
@@ -188,5 +199,24 @@ describe('request files', () => {
     // Restoring version 1 still sends the file.
     await owner.post(`/api/workflows/${wf}/versions/1/restore`).send({}).expect(200);
     expect(blobs.data.has(`${ws}/request-file/${kept.id}`)).toBe(true);
+  });
+});
+
+describe('RequestFileService.upload', () => {
+  it('the service refuses a file name or type that is not a single string', async () => {
+    const files = new RequestFileService(null as never, new MemoryBlobStore(), { maxBytes: 10 });
+    const data = Buffer.from('x');
+    for (const bad of [
+      { filename: ['a.txt', 'b.txt'], contentType: 'text/plain' },
+      { filename: 'a.txt', contentType: ['text/plain', 'text/html'] },
+    ]) {
+      await expect(
+        files.upload({
+          ...(bad as unknown as { filename: string; contentType: string }),
+          data,
+          userId: null,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
   });
 });
