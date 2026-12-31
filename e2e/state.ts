@@ -15,6 +15,9 @@ export type RunState = {
   runId?: string;
   // Left by the M3a journey: a passed run with a browser step and its screenshot.
   browserRunId?: string;
+  // Left by the M3b journey: the workflow it edited and restored, and the run resumed from step 2.
+  workflowId?: string;
+  resumedRunId?: string;
 };
 
 export function readState(): RunState {

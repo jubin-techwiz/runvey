@@ -22,6 +22,12 @@ Runvey uses these words, and only these, in its interface and documentation.
 | **Live view** | The picture of a remote browser, streamed while it works: read-only for a run, and driven with your mouse and keyboard while recording. |
 | **Screenshot** | A picture of the page a browser step took: when an action fails, when the step passes, or after every action, as its settings say. |
 | **API workflow** | A workflow of API calls made from the calls a browser flow's pages sent, reviewed in a draft before it is created. |
+| **Canvas** | A workflow's steps drawn as boxes joined by lines, beside the List view of the same steps. Drawing a line from one box to another sets the order; each box's menu can also move it up or down. |
+| **Version** | A numbered copy of a workflow, kept each time a save changes it, with who saved it, when, and what changed. The workflow's History tab lists them and compares any one with the current version. |
+| **Restore** | Making an earlier version of a workflow current again. It is saved as a new version, so history only grows. |
+| **Re-run from the failed step** | Running a failed workflow again from the step that failed, with the values the earlier steps extracted in that run, instead of from the start. |
+| **Reused step** | A step a run didn't send again because it was re-run from a later step. It shows the run its values came from. |
+| **Form fields** | A request body sent as `multipart/form-data`: named text fields and uploaded files. |
 | **Environment** | A named set of base URLs, headers, variables and secrets that a run uses. |
 | **Workspace** | A private or shared space that holds tests, runs, APIs, environments and settings, with its own members and roles. |
 | **API** | A description of a service you test, imported from an OpenAPI, Swagger or Postman definition. It lists the service's endpoints. |

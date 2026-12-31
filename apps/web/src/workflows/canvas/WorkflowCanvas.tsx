@@ -144,7 +144,8 @@ export function WorkflowCanvas({
           forceColorMode={resolved}
           ariaLabelConfig={ARIA}
           fitView
-          fitViewOptions={{ maxZoom: 1 }}
+          // Opens at 100% so every box's controls keep their full size; zoom out to see more.
+          fitViewOptions={{ minZoom: 1, maxZoom: 1 }}
           minZoom={0.25}
         >
           <Controls showInteractive={false} />

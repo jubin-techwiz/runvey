@@ -122,18 +122,23 @@ export function StepNode({ data }: NodeProps<StepNodeType>) {
             aria-checked={step.enabled}
             aria-label={`Step ${n} on`}
             onClick={() => ctx.onToggle(index)}
-            className={cn(
-              'nodrag absolute right-2 bottom-2.5 h-4 w-7 rounded-full border border-border transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-              step.enabled ? 'bg-primary' : 'bg-surface',
-            )}
+            // A 24 × 40 px target (WCAG 2.5.8) around a smaller track.
+            className="nodrag group/switch absolute right-1 bottom-1 flex h-6 w-10 items-center justify-center rounded-full outline-none"
           >
             <span
               aria-hidden="true"
               className={cn(
-                'absolute top-0.5 size-2.5 rounded-full bg-background transition-[left]',
-                step.enabled ? 'left-3.5' : 'left-0.5',
+                'relative h-4 w-7 rounded-full border border-border transition-colors group-focus-visible/switch:ring-[3px] group-focus-visible/switch:ring-ring/50',
+                step.enabled ? 'bg-primary' : 'bg-surface',
               )}
-            />
+            >
+              <span
+                className={cn(
+                  'absolute top-0.5 size-2.5 rounded-full bg-background transition-[left]',
+                  step.enabled ? 'left-3.5' : 'left-0.5',
+                )}
+              />
+            </span>
           </button>
         </>
       ) : null}
