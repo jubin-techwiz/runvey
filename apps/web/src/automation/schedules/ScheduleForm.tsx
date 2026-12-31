@@ -32,6 +32,7 @@ import {
 import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
+import { KIND_LABEL, kindOf } from '../alerts/ChannelDialog.tsx';
 import { PRESETS, type PresetId, presetOf, whenWords } from './cron-presets.ts';
 import { KIND_WORD } from './ScheduleList.tsx';
 import { createSchedule, previewSchedule, updateSchedule } from './schedule-api.ts';
@@ -347,7 +348,8 @@ export function ScheduleForm({
                   />
                   {c.name}
                   <span className="text-xs text-muted-text">
-                    {c.type === 'email' ? 'Email' : c.format}
+                    {KIND_LABEL[kindOf(c)]}
+                    {c.enabled ? '' : ' · off'}
                   </span>
                 </label>
               ))}

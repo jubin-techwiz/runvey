@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/EmptyState.tsx';
 import { PageHeader } from '@/components/PageHeader.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
+import { ChannelList } from './alerts/ChannelList.tsx';
 import { ScheduleList } from './schedules/ScheduleList.tsx';
 
 export const AUTOMATION_TABS = ['schedules', 'alerts', 'ci'] as const;
@@ -37,7 +38,7 @@ export function AutomationPage({
           <ScheduleList canWrite={canWrite} />
         </TabsContent>
         <TabsContent value="alerts">
-          <EmptyState icon={Timer} title="Alerts" body="Alert channels come next." />
+          <ChannelList canWrite={canWrite} />
         </TabsContent>
         <TabsContent value="ci">
           <EmptyState icon={Timer} title="CI" body="API tokens come next." />
