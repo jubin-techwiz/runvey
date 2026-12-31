@@ -32,7 +32,11 @@ export const runs = pgTable(
     refName: text('ref_name').notNull(),
     runNumber: integer('run_number').notNull(),
     status: text('status').$type<RunStatus>().notNull(),
-    trigger: text('trigger').$type<'manual'>().notNull().default('manual'),
+    // What started it: a person, a schedule or a CI token (trigger_ref_id: the schedule's or
+    // token's id; trigger_name: its name then, kept after it's renamed or deleted).
+    trigger: text('trigger').$type<'manual' | 'schedule' | 'ci'>().notNull().default('manual'),
+    triggerRefId: text('trigger_ref_id'),
+    triggerName: text('trigger_name'),
     environment: jsonb('environment').$type<RunEnvironment | null>(),
     environmentSource: text('environment_source')
       .$type<'explicit' | 'item' | 'selected' | 'none'>()
@@ -70,6 +74,7 @@ export const runs = pgTable(
     index('runs_workspace_ref').on(t.workspaceId, t.refId),
     index('runs_parent_run_id').on(t.parentRunId),
     index('runs_active').on(t.status).where(sql`${t.status} in ('queued', 'running')`),
+    index('runs_trigger_ref').on(t.workspaceId, t.triggerRefId, t.createdAt.desc()),
   ],
 );
 

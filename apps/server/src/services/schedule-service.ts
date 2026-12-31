@@ -3,6 +3,7 @@ import {
   MAX_SCHEDULES,
   PRODUCTION_CONFIRM,
   type Schedule,
+  type ScheduleEventList,
   type ScheduleList,
   type SchedulePreview,
   type SchedulePreviewQuery,
@@ -13,8 +14,11 @@ import type { AuditSink } from '../auth/audit.ts';
 import { requireWorkspace } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
+import { SCHEDULE_BUSY } from '../execution/scheduler.ts';
 import { EnvironmentRepository } from '../repositories/environment-repository.ts';
+import { RunRepository } from '../repositories/run-repository.ts';
 import {
+  ScheduleEventRepository,
   ScheduleRepository,
   type ScheduleRow,
   type ScheduleValues,
@@ -70,6 +74,8 @@ export function toSchedule(row: ScheduleRow, target: TargetInfo | undefined): Sc
 // next_run_at is always worked out from now, so turning a schedule back on never fires a backlog.
 export class ScheduleService {
   private readonly repo: ScheduleRepository;
+  private readonly events: ScheduleEventRepository;
+  private readonly runs: RunRepository;
   private readonly environments: EnvironmentRepository;
   private readonly testCases: TestCaseRepository;
   private readonly workflows: WorkflowRepository;
@@ -79,6 +85,8 @@ export class ScheduleService {
 
   constructor(deps: { db: Db; keyring: Keyring; audit: AuditSink; now?: () => Date }) {
     this.repo = new ScheduleRepository(deps.db);
+    this.events = new ScheduleEventRepository(deps.db);
+    this.runs = new RunRepository(deps.db);
     this.environments = new EnvironmentRepository(deps.db, new SecretCodec(deps.keyring));
     this.testCases = new TestCaseRepository(deps.db);
     this.workflows = new WorkflowRepository(deps.db);
@@ -201,7 +209,22 @@ export class ScheduleService {
     return toSchedule(row, target);
   }
 
+  async eventsOf(id: string): Promise<ScheduleEventList> {
+    await this.require(id);
+    const rows = await this.events.list(id);
+    return {
+      events: rows.map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        at: e.at.toISOString(),
+        reason: e.reason,
+      })),
+    };
+  }
+
   async delete(id: string): Promise<void> {
+    await this.require(id);
+    if (await this.runs.activeFor(id)) throw conflict(SCHEDULE_BUSY);
     if (!(await this.repo.delete(id))) throw notFound(NOT_FOUND);
     this.record('schedule.deleted', id);
   }

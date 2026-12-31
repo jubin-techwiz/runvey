@@ -62,6 +62,11 @@ const EnvSchema = z.object({
   RUNVEY_RUN_MAX_SECONDS: z.coerce.number().int().min(10).max(86_400).default(1800),
   RUNVEY_MAX_CONCURRENT_RUNS: z.coerce.number().int().min(1).max(32).default(4),
   RUNVEY_RUN_HISTORY_LIMIT: z.coerce.number().int().min(50).max(100_000).default(1000),
+  // Schedules. Off: they don't start by themselves (Run now still works). A run due longer ago
+  // than RUNVEY_SCHEDULE_MISSED_AFTER_SECONDS counts as missed.
+  RUNVEY_SCHEDULER: z.enum(['on', 'off']).default('on'),
+  RUNVEY_SCHEDULER_TICK_SECONDS: z.coerce.number().int().min(1).max(60).default(5),
+  RUNVEY_SCHEDULE_MISSED_AFTER_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
   // The largest file an API request may send, in MB.
   RUNVEY_MAX_REQUEST_FILE_MB: z.coerce.number().int().min(1).max(100).default(10),
   // Versions kept per workflow (the current one is never removed).

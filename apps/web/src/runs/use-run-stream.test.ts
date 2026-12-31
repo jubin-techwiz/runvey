@@ -14,7 +14,7 @@ const summary = (status: string) => ({
   refName: 'Checkout',
   runNumber: 48,
   status,
-  trigger: 'manual',
+  trigger: { type: 'manual', refId: null, name: null },
   environment: null,
   environmentSource: 'none',
   startedAt: '2026-12-27T10:00:00.000Z',

@@ -129,6 +129,14 @@ export const RunEnvironmentRef = z
   .object({ id: z.string(), name: z.string(), protected: z.boolean() })
   .meta({ id: 'RunEnvironmentRef' });
 
+// What started a run: a person (manual), a schedule or a CI token, with its id and name then.
+export const RunTriggerType = z.enum(['manual', 'schedule', 'ci']).meta({ id: 'RunTriggerType' });
+export type RunTriggerType = z.infer<typeof RunTriggerType>;
+export const RunTrigger = z
+  .object({ type: RunTriggerType, refId: z.string().nullable(), name: z.string().nullable() })
+  .meta({ id: 'RunTrigger' });
+export type RunTrigger = z.infer<typeof RunTrigger>;
+
 export const RunSummary = z
   .object({
     id: z.string(),
@@ -137,7 +145,7 @@ export const RunSummary = z
     refName: z.string(),
     runNumber: z.number().int().positive(),
     status: RunStatus,
-    trigger: z.enum(['manual']),
+    trigger: RunTrigger,
     environment: RunEnvironmentRef.nullable(),
     environmentSource: z.enum(['explicit', 'item', 'selected', 'none']),
     startedAt: z.iso.datetime().nullable(),
@@ -268,6 +276,9 @@ export const RunListQuery = z
     status: StatusList.optional(),
     environmentId: Id.optional(),
     refId: Id.optional(),
+    trigger: RunTriggerType.optional(),
+    // The schedule or CI token that started them.
+    triggerRefId: Id.optional(),
     q: z.string().trim().max(200).optional(),
     page: z.coerce.number().int().min(1).max(100_000).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),

@@ -146,3 +146,22 @@ export const SchedulePreview = z
   ])
   .meta({ id: 'SchedulePreview' });
 export type SchedulePreview = z.infer<typeof SchedulePreview>;
+
+// What happened at a due time instead of a run, newest first.
+export const ScheduleEvent = z
+  .object({
+    id: z.string(),
+    kind: z.enum(['skipped', 'missed', 'interrupted']),
+    at: z.iso.datetime(),
+    reason: z.string(),
+  })
+  .meta({ id: 'ScheduleEvent' });
+export type ScheduleEvent = z.infer<typeof ScheduleEvent>;
+
+export const ScheduleEventList = z
+  .object({ events: z.array(ScheduleEvent) })
+  .meta({ id: 'ScheduleEventList' });
+export type ScheduleEventList = z.infer<typeof ScheduleEventList>;
+
+// The most skipped, missed and interrupted entries a schedule keeps.
+export const MAX_SCHEDULE_EVENTS = 20;

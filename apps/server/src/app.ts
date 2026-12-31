@@ -24,6 +24,7 @@ import { HttpError } from './errors.ts';
 import { RequestRunner } from './execution/request-runner.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
+import { type ScheduledRunFinished, Scheduler } from './execution/scheduler.ts';
 import { attachLiveSockets } from './live/live-socket.ts';
 import { RunLiveViews, runLiveSource } from './live/run-live-view.ts';
 import { createLogger } from './logger.ts';
@@ -94,6 +95,10 @@ export type CreateAppOptions = {
   liveEvents?: LiveEventOptions & { keepMs?: number };
   // Where logs go; standard output when omitted. Tests pass a collector.
   logDestination?: DestinationStream;
+  // The scheduler's clock; tests pass a fake one.
+  clock?: () => Date;
+  // Called after a scheduled run is recorded on its schedule (tests watch it).
+  onScheduledRunFinished?: ScheduledRunFinished;
 };
 
 function packageVersion(): string {
@@ -207,7 +212,11 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     opts.liveEvents?.keepMs !== undefined ? { keepMs: opts.liveEvents.keepMs } : {},
   );
   const environments = new EnvironmentService(opts.db.db, opts.keyring, audit);
+  const clock = opts.clock ?? (() => new Date());
+  // Bound below: the scheduler needs the run service, which reports finished runs to it.
+  let scheduler: Scheduler | undefined;
   const runs = new RunService({
+    onFinished: (run) => scheduler?.runFinished(run),
     db: opts.db.db,
     keyring: opts.keyring,
     guard,
@@ -224,6 +233,15 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     captures: new NetworkCaptures(),
     files: requestFiles,
     logger,
+  });
+  scheduler = new Scheduler({
+    db: opts.db.db,
+    runs,
+    now: clock,
+    tickSeconds: env.RUNVEY_SCHEDULER_TICK_SECONDS,
+    missedAfterSeconds: env.RUNVEY_SCHEDULE_MISSED_AFTER_SECONDS,
+    logger,
+    ...(opts.onScheduledRunFinished ? { onRunFinished: opts.onScheduledRunFinished } : {}),
   });
   api.use(
     runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
@@ -261,11 +279,14 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       }),
     }),
   );
-  api.use(schedulesRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
+  api.use(schedulesRouter({ db: opts.db.db, keyring: opts.keyring, audit, scheduler, now: clock }));
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);
+  // Started by index.ts when RUNVEY_SCHEDULER is on; tests drive its tick themselves.
+  app.locals.scheduler = scheduler;
+  app.locals.runs = runs;
   // The API router, for the test that every route is in the permission table.
   app.locals.apiRouter = api;
   // Uploaded request files; index.ts sweeps the unreferenced ones.

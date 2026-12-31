@@ -124,6 +124,8 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /schedules/:id': 'read',
   'PATCH /schedules/:id': 'write',
   'DELETE /schedules/:id': 'write',
+  'POST /schedules/:id/run': 'write',
+  'GET /schedules/:id/events': 'read',
   'GET /home': 'read',
   // Your own last visit, even as a viewer.
   'POST /home/seen': 'read',

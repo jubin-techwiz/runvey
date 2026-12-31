@@ -8,10 +8,7 @@ import { WorkspaceRepository } from './workspace-repository.ts';
 
 type RunTableRow = typeof runs.$inferSelect;
 export type RunRow = RunTableRow & { startedByName: string | null };
-export type NewRunValues = Omit<
-  typeof runs.$inferInsert,
-  'id' | 'workspaceId' | 'createdAt' | 'trigger'
->;
+export type NewRunValues = Omit<typeof runs.$inferInsert, 'id' | 'workspaceId' | 'createdAt'>;
 export type RunPatch = Partial<
   Pick<
     RunTableRow,
@@ -135,6 +132,8 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       query.kind ? eq(runs.kind, query.kind) : undefined,
       query.status?.length ? inArray(runs.status, query.status) : undefined,
       query.environmentId ? sql`${runs.environment}->>'id' = ${query.environmentId}` : undefined,
+      query.trigger ? eq(runs.trigger, query.trigger) : undefined,
+      query.triggerRefId ? eq(runs.triggerRefId, query.triggerRefId) : undefined,
     ];
     if (query.q) {
       const like = likeContains(query.q);
@@ -304,6 +303,47 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       )
       .returning({ n: runs.screenshotCount });
     return rows[0]?.n ?? null;
+  }
+
+  // Whether a schedule or CI token has a run waiting or going (its member runs aside).
+  async activeFor(triggerRefId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        this.scope(
+          eq(runs.triggerRefId, triggerRefId),
+          isNull(runs.parentRunId),
+          inArray(runs.status, ['queued', 'running']),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  // At start-up, in every workspace: the scheduled runs a stopped server left queued or running.
+  async activeScheduled(): Promise<
+    Array<{ workspaceId: string; scheduleId: string; runNumber: number; createdAt: Date }>
+  > {
+    if (currentContext()?.kind !== 'system') {
+      throw new Error('activeScheduled touches every workspace: call it inside asSystem().');
+    }
+    const rows = await this.db
+      .select({
+        workspaceId: runs.workspaceId,
+        scheduleId: runs.triggerRefId,
+        runNumber: runs.runNumber,
+        createdAt: runs.createdAt,
+      })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.trigger, 'schedule'),
+          isNull(runs.parentRunId),
+          inArray(runs.status, ['queued', 'running']),
+        ),
+      );
+    return rows.flatMap((r) => (r.scheduleId ? [{ ...r, scheduleId: r.scheduleId }] : []));
   }
 
   // At start-up: runs left queued or running by a stopped server can never finish.

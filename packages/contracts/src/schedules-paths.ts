@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { OkResponse } from './auth.ts';
 import { errorResponse, json, jsonBody, type Paths } from './openapi-helpers.ts';
+import { StartedRun } from './runs.ts';
 import {
   CreateScheduleRequest,
   Schedule,
+  ScheduleEventList,
   ScheduleList,
   SchedulePreview,
   SchedulePreviewQuery,
@@ -59,6 +61,24 @@ export const schedulesPaths: Paths = {
       description: 'Its runs stay in Runs.',
       requestParams: { path: id },
       responses: { '200': json(OkResponse, 'Deleted'), default: errorResponse },
+    },
+  },
+  '/api/schedules/{id}/run': {
+    post: {
+      tags,
+      summary: 'Run a schedule now',
+      description:
+        'A run labelled with the schedule that never sends an alert. Works on a paused schedule; 409 while it is running.',
+      requestParams: { path: id },
+      responses: { '202': json(StartedRun, 'Queued'), default: errorResponse },
+    },
+  },
+  '/api/schedules/{id}/events': {
+    get: {
+      tags,
+      summary: "A schedule's skipped, missed and interrupted entries, newest first",
+      requestParams: { path: id },
+      responses: { '200': json(ScheduleEventList, 'Entries'), default: errorResponse },
     },
   },
 };

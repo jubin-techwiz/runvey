@@ -7,7 +7,7 @@ export const runSummary = (over: Record<string, unknown> = {}) => ({
   refName: 'Checkout flow',
   runNumber: 48,
   status: 'failed',
-  trigger: 'manual',
+  trigger: { type: 'manual', refId: null, name: null },
   environment: { id: 'e1', name: 'Staging', protected: false },
   environmentSource: 'selected',
   startedAt: '2026-12-27T10:02:00.000Z',

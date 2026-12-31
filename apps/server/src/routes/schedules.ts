@@ -6,7 +6,9 @@ import {
 } from '@runvey/contracts';
 import { type Request, Router } from 'express';
 import type { AuditSink } from '../auth/audit.ts';
+import { requireSignedIn } from '../auth/middleware.ts';
 import type { Db } from '../db/client.ts';
+import type { Scheduler } from '../execution/scheduler.ts';
 import { parseBody } from '../middleware/validate.ts';
 import type { Keyring } from '../security/encryption.ts';
 import { ScheduleService } from '../services/schedule-service.ts';
@@ -18,6 +20,7 @@ export function schedulesRouter(deps: {
   db: Db;
   keyring: Keyring;
   audit: AuditSink;
+  scheduler: Scheduler;
   now?: () => Date;
 }): Router {
   const service = new ScheduleService(deps);
@@ -42,6 +45,14 @@ export function schedulesRouter(deps: {
 
   router.patch('/schedules/:id', async (req, res) => {
     res.json(await service.update(idOf(req), parseBody(UpdateScheduleRequest, req.body)));
+  });
+
+  router.post('/schedules/:id/run', async (req, res) => {
+    res.status(202).json(await deps.scheduler.runNow(idOf(req), requireSignedIn(res).user.id));
+  });
+
+  router.get('/schedules/:id/events', async (req, res) => {
+    res.json(await service.eventsOf(idOf(req)));
   });
 
   router.delete('/schedules/:id', async (req, res) => {
