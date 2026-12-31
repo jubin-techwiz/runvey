@@ -3,6 +3,7 @@ import {
   ApiDefinition,
   ApiList,
   type ApiQuery,
+  ApiTokenList,
   AuthState,
   EnvironmentList,
   HomeSummary,
@@ -191,6 +192,13 @@ export const alertChannelsQuery = (workspaceId: string | null) =>
     queryKey: ['alert-channels', workspaceId],
     queryFn: ({ signal }) =>
       api('GET', '/alert-channels', { schema: AlertChannelList, workspaceId, signal }),
+  });
+
+export const apiTokensQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['api-tokens', workspaceId],
+    queryFn: ({ signal }) =>
+      api('GET', '/api-tokens', { schema: ApiTokenList, workspaceId, signal }),
   });
 
 // tz: minutes east of UTC, so "today" on Home is the browser's day.

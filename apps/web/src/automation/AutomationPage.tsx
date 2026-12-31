@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router';
-import { Plus, Timer } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useCurrentWorkspace } from '@/api/queries.ts';
-import { EmptyState } from '@/components/EmptyState.tsx';
 import { PageHeader } from '@/components/PageHeader.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
 import { ChannelList } from './alerts/ChannelList.tsx';
+import { CiTab } from './ci/CiTab.tsx';
 import { ScheduleList } from './schedules/ScheduleList.tsx';
 
 export const AUTOMATION_TABS = ['schedules', 'alerts', 'ci'] as const;
@@ -41,7 +41,7 @@ export function AutomationPage({
           <ChannelList canWrite={canWrite} />
         </TabsContent>
         <TabsContent value="ci">
-          <EmptyState icon={Timer} title="CI" body="API tokens come next." />
+          <CiTab />
         </TabsContent>
       </Tabs>
     </>
