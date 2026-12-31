@@ -1,4 +1,5 @@
 import type { RunStep } from '@runvey/contracts';
+import { sql } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runInWorkspace } from '../src/context/request-context.ts';
@@ -133,7 +134,12 @@ describe('home', () => {
   });
 
   it('checklist follows what exists', async () => {
-    expect((await summary(0)).checklist).toEqual({ hasApi: false, hasTest: false, hasRun: false });
+    expect((await summary(0)).checklist).toEqual({
+      hasApi: false,
+      hasTest: false,
+      hasRun: false,
+      hasSchedule: false,
+    });
     const sourceId = crypto.randomUUID();
     await t.db.db.insert(apiSources).values({
       id: sourceId,
@@ -153,13 +159,72 @@ describe('home', () => {
       path: '/pets',
       specFingerprint: 'GET:/pets',
     });
-    expect((await summary(0)).checklist).toEqual({ hasApi: true, hasTest: false, hasRun: false });
+    expect((await summary(0)).checklist).toEqual({
+      hasApi: true,
+      hasTest: false,
+      hasRun: false,
+      hasSchedule: false,
+    });
     await owner
       .post('/api/test-cases')
       .send({ name: 'Ping', request: { method: 'GET', url: '/ping' } })
       .expect(201);
     await run(NOW, 'passed');
-    expect((await summary(0)).checklist).toEqual({ hasApi: true, hasTest: true, hasRun: true });
+    expect((await summary(0)).checklist).toEqual({
+      hasApi: true,
+      hasTest: true,
+      hasRun: true,
+      hasSchedule: false,
+    });
+  });
+
+  it('schedule health: failing schedules first, at most 5, and the checklist notes one exists', async () => {
+    const testId = (
+      await owner
+        .post('/api/test-cases')
+        .send({ name: 'Ping', request: { method: 'GET', url: 'https://example.test/ok' } })
+        .expect(201)
+    ).body.id as string;
+    const make = async (name: string, over: Record<string, unknown> = {}) =>
+      (
+        await owner
+          .post('/api/schedules')
+          .send({
+            name,
+            target: { kind: 'test-case', id: testId },
+            cron: '0 9 * * *',
+            timezone: 'UTC',
+            ...over,
+          })
+          .expect(201)
+      ).body.id as string;
+    expect((await summary(0)).schedules).toEqual([]);
+    const ok = await make('A passing one');
+    const bad = await make('B failing one');
+    const worse = await make('C failing more');
+    for (const n of ['D', 'E', 'F']) await make(`${n} quiet`);
+    await t.db.db.execute(
+      sql`update schedules set consecutive_failures = 2, alert_state = 'failing', last_run_status = 'failed' where id = ${bad}`,
+    );
+    await t.db.db.execute(
+      sql`update schedules set consecutive_failures = 5, alert_state = 'failing', last_run_status = 'error' where id = ${worse}`,
+    );
+    await t.db.db.execute(sql`update schedules set last_run_status = 'passed' where id = ${ok}`);
+
+    const home = await summary(0);
+    expect(home.checklist.hasSchedule).toBe(true);
+    expect(home.schedules).toHaveLength(5);
+    expect(home.schedules.slice(0, 2)).toEqual([
+      expect.objectContaining({
+        id: worse,
+        name: 'C failing more',
+        consecutiveFailures: 5,
+        lastStatus: 'error',
+        enabled: true,
+      }),
+      expect.objectContaining({ id: bad, consecutiveFailures: 2, lastStatus: 'failed' }),
+    ]);
+    expect(home.schedules[0]?.nextRunAt).toMatch(/T09:00:00.000Z$/);
   });
 
   it('slowest endpoints take the longest response per method and path', async () => {

@@ -45,6 +45,21 @@ export class ScheduleRepository extends WorkspaceRepository<typeof schedules> {
     return this.update(id, { ...patch, updatedAt: new Date() } as RowPatch<typeof schedules>);
   }
 
+  // For Home: failing schedules first (most failures in a row), then enabled ones by next run.
+  health(limit: number): Promise<ScheduleRow[]> {
+    return this.db
+      .select()
+      .from(schedules)
+      .where(this.scope())
+      .orderBy(
+        desc(schedules.consecutiveFailures),
+        desc(schedules.enabled),
+        sql`${schedules.nextRunAt} asc nulls last`,
+        asc(sql`lower(${schedules.name})`),
+      )
+      .limit(limit);
+  }
+
   async count(): Promise<number> {
     const [row] = await this.db
       .select({ n: sql<number>`count(*)::int` })

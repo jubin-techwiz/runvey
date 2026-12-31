@@ -110,6 +110,55 @@ describe('runs list', () => {
     await owner.get('/api/runs?status=bogus').expect(400);
   });
 
+  it('filters by where a run came from', async () => {
+    await add(
+      'scheduled',
+      {
+        refName: 'Login works',
+        status: 'passed',
+        trigger: 'schedule',
+        triggerRefId: 'sch-1',
+        triggerName: 'Nightly smoke',
+      },
+      80,
+    );
+    await add(
+      'other-schedule',
+      {
+        refName: 'Login works',
+        status: 'passed',
+        trigger: 'schedule',
+        triggerRefId: 'sch-2',
+        triggerName: 'Hourly',
+      },
+      80,
+    );
+    await add(
+      'ci',
+      {
+        refName: 'Login works',
+        status: 'passed',
+        trigger: 'ci',
+        triggerRefId: 'tok-1',
+        triggerName: 'Pipeline',
+      },
+      80,
+    );
+    expect(await ids('?trigger=schedule')).toEqual([id('other-schedule'), id('scheduled')]);
+    expect(await ids('?trigger=schedule&triggerRefId=sch-1')).toEqual([id('scheduled')]);
+    expect(await ids('?trigger=ci')).toEqual([id('ci')]);
+    expect(await ids('?trigger=manual')).toEqual([id('nightly'), id('checkout'), id('login')]);
+    await owner.get('/api/runs?trigger=cron').expect(400);
+    const list = (await owner.get('/api/runs?trigger=manual').expect(200)).body.runs;
+    expect(list[0].trigger).toEqual({ type: 'manual', refId: null, name: null });
+    const scheduled = (await owner.get('/api/runs?triggerRefId=sch-1').expect(200)).body.runs;
+    expect(scheduled[0].trigger).toEqual({
+      type: 'schedule',
+      refId: 'sch-1',
+      name: 'Nightly smoke',
+    });
+  });
+
   it('suite children are grouped under their suite', async () => {
     expect(await ids()).not.toContain(id('member'));
     expect(await ids('?q=login')).toEqual([id('login')]);

@@ -343,7 +343,25 @@ export const HomeSummary = z
     slowestEndpoints: z
       .array(z.object({ method: z.string(), path: z.string(), maxMs: z.number().int() }))
       .max(5),
-    checklist: z.object({ hasApi: z.boolean(), hasTest: z.boolean(), hasRun: z.boolean() }),
+    checklist: z.object({
+      hasApi: z.boolean(),
+      hasTest: z.boolean(),
+      hasRun: z.boolean(),
+      hasSchedule: z.boolean(),
+    }),
+    // Schedule health: failing ones first (most failures in a row), then the next to run. At most 5.
+    schedules: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          enabled: z.boolean(),
+          nextRunAt: z.iso.datetime().nullable(),
+          lastStatus: RunStatus.nullable(),
+          consecutiveFailures: z.number().int().nonnegative(),
+        }),
+      )
+      .max(5),
   })
   .meta({ id: 'HomeSummary' });
 export type HomeSummary = z.infer<typeof HomeSummary>;

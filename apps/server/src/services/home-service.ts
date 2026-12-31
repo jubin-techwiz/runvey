@@ -4,11 +4,13 @@ import { toRunSummary } from '../execution/run-service.ts';
 import { LibraryRepository } from '../repositories/library-repository.ts';
 import { PreferenceRepository } from '../repositories/preference-repository.ts';
 import { type DayTotals, RunRepository } from '../repositories/run-repository.ts';
+import { ScheduleRepository } from '../repositories/schedule-repository.ts';
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 14;
 const LIST = 10;
 const SLOWEST = 5;
+const SCHEDULES = 5;
 
 type Totals = HomeSummary['totals'];
 
@@ -59,11 +61,13 @@ export class HomeService {
   private readonly runs: RunRepository;
   private readonly preferences: PreferenceRepository;
   private readonly library: LibraryRepository;
+  private readonly schedules: ScheduleRepository;
 
   constructor(db: Db) {
     this.runs = new RunRepository(db);
     this.preferences = new PreferenceRepository(db);
     this.library = new LibraryRepository(db);
+    this.schedules = new ScheduleRepository(db);
   }
 
   async summary(userId: string, tz: number, now = Date.now()): Promise<HomeSummary> {
@@ -98,10 +102,11 @@ export class HomeService {
         slowest.set(key, { method: s.method, path, maxMs: s.maxMs });
     }
 
-    const [failures, recent, checklist] = await Promise.all([
+    const [failures, recent, checklist, schedules] = await Promise.all([
       this.runs.failuresSince(since, LIST),
       this.runs.page({ page: 1, pageSize: LIST, sort: 'when', order: 'desc' }),
       this.library.checklist(),
+      this.schedules.health(SCHEDULES),
     ]);
     return {
       since: since.toISOString(),
@@ -112,6 +117,14 @@ export class HomeService {
       recent: recent.rows.map(toRunSummary),
       slowestEndpoints: [...slowest.values()].sort((a, b) => b.maxMs - a.maxMs).slice(0, SLOWEST),
       checklist,
+      schedules: schedules.map((r) => ({
+        id: r.id,
+        name: r.name,
+        enabled: r.enabled,
+        nextRunAt: r.nextRunAt?.toISOString() ?? null,
+        lastStatus: r.lastRunStatus,
+        consecutiveFailures: r.consecutiveFailures,
+      })),
     };
   }
 

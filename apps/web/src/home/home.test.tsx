@@ -41,7 +41,8 @@ const home = (over: object = {}) => ({
     }),
   ],
   slowestEndpoints: [{ method: 'POST', path: '/payments', maxMs: 2800 }],
-  checklist: { hasApi: true, hasTest: true, hasRun: true },
+  checklist: { hasApi: true, hasTest: true, hasRun: true, hasSchedule: true },
+  schedules: [],
   ...over,
 });
 
@@ -83,7 +84,9 @@ describe('Home', () => {
   it('checklist follows progress and hides when done', async () => {
     installFakeApi({
       'GET /api/home': () => ({
-        body: home({ checklist: { hasApi: true, hasTest: false, hasRun: false } }),
+        body: home({
+          checklist: { hasApi: true, hasTest: false, hasRun: false, hasSchedule: false },
+        }),
       }),
     });
     await renderApp('/');
