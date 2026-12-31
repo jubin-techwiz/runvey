@@ -3,6 +3,7 @@
 export * from './alert-channels.ts';
 export * from './api-definitions.ts';
 export * from './api-sources.ts';
+export * from './api-tokens.ts';
 export * from './environments.ts';
 export * from './instance.ts';
 export * from './invitations.ts';

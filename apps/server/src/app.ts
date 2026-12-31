@@ -7,6 +7,7 @@ import { pinoHttp } from 'pino-http';
 import { type AlertDeliveryOptions, ScheduleAlerts } from './alerts/alerting.ts';
 import { type Mailer, noMailer, smtpMailer } from './alerts/mailer.ts';
 import { PreviewRunner } from './api-draft/preview-run.ts';
+import { tokenAuth } from './auth/api-tokens.ts';
 import { type AuditSink, logAuditSink } from './auth/audit.ts';
 import { LoginThrottle } from './auth/login-throttle.ts';
 import { authenticate, originCheck } from './auth/middleware.ts';
@@ -44,6 +45,7 @@ import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
 import { alertChannelsRouter } from './routes/alert-channels.ts';
 import { apiDraftsRouter } from './routes/api-drafts.ts';
+import { apiTokensRouter } from './routes/api-tokens.ts';
 import { authRouter } from './routes/auth.ts';
 import { catalogRouter } from './routes/catalog.ts';
 import { environmentsRouter } from './routes/environments.ts';
@@ -188,6 +190,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(readyRouter({ db: opts.db, browsers: browserPool }));
   api.use(openApiRouter({ version }));
   api.use(authenticate(sessions));
+  // Bearer tokens, on /api/ci only; the scheduler's clock decides expiry (tests pass a fake one).
+  api.use(tokenAuth({ db: opts.db.db, ...(opts.clock ? { now: opts.clock } : {}) }));
   const directory = new WorkspaceDirectory(opts.db.db);
   api.use(
     authorize({
@@ -318,6 +322,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       now: clock,
     }),
   );
+  api.use(apiTokensRouter({ db: opts.db.db, audit, now: clock }));
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);

@@ -13,7 +13,9 @@ import type { WorkspaceRole } from '@runvey/contracts';
 // event emitters fire from I/O; re-enter with runInContext() there.
 
 export type Actor =
-  { kind: 'user'; userId: string; name: string } | { kind: 'system'; name: string };
+  | { kind: 'user'; userId: string; name: string }
+  | { kind: 'token'; tokenId: string; name: string }
+  | { kind: 'system'; name: string };
 
 export type WorkspaceContext = {
   kind: 'workspace';
