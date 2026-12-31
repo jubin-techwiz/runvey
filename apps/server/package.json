@@ -18,6 +18,7 @@
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",
     "@runvey/contracts": "workspace:*",
+    "croner": "11.2.1",
     "drizzle-orm": "0.45.4",
     "express": "5.3.0",
     "express-rate-limit": "8.7.6",

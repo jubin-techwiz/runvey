@@ -8,6 +8,7 @@ import { errorResponse } from './openapi-helpers.ts';
 import { recordingsPaths } from './recordings-paths.ts';
 import { requestFilesPaths } from './request-files-paths.ts';
 import { runsPaths } from './runs-paths.ts';
+import { schedulesPaths } from './schedules-paths.ts';
 import { testsPaths } from './tests-paths.ts';
 import { workspacesPaths } from './workspaces-paths.ts';
 
@@ -27,6 +28,7 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...runsPaths,
       ...recordingsPaths,
       ...apiDraftsPaths,
+      ...schedulesPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',

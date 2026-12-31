@@ -8,6 +8,7 @@ export * from './invitations.ts';
 export * from './memberships.ts';
 export * from './request-files.ts';
 export * from './runs.ts';
+export * from './schedules.ts';
 export * from './sessions.ts';
 export * from './tests.ts';
 export * from './users.ts';

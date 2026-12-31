@@ -156,6 +156,21 @@ export {
   StepType,
 } from './runs.ts';
 export {
+  CreateScheduleRequest,
+  MAX_SCHEDULES,
+  NotifyOn,
+  Schedule,
+  ScheduleAlertState,
+  ScheduleCatchUp,
+  ScheduleList,
+  ScheduleNotify,
+  ScheduleOverlap,
+  SchedulePreview,
+  SchedulePreviewQuery,
+  ScheduleRetention,
+  UpdateScheduleRequest,
+} from './schedules.ts';
+export {
   Assertion,
   AssertionResult,
   BulkDeletedTests,

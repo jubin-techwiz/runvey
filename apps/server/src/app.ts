@@ -45,6 +45,7 @@ import { readyRouter } from './routes/ready.ts';
 import { recordingsRouter } from './routes/recordings.ts';
 import { requestFilesRouter } from './routes/request-files.ts';
 import { type LiveEventOptions, runsRouter } from './routes/runs.ts';
+import { schedulesRouter } from './routes/schedules.ts';
 import { screenshotsRouter } from './routes/screenshots.ts';
 import { testsRouter } from './routes/tests.ts';
 import { tryRouter } from './routes/try.ts';
@@ -260,6 +261,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       }),
     }),
   );
+  api.use(schedulesRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);

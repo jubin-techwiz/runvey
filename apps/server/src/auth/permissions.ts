@@ -118,6 +118,12 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'POST /api-drafts/preview-run': 'write',
   'POST /api-drafts/create': 'write',
   'GET /workspaces/:workspaceId/runs/:runId/events': 'read',
+  'GET /schedules': 'read',
+  'POST /schedules': 'write',
+  'GET /schedules/preview': 'read',
+  'GET /schedules/:id': 'read',
+  'PATCH /schedules/:id': 'write',
+  'DELETE /schedules/:id': 'write',
   'GET /home': 'read',
   // Your own last visit, even as a viewer.
   'POST /home/seen': 'read',
