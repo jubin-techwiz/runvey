@@ -1,18 +1,18 @@
 import type { HomeSummary } from '@runvey/contracts';
 import { Link } from '@tanstack/react-router';
 import { Circle, CircleCheck } from 'lucide-react';
-import { COMING_SOON } from '@/components/ComingSoonAction.tsx';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
 
 const STEPS = [
   { key: 'hasApi', label: 'Import an API', to: '/apis/import' },
   { key: 'hasTest', label: 'Create a test', to: '/tests' },
   { key: 'hasRun', label: 'Run it', to: '/tests' },
+  { key: 'hasSchedule', label: 'Schedule it', to: '/automation/schedules/new' },
 ] as const;
 
-export const checklistDone = (c: HomeSummary['checklist']) => c.hasApi && c.hasTest && c.hasRun;
+export const checklistDone = (c: HomeSummary['checklist']) =>
+  c.hasApi && c.hasTest && c.hasRun && c.hasSchedule;
 
-// The first things to do, until they are done. Scheduling counts once Automation exists.
+// The first things to do, until they are done.
 export function Checklist({ checklist }: { checklist: HomeSummary['checklist'] }) {
   const done = STEPS.filter((s) => checklist[s.key]).length;
   return (
@@ -45,23 +45,6 @@ export function Checklist({ checklist }: { checklist: HomeSummary['checklist'] }
             )}
           </li>
         ))}
-        <li className="flex items-center gap-2">
-          <Circle aria-hidden="true" className="size-4 text-muted-text opacity-50" />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-disabled="true"
-                onClick={(e) => e.preventDefault()}
-                className="cursor-not-allowed text-muted-text"
-              >
-                Schedule it
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{COMING_SOON}</TooltipContent>
-          </Tooltip>
-          <span className="text-xs text-muted-text">Comes with Automation</span>
-        </li>
       </ol>
     </section>
   );

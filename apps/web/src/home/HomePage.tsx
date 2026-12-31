@@ -18,6 +18,7 @@ import { kindLabel } from '@/tests/kind.ts';
 import { Button } from '@/ui/button.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
 import { Checklist, checklistDone } from './Checklist.tsx';
+import { ScheduleHealth } from './ScheduleHealth.tsx';
 import { TrendChart } from './TrendChart.tsx';
 
 // Minutes east of UTC, so the server counts days as this browser does.
@@ -351,6 +352,7 @@ export function HomePage() {
         </div>
         <div className="grid content-start gap-4">
           {checklistDone(h.checklist) ? null : <Checklist checklist={h.checklist} />}
+          <ScheduleHealth schedules={h.schedules} canWrite={canWrite} />
           <Card
             label="Last 14 days"
             action={<span className="text-xs text-muted-text">vs the 14 days before</span>}

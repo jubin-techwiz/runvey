@@ -91,23 +91,85 @@ describe('Home', () => {
     });
     await renderApp('/');
     const list = await within(main()).findByRole('region', { name: 'Getting started' });
-    expect(within(list).getByText('1 of 3 done')).toBeInTheDocument();
+    expect(within(list).getByText('1 of 4 done')).toBeInTheDocument();
     const items = within(list).getAllByRole('listitem');
     expect(within(items[0] as HTMLElement).getByText('Done')).toBeInTheDocument();
     expect(
       within(items[1] as HTMLElement).getByRole('link', { name: 'Create a test' }),
     ).toHaveAttribute('href', '/tests');
-    expect(within(items[3] as HTMLElement).getByText('Schedule it')).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(within(items[3] as HTMLElement).getByText('Comes with Automation')).toBeInTheDocument();
+    expect(
+      within(items[3] as HTMLElement).getByRole('link', { name: 'Schedule it' }),
+    ).toHaveAttribute('href', '/automation/schedules/new');
     // all done: the checklist goes away
     cleanup();
     installFakeApi({ 'GET /api/home': () => ({ body: home() }) });
     await renderApp('/');
     await within(main()).findByRole('region', { name: 'Needs attention' });
     expect(within(main()).queryByRole('region', { name: 'Getting started' })).toBeNull();
+  });
+
+  it('"Schedule it" is ticked once a schedule exists', async () => {
+    installFakeApi({
+      'GET /api/home': () => ({
+        body: home({
+          checklist: { hasApi: true, hasTest: true, hasRun: false, hasSchedule: true },
+        }),
+      }),
+    });
+    await renderApp('/');
+    const list = await within(main()).findByRole('region', { name: 'Getting started' });
+    const items = within(list).getAllByRole('listitem');
+    expect(within(items[3] as HTMLElement).getByText('Done')).toBeInTheDocument();
+    expect(within(list).getByText('3 of 4 done')).toBeInTheDocument();
+  });
+
+  it('the Schedules card lists failing schedules first, with their streak', async () => {
+    installFakeApi({
+      'GET /api/home': () => ({
+        body: home({
+          schedules: [
+            {
+              id: 'sc1',
+              name: 'Nightly smoke',
+              enabled: true,
+              nextRunAt: '2027-01-01T02:00:00.000Z',
+              lastStatus: 'failed',
+              consecutiveFailures: 3,
+            },
+            {
+              id: 'sc2',
+              name: 'Morning API check',
+              enabled: true,
+              nextRunAt: '2027-01-01T09:00:00.000Z',
+              lastStatus: 'passed',
+              consecutiveFailures: 0,
+            },
+          ],
+        }),
+      }),
+    });
+    await renderApp('/');
+    const card = await within(main()).findByRole('region', { name: 'Schedules' });
+    const items = within(card).getAllByRole('listitem');
+    expect(
+      within(items[0] as HTMLElement).getByRole('link', { name: 'Nightly smoke' }),
+    ).toHaveAttribute('href', '/automation/schedules/sc1');
+    expect(within(items[0] as HTMLElement).getByText('3 failed in a row')).toBeInTheDocument();
+    expect(within(items[1] as HTMLElement).getByText('Passed')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'All schedules' })).toHaveAttribute(
+      'href',
+      '/automation',
+    );
+  });
+
+  it('with no schedules, the Schedules card offers one', async () => {
+    installFakeApi({ 'GET /api/home': () => ({ body: home() }) });
+    await renderApp('/');
+    const card = await within(main()).findByRole('region', { name: 'Schedules' });
+    expect(within(card).getByRole('link', { name: 'New schedule' })).toHaveAttribute(
+      'href',
+      '/automation/schedules/new',
+    );
   });
 
   it('trend has a table alternative', async () => {
