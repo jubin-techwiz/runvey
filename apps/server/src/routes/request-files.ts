@@ -23,10 +23,14 @@ export function requestFilesRouter(deps: { files: RequestFileService }): Router 
 
   router.post('/request-files', readFile, async (req, res) => {
     const { filename } = parseBody(UploadRequestFileQuery, req.query);
+    // express.raw gives a Buffer, or nothing for an empty body. Array.isArray is redundant at run
+    // time but is the check static analysis recognises against type confusion.
+    const body: unknown = req.body;
+    const data = Buffer.isBuffer(body) && !Array.isArray(body) ? body : Buffer.alloc(0);
     const file = await deps.files.upload({
       filename,
       contentType: req.headers['content-type'],
-      data: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+      data,
       userId: requireSignedIn(res).user.id,
     });
     res.status(201).json(file);
