@@ -2,6 +2,7 @@ import { OkResponse, type Run } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  ChevronDown,
   ChevronRight,
   Copy,
   History,
@@ -25,6 +26,7 @@ import { LiveView } from '@/live/LiveView.tsx';
 import { formatDateTime } from '@/settings/format.ts';
 import { kindLabel } from '@/tests/kind.ts';
 import { isFinal } from '@/tests/RunResultPanel.tsx';
+import { sourceLabel } from '@/tests/run-line.ts';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,6 +44,12 @@ import {
   DialogFooter,
   DialogTitle,
 } from '@/ui/dialog.tsx';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/ui/dropdown-menu.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
 import { RunConfirmDialog } from './RunConfirmDialog.tsx';
@@ -175,9 +183,19 @@ export function RunDetail({ run: stored }: { run: Run }) {
     }
   };
 
+  // The environment it ran on was deleted: Re-run says so and lets the person pick another.
+  const envDeleted = Boolean(recorded && environments.isSuccess && !known);
+  const rerunLabel = envDeleted
+    ? 'Re-run…'
+    : recorded
+      ? `Re-run on ${recorded.name}`
+      : 'Re-run with no environment';
+  const chooseAnother = () => {
+    setChosen(envDeleted ? '' : (recorded?.id ?? ''));
+    setChoosing(true);
+  };
   const onRerun = () => {
-    // The environment it ran on was deleted: say so, and let the person pick another.
-    if (recorded && environments.isSuccess && !known) return setChoosing(true);
+    if (envDeleted) return chooseAnother();
     // Until the list is in (or if it failed), go by what the run recorded: production still asks,
     // and an environment deleted since answers with the server's error, never "no environment".
     const target = known ?? recorded;
@@ -274,6 +292,9 @@ export function RunDetail({ run: stored }: { run: Run }) {
                 <span className="flex items-center gap-1">
                   · {recorded.name}
                   {recorded.protected ? <ProductionChip /> : null}
+                  {sourceLabel(run.environmentSource, run.kind)
+                    ? ` · ${sourceLabel(run.environmentSource, run.kind)}`
+                    : null}
                 </span>
               ) : null}
               <span>· {facts.join(' · ')}</span>
@@ -320,10 +341,33 @@ export function RunDetail({ run: stored }: { run: Run }) {
               </Tooltip>
             ) : null}
             {canWrite && !live ? (
-              <Button variant={resume ? 'outline' : 'default'} onClick={onRerun}>
-                <RotateCcw aria-hidden="true" />
-                Re-run
-              </Button>
+              <div className="flex">
+                <Button
+                  variant={resume ? 'outline' : 'default'}
+                  className="rounded-r-none"
+                  onClick={onRerun}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  {rerunLabel}
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant={resume ? 'outline' : 'default'}
+                      size="icon"
+                      className="rounded-l-none border-l border-l-background/40"
+                      aria-label="More ways to re-run"
+                    >
+                      <ChevronDown aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={chooseAnother}>
+                      Re-run on another environment…
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             ) : null}
             <Button variant="outline" disabled={!curl} onClick={() => void copy()}>
               <Copy aria-hidden="true" />
@@ -430,7 +474,9 @@ export function RunDetail({ run: stored }: { run: Run }) {
         <DialogContent>
           <DialogTitle>Choose an environment</DialogTitle>
           <DialogDescription>
-            {recorded?.name}, the environment this run used, was deleted. Choose another to run on.
+            {envDeleted
+              ? `${recorded?.name}, the environment this run used, was deleted. Choose another to run on.`
+              : "Choose the environment for this run. The test's own settings don't change."}
           </DialogDescription>
           <FormField label="Environment">
             <NativeSelect value={chosen} onChange={(e) => setChosen(e.currentTarget.value)}>

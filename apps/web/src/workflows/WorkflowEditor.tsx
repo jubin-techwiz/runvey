@@ -95,6 +95,7 @@ export function WorkflowEditor({
   );
   const [selectedId, setSelectedId] = useState<string | null>(workflow.steps[0]?.id ?? null);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState('steps');
   const [failure, setFailure] = useState<string | null>(null);
   // The newer copy someone else saved, while the "Changed elsewhere" dialog is open.
   const [conflict, setConflict] = useState<Workflow | null>(null);
@@ -344,6 +345,16 @@ export function WorkflowEditor({
         running={runner.running}
         onSave={() => void save()}
         onRun={runner.run}
+        {...(settings.environmentId && environments.isPending
+          ? {}
+          : {
+              runOn: {
+                environment,
+                source: settings.environmentId ? 'item' : environment ? 'selected' : 'none',
+                kind: 'workflow',
+                onSettings: () => setTab('settings'),
+              },
+            })}
       />
       <div className="grid gap-3 px-6 py-4">
         <FormAlert message={failure ?? runner.failure} />
@@ -356,7 +367,7 @@ export function WorkflowEditor({
             )}
           />
         ) : null}
-        <Tabs defaultValue="steps">
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList aria-label="Workflow sections">
             <TabsTrigger value="steps">Steps</TabsTrigger>
             <TabsTrigger value="runs">

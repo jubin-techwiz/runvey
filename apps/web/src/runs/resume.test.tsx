@@ -65,7 +65,7 @@ describe('re-run from the failed step', () => {
       'GET /api/runs/r48': () => ({ body: runDetail({ status: 'passed', failure: null }, STEPS) }),
     });
     await renderApp('/runs/r48');
-    await within(main()).findByRole('button', { name: 'Re-run' });
+    await within(main()).findByRole('button', { name: 'Re-run on Staging' });
     expect(within(main()).queryByRole('button', { name: /Re-run from step/ })).toBeNull();
   });
 
