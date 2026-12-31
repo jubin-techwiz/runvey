@@ -26,7 +26,7 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       asChild
       className={cn(
-        '-mb-px inline-flex cursor-pointer select-none items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-text outline-none hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=active]:border-primary data-[state=active]:text-text',
+        '-mb-px inline-flex cursor-pointer select-none items-center whitespace-nowrap gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-text outline-none hover:text-text focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=active]:border-primary data-[state=active]:text-text',
         className,
       )}
       {...props}

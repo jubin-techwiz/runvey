@@ -382,7 +382,7 @@ export function WorkflowEditor({
                 <p className="text-sm text-muted-text">
                   Draw a line from one box to another to set the order, or use a box's menu.
                 </p>
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
                   <div className="grid content-start gap-3">
                     <WorkflowCanvas
                       workflowId={workflow.id}

@@ -170,7 +170,7 @@ export function FormBodyEditor({
                       <span
                         role="progressbar"
                         aria-label={`Uploading ${u.filename}`}
-                        className="block h-1.5 w-full animate-pulse rounded-full bg-accent motion-reduce:animate-none"
+                        className="block h-1.5 w-full animate-pulse rounded-full bg-primary motion-reduce:animate-none"
                       />
                     </td>
                     <td className="px-3 py-2 text-muted-text">Uploading…</td>

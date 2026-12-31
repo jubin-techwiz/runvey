@@ -87,11 +87,11 @@ export function AssertionsEditor({
   const set = (i: number, row: AssertionDraft) =>
     onChange(value.map((r, j) => (j === i ? row : r)));
   return (
-    <div className="grid gap-2">
+    <div className="@container grid gap-2">
       {value.length === 0 ? (
         <p className="text-sm text-muted-text">{emptyText}</p>
       ) : (
-        <div className="hidden grid-cols-[9rem_1fr_9rem_1fr_2.25rem] gap-2 text-xs text-muted-text sm:grid">
+        <div className="hidden grid-cols-[9rem_1fr_9rem_1fr_2.25rem] gap-2 text-xs text-muted-text @xl:grid">
           <span>Check</span>
           <span>JSONPath</span>
           <span>Operator</span>
@@ -106,7 +106,7 @@ export function AssertionsEditor({
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity besides position
             key={i}
-            className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr_9rem_1fr_2.25rem]"
+            className="grid grid-cols-1 gap-2 @xl:grid-cols-[9rem_1fr_9rem_1fr_2.25rem]"
           >
             <NativeSelect
               aria-label={`${rowLabel} ${n} check`}
@@ -127,7 +127,7 @@ export function AssertionsEditor({
                 onChange={(e) => set(i, { ...row, jsonPath: e.currentTarget.value })}
               />
             ) : (
-              <span className="hidden items-center text-sm text-muted-text sm:flex">
+              <span className="hidden items-center text-sm text-muted-text @xl:flex">
                 {row.type === 'contains' ? 'Response body' : '—'}
               </span>
             )}
@@ -156,7 +156,7 @@ export function AssertionsEditor({
                 onChange={(e) => set(i, { ...row, expected: e.currentTarget.value })}
               />
             ) : (
-              <span className="hidden items-center text-sm text-muted-text sm:flex">—</span>
+              <span className="hidden items-center text-sm text-muted-text @xl:flex">—</span>
             )}
             <Button
               type="button"

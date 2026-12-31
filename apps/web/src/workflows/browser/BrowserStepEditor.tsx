@@ -35,13 +35,13 @@ export function BrowserStepEditor({
   const setExtracts = (extracts: BrowserDraft['extracts']) => onChange({ ...value, extracts });
   return (
     <Tabs defaultValue="actions">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <TabsList aria-label="Browser step" className="flex-1">
           <TabsTrigger value="actions">Actions{count(value.actions.length)}</TabsTrigger>
           <TabsTrigger value="extracts">Extract{count(value.extracts.length)}</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
-        <span className="rounded-sm border border-border px-1.5 text-xs text-muted-text">
+        <span className="shrink-0 whitespace-nowrap rounded-sm border border-border px-1.5 text-xs text-muted-text">
           Chromium · 1280×800
         </span>
       </div>

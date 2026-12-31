@@ -147,7 +147,7 @@ function BodyEditor({
               <input
                 type="radio"
                 name={group}
-                className="accent-accent"
+                className="accent-primary"
                 checked={value.bodyMode === mode}
                 onChange={() => choose(mode)}
               />

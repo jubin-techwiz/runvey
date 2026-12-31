@@ -99,7 +99,7 @@ function RunOn({
   const settings = (label: string) => (
     <button
       type="button"
-      className="cursor-pointer text-accent underline-offset-2 hover:underline"
+      className="cursor-pointer font-medium text-text underline underline-offset-2"
       onClick={onSettings}
     >
       {label}

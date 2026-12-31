@@ -215,7 +215,7 @@ export function HistoryTab({
                 variant="outline"
                 size="sm"
                 aria-disabled={blocked || restoring}
-                className={cn(blocked && 'cursor-not-allowed opacity-50')}
+                className={cn(blocked && 'cursor-not-allowed text-muted-text')}
                 onClick={(e) => {
                   if (blocked || restoring) e.preventDefault();
                   else setConfirming(true);

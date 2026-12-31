@@ -321,9 +321,11 @@ export function RunDetail({ run: stored }: { run: Run }) {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
+                    // Unavailable: muted text that still meets AA, not a faded primary button.
+                    variant={resume.available ? 'default' : 'outline'}
                     aria-disabled={!resume.available}
                     aria-describedby={resume.available ? undefined : reasonId}
-                    className={resume.available ? undefined : 'cursor-not-allowed opacity-50'}
+                    className={resume.available ? undefined : 'cursor-not-allowed text-muted-text'}
                     onClick={(e) => {
                       if (!resume.available) e.preventDefault();
                       else void resumeFromFailed();

@@ -36,7 +36,7 @@ export function ExtractRow({
   };
   return (
     <li className="grid gap-3 rounded-md border border-border p-3">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+      <div className="grid gap-3 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @md:items-end">
         <FormField
           label={label('variable')}
           hint={lastValue !== undefined ? `Last run: ${lastValue}` : undefined}
@@ -67,7 +67,7 @@ export function ExtractRow({
           </Button>
         ) : null}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @md:grid-cols-2">
         {e.source === 'response' ? (
           <>
             <FormField
