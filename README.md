@@ -7,7 +7,7 @@
 
 Runvey is a self-hosted, open-source tool for end-to-end testing of APIs and the browser flows around them, with AI help.
 
-> **Status:** early development, not ready for use yet. What works now: import an API from an OpenAPI, Swagger or Postman definition, browse and try its endpoints, build test cases, workflows and suites, run them against an environment with live progress, and see exactly why a run failed. Record a flow in a live browser, run it as a browser step with screenshots and self-healing selectors, and turn the API calls behind it into an API workflow. Edit a workflow on a canvas, compare and restore its earlier versions, re-run a failed workflow from its failed step, and send files in API requests. Schedules and AI help come later.
+> **Status:** early development, not ready for use yet. What works now: import an API from an OpenAPI, Swagger or Postman definition, browse and try its endpoints, build test cases, workflows and suites, run them against an environment with live progress, and see exactly why a run failed. Record a flow in a live browser, run it as a browser step with screenshots and self-healing selectors, and turn the API calls behind it into an API workflow. Edit a workflow on a canvas, compare and restore its earlier versions, re-run a failed workflow from its failed step, and send files in API requests. Run tests on a schedule with alerts to Slack, Microsoft Teams, a webhook or email, and start runs from CI with an API token. AI help comes later.
 
 ## Quick start
 

@@ -9,7 +9,8 @@ import {
 import { readState } from './state.ts';
 
 // Pages with an id, filled from what the journeys left: the imported API, the M2 test case and
-// its failed run, the M3a run of a browser step, and the M3b workflow and its resumed run. Home,
+// its failed run, the M3a run of a browser step, the M3b workflow and its resumed run, and the
+// M4a schedule (Automation's Schedules tab is in PAGES; its other tabs are here). Home,
 // Tests and Runs have data by now too.
 const WITH_ID: Record<string, () => string> = {
   '/apis/:id': () => `/apis/${readState().apiId}`,
@@ -19,6 +20,10 @@ const WITH_ID: Record<string, () => string> = {
   '/tests/:workflowId?view=canvas': () =>
     `/tests/${readState().workflowId}?kind=workflow&view=canvas`,
   '/runs/:resumedRunId': () => `/runs/${readState().resumedRunId}`,
+  '/automation?tab=alerts': () => '/automation?tab=alerts',
+  '/automation?tab=ci': () => '/automation?tab=ci',
+  '/automation/schedules/:id': () => `/automation/schedules/${readState().scheduleId}`,
+  '/automation/schedules/new': () => '/automation/schedules/new',
 };
 
 for (const theme of THEMES) {

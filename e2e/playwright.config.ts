@@ -1,6 +1,11 @@
 import { defineConfig } from '@playwright/test';
 import { OWNER_STATE, PORT } from './state.ts';
 
+// Workers load this file again without the command line, so asking for the project by name
+// sets E2E_NIGHTLY, which they inherit.
+if (process.argv.some((a) => /^(--project=)?nightly$/.test(a))) process.env.E2E_NIGHTLY = '1';
+const NIGHTLY = process.env.E2E_NIGHTLY === '1';
+
 export default defineConfig({
   testDir: '.',
   fullyParallel: true,
@@ -67,10 +72,23 @@ export default defineConfig({
         storageState: OWNER_STATE,
       },
     },
+    // The M4a journey: an alert channel, a schedule run now, and a CI run with an API token,
+    // leaving the schedule for the page checks.
+    {
+      name: 'journey-m4a',
+      testMatch: /m4a\.spec\.ts/,
+      dependencies: ['journey-m3b'],
+      retries: 0,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
     {
       name: 'chromium-desktop',
-      testIgnore: /m(1|2|3a|3b)\.spec\.ts/,
-      dependencies: ['journey-m3b'],
+      testIgnore: [/m(1|2|3a|3b|4a)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4a'],
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 800 },
@@ -79,8 +97,8 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testIgnore: /m(1|2|3a|3b)\.spec\.ts/,
-      dependencies: ['journey-m3b'],
+      testIgnore: [/m(1|2|3a|3b|4a)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4a'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },
@@ -89,5 +107,22 @@ export default defineConfig({
         storageState: OWNER_STATE,
       },
     },
+    // Real time, so nightly only (spec §8): a schedule fires on its own and alerts once. Listed
+    // only when asked for (`--project=nightly`, or E2E_NIGHTLY=1), so PR runs never wait for it.
+    ...(NIGHTLY
+      ? [
+          {
+            name: 'nightly',
+            testMatch: /nightly\/.*\.spec\.ts/,
+            dependencies: ['journey-m2'],
+            retries: 0,
+            use: {
+              browserName: 'chromium' as const,
+              viewport: { width: 1280, height: 800 },
+              storageState: OWNER_STATE,
+            },
+          },
+        ]
+      : []),
   ],
 });

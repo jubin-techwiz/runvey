@@ -28,6 +28,12 @@ Runvey uses these words, and only these, in its interface and documentation.
 | **Re-run from the failed step** | Running a failed workflow again from the step that failed, with the values the earlier steps extracted in that run, instead of from the start. |
 | **Reused step** | A step a run didn't send again because it was re-run from a later step. It shows the run its values came from. |
 | **Form fields** | A request body sent as `multipart/form-data`: named text fields and uploaded files. |
+| **Schedule** | A test, workflow or suite that runs on a timetable (a cron expression in a time zone), on an environment you choose, and tells your team when it starts failing. |
+| **Overlap policy** | What a schedule does when a run is due while its previous run is still going: skip it (noted in the history) or run it after, with at most one waiting. |
+| **Catch-up** | What a schedule does about runs that were due while Runvey wasn't running: skip them (each noted as missed) or run once when Runvey is back. |
+| **Alert channel** | Where a schedule sends alerts: a Slack or Microsoft Teams channel, a webhook, or email to a list of people. A webhook's address is stored encrypted and shown by its host only. |
+| **API token** | A secret that lets a CI pipeline start runs in a workspace and read their results, and nothing else. It is shown once; Runvey keeps only a fingerprint. |
+| **CI run** | A run started by a CI pipeline with an API token. It appears in Runs as `CI · <token name>`. |
 | **Environment** | A named set of base URLs, headers, variables and secrets that a run uses. |
 | **Workspace** | A private or shared space that holds tests, runs, APIs, environments and settings, with its own members and roles. |
 | **API** | A description of a service you test, imported from an OpenAPI, Swagger or Postman definition. It lists the service's endpoints. |

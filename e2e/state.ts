@@ -18,6 +18,8 @@ export type RunState = {
   // Left by the M3b journey: the workflow it edited and restored, and the run resumed from step 2.
   workflowId?: string;
   resumedRunId?: string;
+  // Left by the M4a journey: the schedule it created and ran now.
+  scheduleId?: string;
 };
 
 export function readState(): RunState {
