@@ -1,6 +1,6 @@
 import type { BrowserAction, WorkflowStep } from '@runvey/contracts';
 import { type BrowserStepDeps, executeBrowserStep } from '../../browser/browser-step.ts';
-import { credentialHostsFor } from '../../security/credential-hosts.ts';
+import { environmentCredentialHosts } from '../../security/credential-hosts.ts';
 import { protectSecretVariables } from '../../security/secret-interpolation.ts';
 import { findUnresolved, interpolate, unresolvedWarning } from '../../util/interpolate.ts';
 import { newStep } from '../new-step.ts';
@@ -42,10 +42,10 @@ export function browserStepHandler(deps: BrowserStepDeps): StepHandler<BrowserSt
       const missing = missingByAction(step.browser.actions, safe);
       const env = ctx.env;
       const credentialHosts = env
-        ? credentialHostsFor({
-            environment: { baseUrl: env.baseUrl, trustedHosts: env.trustedHosts },
-            vars: Object.fromEntries(env.variables.map((v) => [v.name, v.value])),
-          })
+        ? environmentCredentialHosts(
+            env,
+            Object.fromEntries(env.variables.map((v) => [v.name, v.value])),
+          )
         : undefined;
 
       const out = await executeBrowserStep(deps, {

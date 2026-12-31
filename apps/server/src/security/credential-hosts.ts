@@ -102,6 +102,29 @@ export function credentialHostsFor(scope: CredentialScope): string[] | undefined
     .filter((v) => v !== '' && parsePattern(v) !== null);
 }
 
+// The hosts an environment's own credentials may go to: its fallback base URL, each API's URL and
+// each web app's URL in it, and its trusted hosts. Requests and browser steps both use this.
+export function environmentCredentialHosts(
+  env: {
+    baseUrl?: string | null;
+    trustedHosts?: readonly string[];
+    apis: ReadonlyArray<{ baseUrl: string }>;
+    webApps: ReadonlyArray<{ url: string }>;
+  },
+  vars: Record<string, unknown>,
+): string[] {
+  return (
+    credentialHostsFor({
+      environment: {
+        baseUrl: env.baseUrl ?? null,
+        serviceUrls: [...env.apis.map((a) => a.baseUrl), ...env.webApps.map((w) => w.url)],
+        trustedHosts: env.trustedHosts ?? [],
+      },
+      vars,
+    }) ?? []
+  );
+}
+
 export type GuardedDefaults = {
   defaults: Record<string, string> | undefined;
   warnings: string[];

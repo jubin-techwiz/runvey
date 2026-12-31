@@ -4,7 +4,11 @@ import { HttpError } from '../errors.ts';
 import { DefinitionRepository } from '../repositories/definition-repository.ts';
 import { SecretCodec } from '../repositories/secret-codec.ts';
 import { SourceRepository, type SourceRow } from '../repositories/source-repository.ts';
-import { credentialHostsFor, guardDefaultCredentials } from '../security/credential-hosts.ts';
+import {
+  credentialHostsFor,
+  environmentCredentialHosts,
+  guardDefaultCredentials,
+} from '../security/credential-hosts.ts';
 import type { Keyring } from '../security/encryption.ts';
 import { formatBytes, type GuardedResponse, guardedRequest } from '../security/guarded-http.ts';
 import { KnownSecrets } from '../security/known-secrets.ts';
@@ -238,16 +242,7 @@ export class RequestRunner {
     );
     // Each record's credentials go only to that record's hosts. Otherwise anyone who can create an
     // environment could point it at their own server and receive an imported API's token.
-    const environmentHosts = env
-      ? credentialHostsFor({
-          environment: {
-            baseUrl: env.baseUrl,
-            serviceUrls: [...env.apis.map((a) => a.baseUrl), ...env.webApps.map((w) => w.url)],
-            trustedHosts: env.trustedHosts,
-          },
-          vars: ctx,
-        })
-      : undefined;
+    const environmentHosts = env ? environmentCredentialHosts(env, ctx) : undefined;
     // The settings for this API are a record of their own: their credentials go to that API's URL
     // in this environment (or, when they have none, wherever its requests go) and nowhere else.
     const rowHosts = row

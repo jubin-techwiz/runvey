@@ -78,9 +78,11 @@ export class RunContext {
     });
   }
 
-  // Every value a transform may read: the environment's, then this context's.
+  // Every value a transform may read: the environment's (its web apps among them), then this
+  // context's.
   scope(): Record<string, string> {
-    return withLayers(asRecord(this.env?.variables), this.vars);
+    const webApps = Object.fromEntries((this.env?.webApps ?? []).map((w) => [w.name, w.url]));
+    return withLayers(asRecord(this.env?.variables), webApps, this.vars);
   }
 
   // The names in scope() whose values are secret.
