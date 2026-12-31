@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import type { KeyOptions } from '../security/encryption.ts';
@@ -67,6 +68,18 @@ const EnvSchema = z.object({
   RUNVEY_SCHEDULER: z.enum(['on', 'off']).default('on'),
   RUNVEY_SCHEDULER_TICK_SECONDS: z.coerce.number().int().min(1).max(60).default(5),
   RUNVEY_SCHEDULE_MISSED_AFTER_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
+  // Email alerts. Without a host and a sender, email channels can't be created. SECURE defaults to
+  // on for port 465 (implicit TLS); other ports upgrade with STARTTLS when the server offers it.
+  RUNVEY_SMTP_HOST: z.string().trim().min(1).optional(),
+  RUNVEY_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  RUNVEY_SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+  RUNVEY_SMTP_USER: z.string().min(1).optional(),
+  RUNVEY_SMTP_PASSWORD: z.string().min(1).optional(),
+  RUNVEY_SMTP_PASSWORD_FILE: z.string().min(1).optional(),
+  RUNVEY_SMTP_FROM: z.string().trim().min(3).max(320).optional(),
   // The largest file an API request may send, in MB.
   RUNVEY_MAX_REQUEST_FILE_MB: z.coerce.number().int().min(1).max(100).default(10),
   // Versions kept per workflow (the current one is never removed).
@@ -163,4 +176,31 @@ export function keyOptionsFrom(env: Env): KeyOptions {
   if (env.RUNVEY_ENCRYPTION_KEY_FILE) opts.keyFile = env.RUNVEY_ENCRYPTION_KEY_FILE;
   if (env.RUNVEY_ENCRYPTION_KEY) opts.key = env.RUNVEY_ENCRYPTION_KEY;
   return opts;
+}
+
+export type SmtpSettings = {
+  host: string;
+  port: number;
+  secure: boolean;
+  from: string;
+  auth?: { user: string; pass: string };
+};
+
+// Undefined when email isn't set up. The password file is read once, here; its value is never logged.
+export function smtpSettingsFrom(env: Env): SmtpSettings | undefined {
+  if (!env.RUNVEY_SMTP_HOST || !env.RUNVEY_SMTP_FROM) return undefined;
+  const pass =
+    env.RUNVEY_SMTP_PASSWORD ??
+    (env.RUNVEY_SMTP_PASSWORD_FILE
+      ? readFileSync(env.RUNVEY_SMTP_PASSWORD_FILE, 'utf8').trim()
+      : undefined);
+  return {
+    host: env.RUNVEY_SMTP_HOST,
+    port: env.RUNVEY_SMTP_PORT,
+    secure: env.RUNVEY_SMTP_SECURE ?? env.RUNVEY_SMTP_PORT === 465,
+    from: env.RUNVEY_SMTP_FROM,
+    ...(env.RUNVEY_SMTP_USER && pass !== undefined
+      ? { auth: { user: env.RUNVEY_SMTP_USER, pass } }
+      : {}),
+  };
 }

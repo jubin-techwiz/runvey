@@ -15,6 +15,7 @@ import { requireWorkspace } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
 import { SCHEDULE_BUSY } from '../execution/scheduler.ts';
+import { AlertChannelRepository } from '../repositories/alert-channel-repository.ts';
 import { EnvironmentRepository } from '../repositories/environment-repository.ts';
 import { RunRepository } from '../repositories/run-repository.ts';
 import {
@@ -77,6 +78,7 @@ export class ScheduleService {
   private readonly events: ScheduleEventRepository;
   private readonly runs: RunRepository;
   private readonly environments: EnvironmentRepository;
+  private readonly channels: AlertChannelRepository;
   private readonly testCases: TestCaseRepository;
   private readonly workflows: WorkflowRepository;
   private readonly suites: SuiteRepository;
@@ -88,6 +90,7 @@ export class ScheduleService {
     this.events = new ScheduleEventRepository(deps.db);
     this.runs = new RunRepository(deps.db);
     this.environments = new EnvironmentRepository(deps.db, new SecretCodec(deps.keyring));
+    this.channels = new AlertChannelRepository(deps.db);
     this.testCases = new TestCaseRepository(deps.db);
     this.workflows = new WorkflowRepository(deps.db);
     this.suites = new SuiteRepository(deps.db);
@@ -124,6 +127,7 @@ export class ScheduleService {
       input.environmentId ?? target.environmentId,
       input.confirmProduction,
     );
+    const channelIds = await this.checkChannels(input.notify.channelIds);
     const userId = requireWorkspace().userId ?? null;
     const values: ScheduleValues = {
       name: input.name,
@@ -138,7 +142,7 @@ export class ScheduleService {
       catchUp: input.catchUp,
       keepRuns: input.retention.keepRuns,
       keepFailedDays: input.retention.keepFailedDays,
-      notifyChannelIds: input.notify.channelIds,
+      notifyChannelIds: channelIds,
       notifyOn: input.notify.on,
       notifyAfterFailures: input.notify.afterFailures,
       nextRunAt: input.enabled ? this.nextRun(input.cron, input.timezone) : null,
@@ -194,7 +198,9 @@ export class ScheduleService {
     if (input.retention?.keepFailedDays !== undefined) {
       patch.keepFailedDays = input.retention.keepFailedDays;
     }
-    if (input.notify?.channelIds !== undefined) patch.notifyChannelIds = input.notify.channelIds;
+    if (input.notify?.channelIds !== undefined) {
+      patch.notifyChannelIds = await this.checkChannels(input.notify.channelIds);
+    }
     if (input.notify?.on !== undefined) patch.notifyOn = input.notify.on;
     if (input.notify?.afterFailures !== undefined) {
       patch.notifyAfterFailures = input.notify.afterFailures;
@@ -267,6 +273,16 @@ export class ScheduleService {
       out.set(key('workflow', r.id), { name: r.name, environmentId: r.environmentId });
     for (const r of suites) out.set(key('suite', r.id), { name: r.name, environmentId: null });
     return out;
+  }
+
+  // The ids, each once, when every one is a channel of this workspace.
+  private async checkChannels(ids: string[]): Promise<string[]> {
+    const unique = [...new Set(ids)];
+    const found = await this.channels.findByIds(unique);
+    if (found.length !== unique.length) {
+      throw badRequest('Choose alert channels from this workspace.');
+    }
+    return unique;
   }
 
   private async assertEnvironment(id: string | null, confirmed: boolean | undefined) {

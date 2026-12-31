@@ -4,6 +4,7 @@ import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { type Mailer, noMailer, smtpMailer } from './alerts/mailer.ts';
 import { PreviewRunner } from './api-draft/preview-run.ts';
 import { type AuditSink, logAuditSink } from './auth/audit.ts';
 import { LoginThrottle } from './auth/login-throttle.ts';
@@ -18,7 +19,13 @@ import { NetworkCaptures } from './browser/network-captures.ts';
 import { RunSessions } from './browser/run-sessions.ts';
 import type { ScreenshotSink } from './browser/screenshot-sink.ts';
 import { ScreenshotStore } from './browser/screenshot-store.ts';
-import { browserSettingsFrom, type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
+import {
+  browserSettingsFrom,
+  type Env,
+  netPolicyFrom,
+  runSettingsFrom,
+  smtpSettingsFrom,
+} from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
 import { HttpError } from './errors.ts';
 import { RequestRunner } from './execution/request-runner.ts';
@@ -34,6 +41,7 @@ import { type RecorderOptions, RecorderService } from './recorder/recorder-servi
 import { recordingLiveSource } from './recorder/recording-live-view.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
+import { alertChannelsRouter } from './routes/alert-channels.ts';
 import { apiDraftsRouter } from './routes/api-drafts.ts';
 import { authRouter } from './routes/auth.ts';
 import { catalogRouter } from './routes/catalog.ts';
@@ -97,6 +105,8 @@ export type CreateAppOptions = {
   logDestination?: DestinationStream;
   // The scheduler's clock; tests pass a fake one.
   clock?: () => Date;
+  // Where email alerts go; SMTP from the RUNVEY_SMTP_* settings when omitted (none without a host).
+  mailer?: Mailer;
   // Called after a scheduled run is recorded on its schedule (tests watch it).
   onScheduledRunFinished?: ScheduledRunFinished;
 };
@@ -128,6 +138,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   const sessions = opts.sessions ?? sessionServiceFor(env, opts.db);
   const audit = opts.audit ?? logAuditSink(logger);
   const guard = createNetGuard(netPolicyFrom(env));
+  const smtp = smtpSettingsFrom(env);
+  const mailer = opts.mailer ?? (smtp ? smtpMailer(smtp) : noMailer);
   const browser = browserSettingsFrom(env);
   const browserPool =
     opts.browserPool ?? new BrowserPool({ guard, sandbox: browser.sandbox, logger });
@@ -280,6 +292,16 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
   api.use(schedulesRouter({ db: opts.db.db, keyring: opts.keyring, audit, scheduler, now: clock }));
+  api.use(
+    alertChannelsRouter({
+      db: opts.db.db,
+      keyring: opts.keyring,
+      audit,
+      netGuard: guard,
+      mailer,
+      now: clock,
+    }),
+  );
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);

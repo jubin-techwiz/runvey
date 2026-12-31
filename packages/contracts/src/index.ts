@@ -1,4 +1,16 @@
 export {
+  AlertChannel,
+  AlertChannelList,
+  AlertChannelType,
+  AlertTestResult,
+  CreateAlertChannelRequest,
+  EMAIL_NEEDS_SMTP,
+  MAX_ALERT_CHANNELS,
+  MAX_ALERT_RECIPIENTS,
+  UpdateAlertChannelRequest,
+  WebhookFormat,
+} from './alerts.ts';
+export {
   ApiDraft,
   ApiDraftCall,
   ApiDraftHost,
