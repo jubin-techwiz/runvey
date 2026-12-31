@@ -181,6 +181,14 @@ export class Scheduler {
       { id: run.id, status: run.status, at },
       after,
     );
+    await this.runs
+      .pruneOrigin('schedule', schedule.id, {
+        keepRuns: schedule.keepRuns,
+        keepFailedDays: schedule.keepFailedDays,
+      })
+      .catch((err: unknown) =>
+        this.logger?.warn({ err, scheduleId: schedule.id }, "could not prune a schedule's runs"),
+      );
     await this.onRunFinished?.(updated ?? schedule, run, before);
   }
 

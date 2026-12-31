@@ -1,4 +1,4 @@
-import type { RunListQuery } from '@runvey/contracts';
+import type { RunListQuery, RunStatus } from '@runvey/contracts';
 import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { currentContext } from '../context/request-context.ts';
 import { type Db, rowsOf } from '../db/client.ts';
@@ -303,6 +303,35 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       )
       .returning({ n: runs.screenshotCount });
     return rows[0]?.n ?? null;
+  }
+
+  // One origin's top-level runs with their size (the run plus its member runs): a schedule's
+  // (by trigger_ref_id) or, with refId null, every CI run of the workspace.
+  async originRuns(
+    type: 'schedule' | 'ci',
+    refId: string | null,
+  ): Promise<
+    Array<{ id: string; status: RunStatus; createdAt: Date; finishedAt: Date | null; size: number }>
+  > {
+    const members = sql<number>`(select count(*)::int from ${runs} m where m.parent_run_id = ${runs.id})`;
+    const rows = await this.db
+      .select({
+        id: runs.id,
+        status: runs.status,
+        createdAt: runs.createdAt,
+        finishedAt: runs.finishedAt,
+        members,
+      })
+      .from(runs)
+      .where(
+        this.scope(
+          eq(runs.trigger, type),
+          isNull(runs.parentRunId),
+          refId === null ? undefined : eq(runs.triggerRefId, refId),
+        ),
+      )
+      .orderBy(desc(runs.createdAt), desc(runs.id));
+    return rows.map(({ members: n, ...r }) => ({ ...r, size: 1 + Number(n) }));
   }
 
   // Whether a schedule or CI token has a run waiting or going (its member runs aside).

@@ -45,6 +45,7 @@ import { PRODUCTION_CONFIRM } from '../services/try-service.ts';
 import { type ResumeAt, type ReusedFrom, runSequence, runTestCase } from './executor.ts';
 import type { RequestFileReader } from './multipart.ts';
 import { RequestRunner } from './request-runner.ts';
+import { retentionBudget, selectRunsToDrop } from './retention.ts';
 import { createRunBudget } from './run-budget.ts';
 import { createRunContext, type ResumeState } from './run-context.ts';
 import { type RunEnvironmentChoice, resolveRunEnvironment } from './run-environment.ts';
@@ -461,6 +462,27 @@ export class RunService {
   async list(query: RunListQuery): Promise<RunList> {
     const { rows, total } = await this.runs.page(query);
     return { runs: rows.map(toRunSummary), total };
+  }
+
+  // Keeps one origin's runs within its retention (retention.ts), deleting the rest with their
+  // member runs and screenshots, as delete() does.
+  async pruneOrigin(
+    type: 'schedule' | 'ci',
+    refId: string | null,
+    rules: { keepRuns: number; keepFailedDays: number },
+  ): Promise<number> {
+    const candidates = await this.runs.originRuns(type, refId);
+    const doomed = selectRunsToDrop(
+      candidates,
+      { ...rules, budget: retentionBudget(this.settings.historyLimit) },
+      new Date(),
+    );
+    const workspaceId = requireWorkspace('Runs').workspaceId;
+    for (const id of doomed) {
+      const deleted = await this.runs.deleteTree(id);
+      await this.screenshots?.deleteRuns?.(workspaceId, deleted);
+    }
+    return doomed.length;
   }
 
   async delete(id: string): Promise<void> {
