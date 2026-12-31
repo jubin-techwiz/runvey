@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.3.0](https://github.com/jubin-techwiz/runvey/compare/v0.2.0...v0.3.0) (2026-12-31)
+
+
+### Features
+
+* **apis:** start POST and PUT requests with an example body ([3e8d484](https://github.com/jubin-techwiz/runvey/commit/3e8d484c1e708ec440475cfe326a5ce72e401f34))
+* **apis:** start POST and PUT requests with an example body ([a9a839f](https://github.com/jubin-techwiz/runvey/commit/a9a839f06beda937bb25b397ae5740bc7a471ada))
+* M3b workflow canvas, history, resume and file uploads ([f421549](https://github.com/jubin-techwiz/runvey/commit/f4215495e2d304c7aed3eecfe9d316549ceda45b))
+* **server:** keep an encrypted snapshot to resume a failed workflow run ([a99cef2](https://github.com/jubin-techwiz/runvey/commit/a99cef2e52b4b89fa290693e941f39194ae9e4f2))
+* **server:** re-run a failed workflow from its failed step ([dc7d4e3](https://github.com/jubin-techwiz/runvey/commit/dc7d4e32d7fb18bf4293d6846f4379b8bb89d0d2))
+* **server:** save a recording's passwords to an environment as secrets ([215f4a0](https://github.com/jubin-techwiz/runvey/commit/215f4a0b846bb0d0df9e1f97535f96f67ada668f))
+* **server:** send files in API requests as multipart form data ([df2c7b0](https://github.com/jubin-techwiz/runvey/commit/df2c7b09a7799a37c40715aec84fb1787c461d51))
+* **server:** workflow version history with compare and restore ([78fd549](https://github.com/jubin-techwiz/runvey/commit/78fd549a5a70c148d9b79d287347a15a663b9ae8))
+* **web:** edit a workflow on the canvas ([2bb5eaa](https://github.com/jubin-techwiz/runvey/commit/2bb5eaad6d37dedad326b5ccbfffa348a62541f7))
+* **web:** keep a recording's passwords working when it is saved ([38ce9bf](https://github.com/jubin-techwiz/runvey/commit/38ce9bfea21e21dd6f70dd9205e19d496f1a36f6))
+* **web:** re-run a failed workflow from its failed step ([2be9674](https://github.com/jubin-techwiz/runvey/commit/2be967451c64553c7764dc5faf72858c5642ad64))
+* **web:** send form fields and files from the request editor ([817da63](https://github.com/jubin-techwiz/runvey/commit/817da6389168903ea763d25bf53155fafbbbaa84))
+* **web:** workflow history, compare, restore and Changed elsewhere ([01e8707](https://github.com/jubin-techwiz/runvey/commit/01e870792662377df815bb771d766f46f948bd84))
+
+
+### Bug Fixes
+
+* **browser:** clean failure messages and name the selector a fallback ladder missed ([5c6b03b](https://github.com/jubin-techwiz/runvey/commit/5c6b03bd95350d68b01b03cd40f08ffbc8fa3ee2))
+* **browser:** fail the action whose variable is missing or whose secret was withheld ([e64fd65](https://github.com/jubin-techwiz/runvey/commit/e64fd656d2c57eec19c865168e611c801ee542f7))
+* final-review fixes for canvas order, cURL forms, resume and History ([ef99354](https://github.com/jubin-techwiz/runvey/commit/ef993548707db9d94757a79421da0c9d774db6b0))
+* say which environment a run uses and why ([edc5e70](https://github.com/jubin-techwiz/runvey/commit/edc5e708439c2f618abe39de9bea4e102ac45554))
+* **server:** narrow the upload body with a check CodeQL recognises ([91ef362](https://github.com/jubin-techwiz/runvey/commit/91ef3621ddc39ca48d83c91a73b83634c0aa1761))
+* **server:** refuse an upload whose name or type isn't a single string ([a56efe2](https://github.com/jubin-techwiz/runvey/commit/a56efe2c2650701fc7b1a15c5edda413000c6e06))
+* **web:** keep the step inspector's fields inside its column ([9bae476](https://github.com/jubin-techwiz/runvey/commit/9bae476573d6a6e87c048a6dfdfd37aaf07ba56f))
+
 ## [0.2.0](https://github.com/jubin-techwiz/runvey/compare/v0.1.0...v0.2.0) (2026-12-30)
 
 
