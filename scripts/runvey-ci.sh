@@ -38,7 +38,11 @@ USAGE
 [ $# -ge 2 ] || usage
 KIND="$1"; NAME="$2"; shift 2
 ENV_NAME=""; JUNIT=""; TIMEOUT=1800; BY_ID=0
+needs_value() { [ $# -ge 2 ] || { echo "$1 needs a value." >&2; usage; }; }
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --env|--junit|--timeout) needs_value "$@" ;;
+  esac
   case "$1" in
     --env) ENV_NAME="${2:-}"; shift 2 ;;
     --junit) JUNIT="${2:-}"; shift 2 ;;

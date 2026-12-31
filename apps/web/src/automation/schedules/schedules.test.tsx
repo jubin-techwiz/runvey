@@ -277,7 +277,20 @@ describe('new schedule', () => {
     const labels = within(select)
       .getAllByRole('option')
       .map((o) => o.textContent);
-    expect(labels).toEqual(["The test's own environment", 'Staging', 'Live (protected)']);
+    expect(labels).toEqual(['No environment', 'Staging', 'Live (protected)']);
+  });
+
+  it("offers the test's own environment only for a test or workflow, since a suite has none", async () => {
+    server();
+    const u = userEvent.setup();
+    await renderApp('/automation/schedules/new');
+    const select = await within(main()).findByRole('combobox', { name: 'Environment' });
+    expect(within(main()).getByText(/A suite has no environment of its own/)).toBeInTheDocument();
+    await u.click(within(main()).getByRole('radio', { name: 'Test' }));
+    expect(within(select).getAllByRole('option')[0]).toHaveTextContent(
+      "The test's own environment",
+    );
+    expect(within(main()).queryByText(/A suite has no environment of its own/)).toBeNull();
   });
 
   it('a protected environment asks before saving, then sends the confirmation', async () => {

@@ -1,3 +1,5 @@
+import http from 'node:http';
+import https from 'node:https';
 import type { AlertChannelType, WebhookFormat } from '@runvey/contracts';
 import { BlockedDestinationError, type NetGuard } from '../security/net-guard.ts';
 import { type AlertMessage, oneLine, toEmail, toGeneric, toSlack, toTeams } from './formats.ts';
@@ -63,37 +65,66 @@ function payloadFor(format: WebhookFormat | null, message: AlertMessage) {
   return toGeneric(message);
 }
 
-async function postOnce(url: string, body: string, timeoutMs: number): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'user-agent': 'Runvey-Alerts' },
-      body,
-      // A webhook that redirects is misconfigured; following it would send the alert elsewhere.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err) {
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      throw new AlertDeliveryError(
-        `The webhook didn't answer within ${Math.round(timeoutMs / 1000)} s.`,
-        false,
-      );
-    }
-    const code = (err as { cause?: { code?: unknown } }).cause?.code;
-    throw new AlertDeliveryError(
-      typeof code === 'string' ? `Couldn't reach the webhook (${code}).` : safeError(err),
-      true,
+// One POST through the net guard's agents: their lookup checks the address actually connected to,
+// so a host that resolves to a public address for the pre-flight and a private one after (DNS
+// rebinding) is still refused. Redirects aren't followed: a webhook that redirects is
+// misconfigured, and following it would send the alert elsewhere.
+function postOnce(url: string, body: string, timeoutMs: number, guard: NetGuard): Promise<void> {
+  const target = new URL(url);
+  const isHttps = target.protocol === 'https:';
+  return new Promise((resolve, reject) => {
+    const req = (isHttps ? https.request : http.request)(
+      target,
+      {
+        method: 'POST',
+        agent: isHttps ? guard.agents.https : guard.agents.http,
+        headers: {
+          'content-type': 'application/json',
+          'content-length': String(Buffer.byteLength(body)),
+          'user-agent': 'Runvey-Alerts',
+        },
+      },
+      (res) => {
+        clearTimeout(timer);
+        // The body is never read: it isn't needed, and it may echo the request.
+        res.resume();
+        const status = res.statusCode ?? 0;
+        if (status >= 200 && status < 300) resolve();
+        else
+          reject(
+            new AlertDeliveryError(
+              `The server answered HTTP ${status}.`,
+              status >= 500 || status === 429,
+            ),
+          );
+      },
     );
-  }
-  // The body is never read: it isn't needed, and it may echo the request.
-  await res.body?.cancel().catch(() => undefined);
-  if (res.status >= 200 && res.status < 300) return;
-  throw new AlertDeliveryError(
-    `The server answered HTTP ${res.status}.`,
-    res.status >= 500 || res.status === 429,
-  );
+    // The whole delivery, connecting included, has timeoutMs; a slow answer isn't retried.
+    const timer = setTimeout(() => {
+      req.destroy();
+      reject(
+        new AlertDeliveryError(
+          `The webhook didn't answer within ${Math.round(timeoutMs / 1000)} s.`,
+          false,
+        ),
+      );
+    }, timeoutMs);
+    req.on('error', (err) => {
+      clearTimeout(timer);
+      if (err instanceof BlockedDestinationError) {
+        reject(new AlertDeliveryError(safeError(err), false));
+        return;
+      }
+      const code = (err as { code?: unknown }).code;
+      reject(
+        new AlertDeliveryError(
+          typeof code === 'string' ? `Couldn't reach the webhook (${code}).` : safeError(err),
+          true,
+        ),
+      );
+    });
+    req.end(body);
+  });
 }
 
 async function postWebhook(url: string, payload: unknown, deps: SendDeps): Promise<void> {
@@ -110,7 +141,7 @@ async function postWebhook(url: string, payload: unknown, deps: SendDeps): Promi
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   for (let attempt = 0; ; attempt++) {
     try {
-      await postOnce(url, body, timeoutMs);
+      await postOnce(url, body, timeoutMs, deps.netGuard);
       return;
     } catch (err) {
       const delay = delays[attempt];

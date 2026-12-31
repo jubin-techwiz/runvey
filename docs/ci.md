@@ -29,7 +29,7 @@ bash runvey-ci.sh suite 'Checkout smoke' --env 'Staging' --junit runvey-junit.xm
 |---|---|
 | `suite`, `workflow` or `test-case` | What kind of test to run. |
 | `<name>` | Its name in Runvey (or its id, with `--id`). |
-| `--env <name>` | The environment to run on. Without it, the test's own environment is used. |
+| `--env <name>` | The environment to run on. Without it, a test or workflow uses its own environment and a suite runs with none. |
 | `--junit <file>` | Write the results as JUnit XML, which most CI systems show as test results. |
 | `--timeout <seconds>` | Stop waiting after this long (default 1800). The run itself keeps going in Runvey. |
 

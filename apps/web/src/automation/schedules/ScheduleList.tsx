@@ -21,6 +21,10 @@ export const KIND_WORD: Record<TestKind, string> = {
   suite: 'Suite',
 };
 
+/** What "no environment picked" means: a test or workflow keeps its own; a suite has none. */
+export const noEnvironmentLabel = (kind: TestKind): string =>
+  kind === 'suite' ? 'No environment' : "The test's own environment";
+
 type Show = 'all' | 'failing' | 'paused';
 const SHOWS: Array<{ id: Show; label: string }> = [
   { id: 'all', label: 'All' },
@@ -147,7 +151,7 @@ export function ScheduleList({ canWrite }: { canWrite: boolean }) {
                       {s.name}
                     </Link>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-text">
-                      {env ? env.name : "The test's own environment"}
+                      {env ? env.name : noEnvironmentLabel(s.target.kind)}
                       {env?.protected ? <ProductionChip /> : null}
                     </div>
                   </td>

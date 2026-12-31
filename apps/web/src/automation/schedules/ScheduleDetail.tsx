@@ -132,7 +132,11 @@ export function ScheduleDetail({ schedule }: { schedule: Schedule }) {
               ? `${KIND_WORD[schedule.target.kind]} deleted`
               : `${KIND_WORD[schedule.target.kind]} · ${schedule.targetName ?? ''}`}
             <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-text">
-              {env ? `on ${env.name}` : "on the test's own environment"}
+              {env
+                ? `on ${env.name}`
+                : schedule.target.kind === 'suite'
+                  ? 'with no environment'
+                  : "on the test's own environment"}
               {env?.protected ? <ProductionChip /> : null}
             </span>
           </Fact>

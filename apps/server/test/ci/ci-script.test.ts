@@ -164,3 +164,12 @@ describe.skipIf(!hasJq)('runvey-ci.sh', () => {
     expect(args).not.toContain(secret);
   });
 });
+
+describe('pipeline script arguments', () => {
+  it.each(['--env', '--junit', '--timeout'])('stops with usage when %s has no value', (flag) => {
+    const res = spawnSync('bash', [SCRIPT, 'suite', 'Smoke', flag], { timeout: 5_000 });
+    expect(res.error).toBeUndefined();
+    expect(res.status).toBe(2);
+    expect(res.stderr.toString()).toContain(`${flag} needs a value`);
+  });
+});

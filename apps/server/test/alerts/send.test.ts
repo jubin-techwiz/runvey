@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import nodemailer from 'nodemailer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -195,6 +196,40 @@ describe('sendAlert', () => {
       deps(),
     ).catch((e: Error) => e);
     expect((err as Error).message).not.toContain('secret-path');
+  });
+
+  it('checks the address it connects to, so a host that re-resolves to a private one is refused', async () => {
+    // DNS rebinding: the first answer is public, every later one is the private receiver.
+    const closed = createNetGuard({
+      blockPrivateNetworks: true,
+      allowedPrivateHosts: [],
+      maxResponseBytes: 1_000_000,
+    });
+    let calls = 0;
+    const lookup = vi.spyOn(dns, 'lookup').mockImplementation(((
+      _host: string,
+      opts: unknown,
+      cb: (...args: unknown[]) => void,
+    ) => {
+      const first = calls++ === 0;
+      const address = first ? '93.184.216.34' : '127.0.0.1';
+      const all = typeof opts === 'object' && opts !== null && (opts as { all?: boolean }).all;
+      if (all) cb(null, [{ address, family: 4 }]);
+      else cb(null, address, 4);
+    }) as unknown as typeof dns.lookup);
+    try {
+      const port = new URL(rx.url('/')).port;
+      const err = await sendAlert(
+        hook({ url: `http://rebind.example:${port}/hooks/secret-path` }),
+        failed,
+        deps({ netGuard: closed }),
+      ).catch((e: Error) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).not.toContain('secret-path');
+      expect(rx.received).toHaveLength(0);
+    } finally {
+      lookup.mockRestore();
+    }
   });
 
   it('an error that quotes a URL reads [url]', () => {

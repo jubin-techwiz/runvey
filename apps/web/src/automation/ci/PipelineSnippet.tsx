@@ -2,7 +2,7 @@ import type { TestKind } from '@runvey/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { testsQuery, useCurrentWorkspaceId, useEnvironments } from '@/api/queries.ts';
-import { KIND_WORD } from '@/automation/schedules/ScheduleList.tsx';
+import { KIND_WORD, noEnvironmentLabel } from '@/automation/schedules/ScheduleList.tsx';
 import { FormField } from '@/components/FormField.tsx';
 import { cn } from '@/lib/utils.ts';
 import { Button } from '@/ui/button.tsx';
@@ -46,7 +46,7 @@ export function PipelineSnippet() {
         </FormField>
         <FormField label="Environment">
           <NativeSelect value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}>
-            <option value="">The test's own environment</option>
+            <option value="">{noEnvironmentLabel(target?.kind ?? 'suite')}</option>
             {environments.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.protected ? `${e.name} (protected)` : e.name}

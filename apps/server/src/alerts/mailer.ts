@@ -18,23 +18,28 @@ export const noMailer: Mailer = {
 
 const SMTP_TIMEOUT_MS = 15_000;
 
+type SmtpInput = { from: string } & Partial<Omit<SmtpSettings, 'from'>>;
+
+// A password never crosses a plain connection: without implicit TLS, the server must offer
+// STARTTLS or the send fails.
+export function smtpTransportOptions(settings: SmtpInput) {
+  const secure = settings.secure ?? false;
+  return {
+    host: settings.host,
+    port: settings.port,
+    secure,
+    ...(settings.auth ? { auth: settings.auth } : {}),
+    ...(settings.auth && !secure ? { requireTLS: true } : {}),
+    connectionTimeout: SMTP_TIMEOUT_MS,
+    greetingTimeout: SMTP_TIMEOUT_MS,
+    socketTimeout: SMTP_TIMEOUT_MS,
+  };
+}
+
 // SMTP through nodemailer. Tests pass their own transport (a stream transport writes the message
 // without sending it).
-export function smtpMailer(
-  settings: { from: string } & Partial<Omit<SmtpSettings, 'from'>>,
-  transport?: Transporter,
-): Mailer {
-  const smtp =
-    transport ??
-    nodemailer.createTransport({
-      host: settings.host,
-      port: settings.port,
-      secure: settings.secure ?? false,
-      ...(settings.auth ? { auth: settings.auth } : {}),
-      connectionTimeout: SMTP_TIMEOUT_MS,
-      greetingTimeout: SMTP_TIMEOUT_MS,
-      socketTimeout: SMTP_TIMEOUT_MS,
-    });
+export function smtpMailer(settings: SmtpInput, transport?: Transporter): Mailer {
+  const smtp = transport ?? nodemailer.createTransport(smtpTransportOptions(settings));
   return {
     available: true,
     send: async (mail) => {

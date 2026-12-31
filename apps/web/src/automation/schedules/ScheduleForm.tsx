@@ -34,7 +34,7 @@ import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { KIND_LABEL, kindOf } from '../alerts/ChannelDialog.tsx';
 import { PRESETS, type PresetId, presetOf, whenWords } from './cron-presets.ts';
-import { KIND_WORD } from './ScheduleList.tsx';
+import { KIND_WORD, noEnvironmentLabel } from './ScheduleList.tsx';
 import { createSchedule, previewSchedule, updateSchedule } from './schedule-api.ts';
 import { browserTimeZone, isTimeZone, TimezoneCombobox } from './TimezoneCombobox.tsx';
 
@@ -231,10 +231,14 @@ export function ScheduleForm({
         <div className="grid gap-1.5">
           <FormField
             label="Environment"
-            hint="A schedule always runs on this environment. The one picked in the header doesn't apply."
+            hint={
+              kind === 'suite'
+                ? "A suite has no environment of its own, so pick one or it runs with none. The one picked in the header doesn't apply."
+                : "A schedule always runs on this environment. The one picked in the header doesn't apply."
+            }
           >
             <NativeSelect value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}>
-              <option value="">The test's own environment</option>
+              <option value="">{noEnvironmentLabel(kind)}</option>
               {environments.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.protected ? `${e.name} (protected)` : e.name}
