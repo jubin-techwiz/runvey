@@ -9,7 +9,12 @@ import { FormAlert } from '@/components/FormField.tsx';
 import { formatBytes, formatDuration } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { RequestEditor } from '@/requests/RequestEditor.tsx';
-import { displayUrl, type RequestDraft, specFromDraft } from '@/requests/request-draft.ts';
+import {
+  displayUrl,
+  EMPTY_FORM,
+  type RequestDraft,
+  specFromDraft,
+} from '@/requests/request-draft.ts';
 import { RunConfirmDialog } from '@/runs/RunConfirmDialog.tsx';
 import { isProductionConfirm } from '@/runs/start-run.ts';
 import { Button } from '@/ui/button.tsx';
@@ -39,7 +44,9 @@ const initialDraft = (e: ApiDefinition | null): RequestDraft => ({
     .filter((p) => p.in === 'query' && p.required)
     .map((p) => ({ name: p.name, value: exampleText(p.example) })),
   headers: [],
+  bodyMode: exampleBody(e) ? 'text' : 'none',
   body: exampleBody(e),
+  form: EMPTY_FORM,
 });
 
 // Sends one request through the server (with the selected environment's variables, headers and

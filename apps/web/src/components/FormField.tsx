@@ -25,7 +25,8 @@ export function FormField({
   const errorId = `${id}-error`;
   const describedBy = error ? errorId : hint ? hintId : '';
   return (
-    <div className="grid gap-1.5">
+    // min-w-0: as a grid item, a select's longest option would otherwise widen its column.
+    <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       {cloneElement(children, {
         id,

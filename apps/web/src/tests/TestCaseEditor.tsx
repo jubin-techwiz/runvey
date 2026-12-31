@@ -75,6 +75,7 @@ export function TestCaseEditor({ test }: { test: TestCase }) {
   const [settings, setSettings] = useState(() => settingsOf(test));
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState('steps');
   const runs = useQuery(runsQuery(workspaceId, { refId: test.id, pageSize: RUNS_SHOWN }));
   useDocumentTitle(saved.name);
 
@@ -147,11 +148,21 @@ export function TestCaseEditor({ test }: { test: TestCase }) {
         running={runner.running}
         onSave={() => void save()}
         onRun={runner.run}
+        {...(settings.environmentId && environments.isPending
+          ? {}
+          : {
+              runOn: {
+                environment,
+                source: settings.environmentId ? 'item' : environment ? 'selected' : 'none',
+                kind: 'test-case',
+                onSettings: () => setTab('settings'),
+              },
+            })}
       />
 
       <div className="px-6 py-4">
         <FormAlert message={failure ?? runner.failure} />
-        <Tabs defaultValue="steps" className="mt-2">
+        <Tabs value={tab} onValueChange={setTab} className="mt-2">
           <TabsList aria-label="Test case sections">
             <TabsTrigger value="steps">Steps</TabsTrigger>
             <TabsTrigger value="runs">

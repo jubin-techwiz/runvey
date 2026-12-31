@@ -4,6 +4,7 @@ import { errorResponse, json, jsonBody, type Paths } from './openapi-helpers.ts'
 import {
   HomeQuery,
   HomeSummary,
+  ResumeRunRequest,
   Run,
   RunEvent,
   RunList,
@@ -47,6 +48,17 @@ export const runsPaths: Paths = {
       summary: 'Delete a run',
       requestParams: { path: id },
       responses: { '200': json(OkResponse, 'Deleted'), default: errorResponse },
+    },
+  },
+  '/api/runs/{id}/resume': {
+    post: {
+      tags,
+      summary: 'Re-run a failed workflow run from its failed step',
+      description:
+        "A new run of the workflow's current definition, on the failed run's environment, starting at the failed step with the values the earlier steps extracted. Refused with 409 CONFLICT and the reason when that isn't possible (see the run's resume field).",
+      requestParams: { path: id },
+      requestBody: jsonBody(ResumeRunRequest),
+      responses: { '202': json(StartedRun, 'Queued'), default: errorResponse },
     },
   },
   '/api/runs/{id}/cancel': {

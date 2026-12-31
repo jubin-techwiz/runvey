@@ -1,6 +1,7 @@
 import {
   type BrowserAction,
   type CreateWorkflowRequest,
+  type Environment,
   type RecordingReview,
   VariableName,
 } from '@runvey/contracts';
@@ -36,6 +37,11 @@ export type ReviewState = {
   variables: Record<string, VariableChoice>;
   extracts: Record<string, boolean>;
   assertions: Record<string, boolean>;
+  // Where the workflow is saved to run (null: the one selected in the header).
+  environmentId: string | null;
+  // Recorded passwords the person chose to save to that environment, or not, by name. A name with
+  // no choice is saved when the environment doesn't define it yet.
+  secretChoices: Record<string, boolean>;
 };
 
 export type ReviewAction =
@@ -45,7 +51,9 @@ export type ReviewAction =
   | { type: 'variable'; id: string; kept?: boolean; name?: string }
   | { type: 'draft'; draft: BrowserDraft }
   | { type: 'extract'; id: string; kept: boolean }
-  | { type: 'assertion'; id: string; kept: boolean };
+  | { type: 'assertion'; id: string; kept: boolean }
+  | { type: 'environment'; environmentId: string | null }
+  | { type: 'secret'; name: string; save: boolean };
 
 const typedValue = (a: BrowserAction) =>
   a.type === 'fill' || a.type === 'type' ? a.value : undefined;
@@ -58,7 +66,11 @@ const hostOf = (url: string) => {
   }
 };
 
-export function initReview(review: RecordingReview, startUrl: string): ReviewState {
+export function initReview(
+  review: RecordingReview,
+  startUrl: string,
+  environmentId: string | null = null,
+): ReviewState {
   if (review.step.type !== 'browser') throw new Error('a recording review is a browser step');
   const draft = draftFromBrowser(review.step.browser);
   return {
@@ -74,7 +86,56 @@ export function initReview(review: RecordingReview, startUrl: string): ReviewSta
     ),
     extracts: Object.fromEntries(review.extracts.map((e) => [e.id, e.detected])),
     assertions: Object.fromEntries(review.assertions.map((a) => [a.id, a.detected])),
+    environmentId,
+    secretChoices: {},
   };
+}
+
+// The kept passwords whose values the recording holds, by name. A password is {{name}} in the
+// step from the start and can't be renamed, so its name is the one the recording knows.
+export const recordedSecrets = (s: ReviewState): string[] =>
+  s.review.variables
+    .filter((v) => v.secret && v.value === null && s.variables[v.id]?.kept)
+    .filter((v) => s.variables[v.id]?.name === v.name)
+    .map((v) => v.name);
+
+export const definesVariable = (env: Pick<Environment, 'variables'>, name: string) =>
+  env.variables.some((v) => v.name === name);
+
+// The recorded passwords to save to the environment before the workflow is created.
+export function secretsToSave(s: ReviewState, env: Pick<Environment, 'variables'> | null) {
+  if (!env) return [];
+  return recordedSecrets(s).filter(
+    (name) => !definesVariable(env, name) && (s.secretChoices[name] ?? true),
+  );
+}
+
+// Whether a browser step's secrets may be typed on the recording's site: its host is the
+// environment's base URL host or one of its trusted hosts. The server decides; this only warns.
+export function hostCovered(
+  startUrl: string,
+  env: Pick<Environment, 'baseUrl' | 'trustedHosts'>,
+): boolean {
+  let site: URL;
+  try {
+    site = new URL(startUrl);
+  } catch {
+    return true;
+  }
+  const matches = (pattern: string) => {
+    const p = pattern.trim().toLowerCase();
+    if (!p) return false;
+    let host = p;
+    try {
+      if (p.includes('://')) host = new URL(p).host;
+    } catch {
+      return false;
+    }
+    if (host.includes(':')) return host === site.host;
+    if (host.startsWith('*.')) return site.hostname.endsWith(host.slice(1));
+    return host === site.hostname;
+  };
+  return [env.baseUrl, ...env.trustedHosts].some(matches);
 }
 
 // A secret whose value is already {{name}} in the step: its value never reached the web app, so
@@ -186,6 +247,10 @@ export function reviewReducer(s: ReviewState, a: ReviewAction): ReviewState {
       return { ...s, extracts: { ...s.extracts, [a.id]: a.kept } };
     case 'assertion':
       return { ...s, assertions: { ...s.assertions, [a.id]: a.kept } };
+    case 'environment':
+      return { ...s, environmentId: a.environmentId, secretChoices: {} };
+    case 'secret':
+      return { ...s, secretChoices: { ...s.secretChoices, [a.name]: a.save } };
   }
 }
 

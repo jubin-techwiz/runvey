@@ -122,13 +122,24 @@ export {
   RecordingEvent,
   RecordingReview,
   RecordingStatus,
+  SavedRecordingSecrets,
+  SaveRecordingSecretsRequest,
   StartRecordingRequest,
 } from './recordings.ts';
+export {
+  FormField,
+  FormFile,
+  RequestFile,
+  RequestForm,
+  UploadRequestFileQuery,
+} from './request-files.ts';
 export {
   HomeQuery,
   HomeSummary,
   PollRecord,
   PRODUCTION_CONFIRM,
+  ResumeInfo,
+  ResumeRunRequest,
   Run,
   RunEnvironmentRef,
   RunEvent,
@@ -157,6 +168,8 @@ export {
   Extract,
   PollOptions,
   RequestSpec,
+  RestoredWorkflow,
+  RestoreWorkflowVersionRequest,
   Suite,
   SuiteMember,
   TestCase,
@@ -169,7 +182,12 @@ export {
   UpdateWorkflowRequest,
   UsedBy,
   Workflow,
+  WorkflowChange,
+  WorkflowContent,
   WorkflowStep,
+  WorkflowVersion,
+  WorkflowVersionSummary,
+  WorkflowVersions,
 } from './tests.ts';
 export {
   AddMemberRequest,

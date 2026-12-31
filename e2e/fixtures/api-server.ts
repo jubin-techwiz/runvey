@@ -1,12 +1,14 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { echoUpload } from '../../apps/server/test/fixtures/upload-echo.ts';
 import { PAGES } from '../../apps/server/test/fixtures/web-app.ts';
 
 // A tiny API for the journeys to import, try and test: an OpenAPI 3.1 definition of a pet
 // store at /openapi.json, and the endpoints it describes. Pets added with POST /pets are kept
 // in memory for the run, after the two the list starts with. GET /slow (not in the definition)
 // answers after 3 s, for runs that need to be in flight. The browser-test pages are served too
-// (see web-app.ts): /sign-in posts to /api/session, then goes to /welcome.
+// (see web-app.ts): /sign-in posts to /api/session, then goes to /welcome. POST /upload answers
+// what a multipart request carried (see upload-echo.ts).
 
 type Pet = { id: number; name: string; tag?: string };
 const PETS: Pet[] = [
@@ -92,6 +94,7 @@ export async function startApiServer(): Promise<{ url: string; close: () => Prom
       res.on('close', () => clearTimeout(timer));
       return;
     }
+    if (req.method === 'POST' && path === '/upload') return void echoUpload(req, res);
     if (req.method === 'POST' && path === '/api/session') return json(res, 200, { ok: true });
     const html = req.method === 'GET' ? PAGES[path] : undefined;
     if (html !== undefined) {

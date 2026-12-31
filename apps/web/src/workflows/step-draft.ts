@@ -148,7 +148,7 @@ export function newStep(type: StepType, opts: { hasBaseUrl?: boolean } = {}): St
       name: 'API request',
       type,
       apiId: null,
-      request: { method: 'GET', url: '/', pathParams: {}, query: [], headers: [], body: '' },
+      request: draftFromSpec({ method: 'GET', url: '/', pathParams: {}, query: {}, headers: {} }),
       assertions: [{ ...NEW_ASSERTION }],
       extracts: [],
       poll: null,

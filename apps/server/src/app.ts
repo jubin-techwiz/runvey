@@ -43,6 +43,7 @@ import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
 import { readyRouter } from './routes/ready.ts';
 import { recordingsRouter } from './routes/recordings.ts';
+import { requestFilesRouter } from './routes/request-files.ts';
 import { type LiveEventOptions, runsRouter } from './routes/runs.ts';
 import { screenshotsRouter } from './routes/screenshots.ts';
 import { testsRouter } from './routes/tests.ts';
@@ -51,12 +52,13 @@ import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
 import { createNetGuard } from './security/net-guard.ts';
 import { EnvironmentService } from './services/environment-service.ts';
+import { RequestFileService } from './services/request-file-service.ts';
 import { TestLibraryService } from './services/test-library-service.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 // The routes mounted with a larger body parser after authorization (prefixes, as Express matches).
 const LARGE_BODY_PATH =
-  /^\/api\/(imports|try|test-cases|workflows|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
+  /^\/api\/(imports|try|test-cases|workflows|request-files|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
 
 export type CreateAppOptions = {
   // The server's Chromium; one is made (and started only when needed) when omitted.
@@ -125,6 +127,9 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     opts.browserPool ?? new BrowserPool({ guard, sandbox: browser.sandbox, logger });
   const browserSessions = new RunSessions(browserPool, { max: browser.maxSessions });
   const blobs = opts.blobs ?? new FsBlobStore(path.join(env.RUNVEY_DATA_DIR, 'blobs'));
+  const requestFiles = new RequestFileService(opts.db.db, blobs, {
+    maxBytes: env.RUNVEY_MAX_REQUEST_FILE_MB * 1024 * 1024,
+  });
   const screenshotStore = new ScreenshotStore({
     blobs,
     db: opts.db.db,
@@ -191,9 +196,12 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(environmentsRouter({ db: opts.db.db, keyring: opts.keyring, audit }));
   api.use(importsRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
   api.use(catalogRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
-  api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit }));
-  const library = new TestLibraryService(opts.db.db, opts.keyring);
+  api.use(tryRouter({ db: opts.db.db, keyring: opts.keyring, guard, audit, files: requestFiles }));
+  const library = new TestLibraryService(opts.db.db, opts.keyring, {
+    workflowVersions: env.RUNVEY_WORKFLOW_VERSIONS,
+  });
   api.use(testsRouter({ db: opts.db.db, keyring: opts.keyring, library }));
+  api.use(requestFilesRouter({ files: requestFiles }));
   const hub = new RunEventHub(
     opts.liveEvents?.keepMs !== undefined ? { keepMs: opts.liveEvents.keepMs } : {},
   );
@@ -213,6 +221,7 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     browserTimeoutMs: browser.timeoutMs,
     live: liveViews,
     captures: new NetworkCaptures(),
+    files: requestFiles,
     logger,
   });
   api.use(
@@ -234,14 +243,19 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     },
     opts.recorder,
   );
-  api.use(recordingsRouter({ recorder, directory }));
+  api.use(recordingsRouter({ recorder, directory, environments }));
   api.use(
     apiDraftsRouter({
       runs,
       library,
       recorder,
       preview: new PreviewRunner({
-        runner: new RequestRunner({ db: opts.db.db, keyring: opts.keyring, guard }),
+        runner: new RequestRunner({
+          db: opts.db.db,
+          keyring: opts.keyring,
+          guard,
+          files: requestFiles,
+        }),
         environments,
       }),
     }),
@@ -252,6 +266,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.use('/api', api);
   // The API router, for the test that every route is in the permission table.
   app.locals.apiRouter = api;
+  // Uploaded request files; index.ts sweeps the unreferenced ones.
+  app.locals.requestFiles = requestFiles;
   // The live run events, for the tests that streams let go of them.
   app.locals.runEventHub = hub;
   // Closed on shutdown (index.ts), the recorder first.

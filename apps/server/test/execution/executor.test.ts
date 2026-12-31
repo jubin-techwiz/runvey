@@ -120,7 +120,7 @@ async function run(
     { workspaceId: WS, role: 'owner', actor: { kind: 'system', name: 't' } },
     () => runSequence(steps, ctx, io),
   );
-  return { steps: out, events, ctx };
+  return { steps: out.steps, resumeAt: out.resumeAt, events, ctx };
 }
 
 beforeAll(async () => {
@@ -342,7 +342,7 @@ describe('sequence executor', () => {
     const ctx = createRunContext({ env: env() });
     const io = { emit: () => {}, signal: new AbortController().signal, budget, path: [], registry };
     const steps = [setVar('s1', 'v1', 'x'), setVar('s2', 'v2', 'x')];
-    const out = await runSequence(steps, ctx, io);
+    const { steps: out } = await runSequence(steps, ctx, io);
     expect(out.map((s) => s.status)).toEqual(['passed', 'error']);
     expect(out[1]?.error).toBe('This run reached its time limit of 2 minutes.');
   });

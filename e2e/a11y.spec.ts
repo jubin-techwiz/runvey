@@ -9,12 +9,16 @@ import {
 import { readState } from './state.ts';
 
 // Pages with an id, filled from what the journeys left: the imported API, the M2 test case and
-// its failed run, and the M3a run of a browser step. Home, Tests and Runs have data by now too.
+// its failed run, the M3a run of a browser step, and the M3b workflow and its resumed run. Home,
+// Tests and Runs have data by now too.
 const WITH_ID: Record<string, () => string> = {
   '/apis/:id': () => `/apis/${readState().apiId}`,
   '/tests/:id': () => `/tests/${readState().testId}`,
   '/runs/:id': () => `/runs/${readState().runId}`,
   '/runs/:browserRunId': () => `/runs/${readState().browserRunId}`,
+  '/tests/:workflowId?view=canvas': () =>
+    `/tests/${readState().workflowId}?kind=workflow&view=canvas`,
+  '/runs/:resumedRunId': () => `/runs/${readState().resumedRunId}`,
 };
 
 for (const theme of THEMES) {
@@ -26,6 +30,25 @@ for (const theme of THEMES) {
       await expectNoSeriousA11yViolations(page);
     });
   }
+
+  // An off step is shown muted on the canvas; its text must stay readable.
+  test(`no serious a11y violations: canvas with a step off (${theme})`, async ({ page }) => {
+    await useStoredTheme(page, theme);
+    await page.goto(`/tests/${readState().workflowId}?kind=workflow&view=canvas`);
+    const canvas = page.getByRole('region', { name: 'Workflow canvas' });
+    await canvas.getByRole('switch', { name: 'Step 1 on' }).click();
+    await expect(canvas.locator('[data-off="true"]')).toHaveCount(1);
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  test(`no serious a11y violations: workflow History tab (${theme})`, async ({ page }) => {
+    await useStoredTheme(page, theme);
+    await page.goto(`/tests/${readState().workflowId}?kind=workflow`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('main').getByRole('tab', { name: 'History' }).click();
+    await expect(page.getByRole('table', { name: 'Versions' })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+  });
 
   test.describe('signed out', () => {
     test.use({ storageState: { cookies: [], origins: [] } });

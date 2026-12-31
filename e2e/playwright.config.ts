@@ -54,10 +54,23 @@ export default defineConfig({
         storageState: OWNER_STATE,
       },
     },
+    // The M3b journey: edits a workflow on the canvas, restores it from History and re-runs a
+    // failed run from its failed step, leaving that workflow and the resumed run for page checks.
+    {
+      name: 'journey-m3b',
+      testMatch: /m3b\.spec\.ts/,
+      dependencies: ['journey-m3a'],
+      retries: 0,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
     {
       name: 'chromium-desktop',
-      testIgnore: /m(1|2|3a)\.spec\.ts/,
-      dependencies: ['journey-m3a'],
+      testIgnore: /m(1|2|3a|3b)\.spec\.ts/,
+      dependencies: ['journey-m3b'],
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 800 },
@@ -66,8 +79,8 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testIgnore: /m(1|2|3a)\.spec\.ts/,
-      dependencies: ['journey-m3a'],
+      testIgnore: /m(1|2|3a|3b)\.spec\.ts/,
+      dependencies: ['journey-m3b'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },

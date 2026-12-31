@@ -61,7 +61,10 @@ export function apiDraftsRouter(deps: DraftDeps & { preview: PreviewRunner }): R
     if (!draft.calls.some((c) => c.include))
       throw badRequest('Select at least one call to make a workflow from.');
     const input = parseBody(CreateWorkflowRequest, draftToWorkflow(name, draft));
-    res.status(201).json(await deps.library.createWorkflow(input, userOf(res)));
+    const { user } = requireSignedIn(res);
+    res
+      .status(201)
+      .json(await deps.library.createWorkflow(input, { id: user.id, name: user.displayName }));
   });
 
   return router;

@@ -18,9 +18,9 @@ export function ExtractsEditor({
     onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const last = Object.entries(lastValues ?? {});
   return (
-    <div className="grid gap-2">
+    <div className="@container grid gap-2">
       {value.length > 0 ? (
-        <div className="hidden grid-cols-[1fr_1fr_2.25rem] gap-2 text-xs text-muted-text sm:grid">
+        <div className="hidden grid-cols-[1fr_1fr_2.25rem] gap-2 text-xs text-muted-text @md:grid">
           <span>Save as variable</span>
           <span>From JSONPath</span>
         </div>
@@ -29,7 +29,7 @@ export function ExtractsEditor({
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity besides position
           key={i}
-          className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_2.25rem]"
+          className="grid grid-cols-1 gap-2 @md:grid-cols-[1fr_1fr_2.25rem]"
         >
           <Input
             aria-label={`Extract ${i + 1} variable`}

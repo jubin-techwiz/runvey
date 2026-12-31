@@ -83,6 +83,9 @@ function assertTrustedHosts(hosts: readonly string[] | undefined) {
 // Environments of the current workspace and each person's selected environment. Credentials are
 // write-only: responses mask them, *** sent back keeps the saved value, and only workspace admins
 // may change where an environment holding credentials sends them.
+// The most variables an environment holds (the contract's limit).
+const MAX_VARIABLES = 200;
+
 export class EnvironmentService {
   private readonly repo: EnvironmentRepository;
   private readonly preferences: PreferenceRepository;
@@ -159,6 +162,36 @@ export class EnvironmentService {
     if (!row) throw expected ? preconditionFailed(STALE) : notFound('No such environment.');
     this.record('environment.updated', id);
     return toEnvironment(row);
+  }
+
+  // Adds secret variables; a name the environment already defines keeps its value.
+  async addSecrets(
+    id: string,
+    values: { name: string; value: string }[],
+  ): Promise<{ saved: string[]; kept: string[] }> {
+    const stored = await this.require(id);
+    const defined = new Set(stored.variables.map((v) => v.name));
+    const added = values.filter((v) => !defined.has(v.name));
+    const kept = values.filter((v) => defined.has(v.name)).map((v) => v.name);
+    if (added.length === 0) return { saved: [], kept };
+    const variables = [
+      ...stored.variables,
+      ...added.map((v) => ({ name: v.name, value: v.value, secret: true })),
+    ];
+    if (variables.length > MAX_VARIABLES) {
+      throw badRequest(`An environment can have at most ${MAX_VARIABLES} variables.`);
+    }
+    assertMayRedirectCredentials(
+      requireWorkspace().role,
+      holdsSecrets(stored),
+      destinations(stored),
+      destinations({ ...stored, variables }),
+      'environment',
+    );
+    const row = await this.repo.change(id, { variables });
+    if (!row) throw notFound('No such environment.');
+    this.record('environment.updated', id);
+    return { saved: added.map((v) => v.name), kept };
   }
 
   async delete(id: string): Promise<void> {

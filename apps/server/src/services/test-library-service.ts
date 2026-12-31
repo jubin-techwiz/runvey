@@ -7,6 +7,8 @@ import type {
   DeletedTest,
   EndpointUsage,
   RequestSpec,
+  RestoredWorkflow,
+  RestoreWorkflowVersionRequest,
   Suite,
   SuiteMember,
   TestCase,
@@ -19,10 +21,13 @@ import type {
   UpdateWorkflowRequest,
   UsedBy,
   Workflow,
+  WorkflowChange,
   WorkflowStep,
+  WorkflowVersion,
+  WorkflowVersions,
 } from '@runvey/contracts';
 import type { Db } from '../db/client.ts';
-import { badRequest, notFound, preconditionFailed } from '../errors.ts';
+import { badRequest, conflict, notFound, preconditionFailed } from '../errors.ts';
 import { DefinitionRepository, type DefinitionRow } from '../repositories/definition-repository.ts';
 import { EnvironmentRepository } from '../repositories/environment-repository.ts';
 import { LibraryRepository, type TestSummaryRow } from '../repositories/library-repository.ts';
@@ -35,7 +40,15 @@ import {
   WorkflowRepository,
   type WorkflowRow,
 } from '../repositories/test-repositories.ts';
+import {
+  type StoredWorkflowChange,
+  WorkflowVersionRepository,
+} from '../repositories/workflow-version-repository.ts';
 import type { Keyring } from '../security/encryption.ts';
+import { contentOf, sameContent, summarizeChange } from './workflow-history.ts';
+
+// Who saved: their id and display name (kept with the version, as it was then).
+export type Actor = { id: string; name: string } | null;
 
 type Stamped = { updatedAt: Date };
 
@@ -47,9 +60,28 @@ const NOT_FOUND = {
 const STALE =
   'Someone saved this test after you opened it. Reload it to see their changes, then make yours again.';
 const UNKNOWN_ENVIRONMENT = 'Choose an environment from this workspace.';
+const NOT_KEPT = 'That version is no longer kept.';
+const RESTORED_WITHOUT_ENVIRONMENT =
+  'The environment that version used was deleted, so the workflow now has no environment.';
 const MAX_NAME = 200;
 
 const iso = (d: Date) => d.toISOString();
+const withoutUndefined = <V extends object>(v: V) =>
+  Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) as Partial<V>;
+
+type WorkflowContentValues = ReturnType<typeof contentOf>;
+
+const changeBy = (
+  actor: Actor,
+  via: StoredWorkflowChange['via'],
+  summary: string,
+): StoredWorkflowChange => ({
+  at: new Date().toISOString(),
+  by: actor?.name ?? null,
+  byId: actor?.id ?? null,
+  via,
+  summary,
+});
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function toTestCase(row: TestCaseRow): TestCase {
@@ -67,7 +99,10 @@ export function toTestCase(row: TestCaseRow): TestCase {
   };
 }
 
-export function toWorkflow(row: WorkflowRow): Workflow {
+const publicChange = (c: StoredWorkflowChange | null | undefined): WorkflowChange | null =>
+  c ? { at: c.at, by: c.by, via: c.via, summary: c.summary } : null;
+
+export function toWorkflow(row: WorkflowRow, change: StoredWorkflowChange | null = null): Workflow {
   return {
     id: row.id,
     name: row.name,
@@ -76,6 +111,8 @@ export function toWorkflow(row: WorkflowRow): Workflow {
     environmentId: row.environmentId,
     variables: row.variables,
     steps: row.steps,
+    version: row.version,
+    lastChange: publicChange(change),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
@@ -192,14 +229,23 @@ export class TestLibraryService {
   private readonly library: LibraryRepository;
   private readonly definitions: DefinitionRepository;
   private readonly environments: EnvironmentRepository;
+  private readonly versions: WorkflowVersionRepository;
+  private readonly codec: SecretCodec;
+  private readonly db: Db;
+  // Versions kept per workflow (RUNVEY_WORKFLOW_VERSIONS).
+  private readonly versionsKept: number;
 
-  constructor(db: Db, keyring: Keyring) {
+  constructor(db: Db, keyring: Keyring, opts: { workflowVersions?: number } = {}) {
+    this.db = db;
+    this.versionsKept = opts.workflowVersions ?? 50;
+    this.versions = new WorkflowVersionRepository(db);
     this.cases = new TestCaseRepository(db);
     this.workflows = new WorkflowRepository(db);
     this.suites = new SuiteRepository(db);
     this.library = new LibraryRepository(db);
     this.definitions = new DefinitionRepository(db);
-    this.environments = new EnvironmentRepository(db, new SecretCodec(keyring));
+    this.codec = new SecretCodec(keyring);
+    this.environments = new EnvironmentRepository(db, this.codec);
   }
 
   async list(query: TestListQuery): Promise<TestList> {
@@ -231,22 +277,122 @@ export class TestLibraryService {
   // ---- workflows
 
   async getWorkflow(id: string): Promise<Workflow> {
-    return toWorkflow(await this.require(this.workflows, 'workflow', id));
+    const row = await this.require(this.workflows, 'workflow', id);
+    return toWorkflow(row, (await this.versions.get(id, row.version))?.change);
   }
 
-  async createWorkflow(input: CreateWorkflowRequest, userId: string | null): Promise<Workflow> {
+  async createWorkflow(input: CreateWorkflowRequest, actor: Actor): Promise<Workflow> {
     await this.checkEnvironment(input.environmentId);
     await this.checkSteps(input.steps);
-    return toWorkflow(await this.workflows.create(input, userId));
+    return this.addWorkflow(input, actor);
   }
 
-  async updateWorkflow(id: string, input: UpdateWorkflowRequest): Promise<Workflow> {
+  // Every save that changes the content writes the next version, in the same transaction; the
+  // row lock gives two saves at once distinct numbers.
+  async updateWorkflow(id: string, input: UpdateWorkflowRequest, actor: Actor): Promise<Workflow> {
     const { expectedUpdatedAt, ...patch } = input;
     const stored = await this.require(this.workflows, 'workflow', id);
-    const expected = this.expected(stored, expectedUpdatedAt);
+    this.expected(stored, expectedUpdatedAt);
     await this.checkEnvironment(patch.environmentId);
     if (patch.steps) await this.checkSteps(patch.steps, id, stored.steps);
-    return toWorkflow(await this.changed(await this.workflows.change(id, patch, expected)));
+    return this.db.transaction(async (tx) => {
+      const workflows = this.workflows.on(tx);
+      const current = await workflows.lock(id);
+      if (!current) throw notFound(NOT_FOUND.workflow);
+      this.expected(current, expectedUpdatedAt);
+      const next: WorkflowContentValues = {
+        ...contentOf(current),
+        ...(withoutUndefined(patch) as Partial<WorkflowContentValues>),
+      };
+      if (sameContent(current, next)) {
+        const row = await this.changed(await workflows.change(id, patch));
+        return toWorkflow(row, (await this.versions.on(tx).get(id, row.version))?.change);
+      }
+      const summary = summarizeChange(contentOf(current), next);
+      return this.writeVersion(tx, current, next, changeBy(actor, 'edited', summary));
+    });
+  }
+
+  // ---- workflow history
+
+  async workflowVersions(id: string): Promise<WorkflowVersions> {
+    const row = await this.require(this.workflows, 'workflow', id);
+    const list = await this.versions.list(id);
+    return {
+      versions: list.map((v) => ({
+        version: v.version,
+        current: v.version === row.version,
+        change: publicChange(v.change),
+      })),
+    };
+  }
+
+  async workflowVersion(id: string, version: number): Promise<WorkflowVersion> {
+    const row = await this.require(this.workflows, 'workflow', id);
+    const found = await this.versions.get(id, version);
+    if (!found) throw notFound(version > row.version ? 'Version not found' : NOT_KEPT);
+    return {
+      version,
+      current: version === row.version,
+      change: publicChange(found.change),
+      content: contentOf(found.content),
+    };
+  }
+
+  // The old content becomes the next version. Its steps are kept as they were (a workflow they
+  // run that was deleted since fails when run, as for any save); a deleted environment is cleared.
+  async restoreWorkflowVersion(
+    id: string,
+    version: number,
+    input: RestoreWorkflowVersionRequest,
+    actor: Actor,
+  ): Promise<RestoredWorkflow> {
+    await this.require(this.workflows, 'workflow', id);
+    return this.db.transaction(async (tx) => {
+      const current = await this.workflows.on(tx).lock(id);
+      if (!current) throw notFound(NOT_FOUND.workflow);
+      this.expected(current, input.expectedUpdatedAt);
+      const found = await this.versions.on(tx).get(id, version);
+      if (!found) throw notFound(version > current.version ? 'Version not found' : NOT_KEPT);
+      if (version === current.version) throw conflict("That's already the current version.");
+      let content = contentOf(found.content);
+      let notice: string | null = null;
+      // On the transaction: a query on another connection would wait for this one (PGlite has one).
+      const environments = new EnvironmentRepository(tx, this.codec);
+      if (content.environmentId && !(await environments.findById(content.environmentId))) {
+        content = { ...content, environmentId: null };
+        notice = RESTORED_WITHOUT_ENVIRONMENT;
+      }
+      const change = changeBy(actor, 'restored', `Restored version ${version}`);
+      return { workflow: await this.writeVersion(tx, current, content, change), notice };
+    });
+  }
+
+  private async addWorkflow(values: CreateWorkflowRequest, actor: Actor): Promise<Workflow> {
+    return this.db.transaction(async (tx) => {
+      const row = await this.workflows.on(tx).create(values, actor?.id ?? null);
+      const change = changeBy(actor, 'created', 'Created');
+      await this.versions
+        .on(tx)
+        .add({ workflowId: row.id, version: 1, content: contentOf(row), change });
+      return toWorkflow(row, change);
+    });
+  }
+
+  private async writeVersion(
+    tx: Db,
+    current: WorkflowRow,
+    content: WorkflowContentValues,
+    change: StoredWorkflowChange,
+  ): Promise<Workflow> {
+    const version = current.version + 1;
+    const row = await this.changed(
+      await this.workflows.on(tx).change(current.id, { ...content, version }),
+    );
+    const versions = this.versions.on(tx);
+    await versions.add({ workflowId: row.id, version, content: contentOf(row), change });
+    await versions.trim(row.id, version, this.versionsKept);
+    return toWorkflow(row, change);
   }
 
   // ---- suites
@@ -291,7 +437,7 @@ export class TestLibraryService {
     return { deleted, usedBy: [...usedBy.values()] };
   }
 
-  async duplicate(id: string, userId: string | null): Promise<TestSummary> {
+  async duplicate(id: string, actor: Actor): Promise<TestSummary> {
     const found = await this.find(id);
     if (!found) throw notFound('Test not found');
     if (found.kind === 'test-case') {
@@ -306,29 +452,19 @@ export class TestLibraryService {
           request: r.request,
           assertions: r.assertions,
         },
-        userId,
+        actor?.id ?? null,
       );
       return summaryOf(summaryRow('test-case', copy));
     }
     if (found.kind === 'workflow') {
       const r = found.row as WorkflowRow;
-      const copy = await this.workflows.create(
-        {
-          name: copyName(r.name),
-          description: r.description,
-          tags: r.tags,
-          environmentId: r.environmentId,
-          variables: r.variables,
-          steps: r.steps,
-        },
-        userId,
-      );
-      return summaryOf(summaryRow('workflow', copy));
+      const copy = await this.addWorkflow({ ...contentOf(r), name: copyName(r.name) }, actor);
+      return summaryOf(summaryRow('workflow', { ...copy, updatedAt: new Date(copy.updatedAt) }));
     }
     const r = found.row as SuiteRow;
     const copy = await this.suites.create(
       { name: copyName(r.name), description: r.description, members: r.members },
-      userId,
+      actor?.id ?? null,
     );
     return summaryOf(summaryRow('suite', copy));
   }

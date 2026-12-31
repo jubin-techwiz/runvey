@@ -178,7 +178,7 @@ describe('run detail', () => {
     });
     const { router } = await renderApp('/runs/r48');
     const u = userEvent.setup();
-    await u.click(await within(main()).findByRole('button', { name: 'Re-run' }));
+    await u.click(await within(main()).findByRole('button', { name: 'Re-run on Live' }));
     const dialog = await screen.findByRole('alertdialog', {
       name: 'Send POST https://staging.example.com/auth/login to Live?',
     });
@@ -205,7 +205,7 @@ describe('run detail', () => {
     });
     await renderApp('/runs/r48');
     const u = userEvent.setup();
-    await u.click(await within(main()).findByRole('button', { name: 'Re-run' }));
+    await u.click(await within(main()).findByRole('button', { name: 'Re-run on Live' }));
     const dialog = await screen.findByRole('alertdialog', { name: /to Live\?$/ });
     expect(api.calls.some((c) => c.method === 'POST' && c.path === '/api/runs')).toBe(false);
     await u.click(within(dialog).getByRole('button', { name: 'Run on Live' }));
@@ -228,7 +228,7 @@ describe('run detail', () => {
     });
     await renderApp('/runs/r48');
     const u = userEvent.setup();
-    await u.click(await within(main()).findByRole('button', { name: 'Re-run' }));
+    await u.click(await within(main()).findByRole('button', { name: 'Re-run…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Choose an environment' });
     expect(
       within(dialog).getByText(/Old QA, the environment this run used, was deleted/),
@@ -302,6 +302,8 @@ describe('runs list', () => {
       'GET /api/runs/r112': () => ({
         body: {
           ...runSummary({ id: 'r112', kind: 'suite', refName: 'Orders smoke' }),
+          resume: null,
+          resumedFrom: null,
           steps: [],
           children: [
             runSummary({

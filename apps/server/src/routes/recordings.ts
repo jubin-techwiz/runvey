@@ -1,11 +1,17 @@
-import { type OkResponse, StartRecordingRequest } from '@runvey/contracts';
+import {
+  type OkResponse,
+  type SavedRecordingSecrets,
+  SaveRecordingSecretsRequest,
+  StartRecordingRequest,
+} from '@runvey/contracts';
 import { type Request, Router } from 'express';
 import { requireSignedIn } from '../auth/middleware.ts';
 import { requireWorkspace } from '../context/request-context.ts';
-import { notFound } from '../errors.ts';
+import { badRequest, notFound } from '../errors.ts';
 import { parseBody } from '../middleware/validate.ts';
 import type { RecorderService } from '../recorder/recorder-service.ts';
 import type { WorkspaceDirectory } from '../repositories/workspace-directory.ts';
+import type { EnvironmentService } from '../services/environment-service.ts';
 
 const ok: OkResponse = { ok: true };
 const idOf = (req: Request) => String(req.params.id);
@@ -19,6 +25,7 @@ const seqOf = (req: Request) => {
 export function recordingsRouter(deps: {
   recorder: RecorderService;
   directory: WorkspaceDirectory;
+  environments: EnvironmentService;
   heartbeatMs?: number;
   accessCheckMs?: number;
 }): Router {
@@ -38,6 +45,20 @@ export function recordingsRouter(deps: {
   });
   router.post('/recordings/:id/review', (req, res) => {
     res.json(r.review(idOf(req)));
+  });
+  router.post('/recordings/:id/secrets', async (req, res) => {
+    const input = parseBody(SaveRecordingSecretsRequest, req.body);
+    const recorded = r.recordedSecrets(idOf(req));
+    const values = input.names.map((name) => {
+      const value = recorded.get(name);
+      if (value === undefined) throw badRequest(`No recorded value for {{${name}}}.`);
+      return { name, value };
+    });
+    const saved: SavedRecordingSecrets = await deps.environments.addSecrets(
+      input.environmentId,
+      values,
+    );
+    res.json(saved);
   });
   router.delete('/recordings/:id/events/:seq', (req, res) => {
     r.removeEvent(idOf(req), seqOf(req));

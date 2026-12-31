@@ -11,6 +11,8 @@ import { applySecretMarkers, type SecretMarkers } from '../security/secret-inter
 
 export type BrowserSecrets = {
   markers: SecretMarkers;
+  // The run's environment, named in a withheld secret's message.
+  environmentName?: string | undefined;
   // undefined: nothing is bound (no environment); []: an environment with no host.
   credentialHosts: readonly string[] | undefined;
 };
@@ -32,6 +34,25 @@ export function hostOf(url: string): string {
 export function withheldWarning(names: readonly string[], url: string): string {
   const list = names.map((n) => `{{${n}}}`).join(', ');
   return `${list} ${names.length === 1 ? 'was' : 'were'} not used: ${hostOf(url)} is not one of this environment's hosts.`;
+}
+
+const listOf = (names: readonly string[]) => names.map((n) => `{{${n}}}`).join(', ');
+
+// Why an action failed before it acted: a variable it uses has no value.
+export function missingValueError(names: readonly string[]): string {
+  return names.length === 1
+    ? `${listOf(names)} has no value. Define it in the environment or in the workflow's variables.`
+    : `${listOf(names)} have no value. Define them in the environment or in the workflow's variables.`;
+}
+
+// Why an action failed before it acted: its secret isn't for the page's host.
+export function withheldError(
+  names: readonly string[],
+  url: string,
+  environmentName: string | undefined,
+): string {
+  const env = environmentName ? `${environmentName}'s` : "this environment's";
+  return `${listOf(names)} wasn't typed: ${hostOf(url)} isn't one of ${env} hosts. Add it under Trusted hosts.`;
 }
 
 // The value to type into a page at pageUrl: the secrets' real values on a trusted host, otherwise

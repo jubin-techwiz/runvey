@@ -83,3 +83,56 @@
     }
   }
 }
+
+/* The workflow canvas (React Flow): its lines, controls and minimap in the theme's tokens. */
+.runvey-canvas .react-flow {
+  --xy-background-color: var(--surface);
+  --xy-edge-stroke: var(--text-muted);
+  --xy-edge-stroke-selected: var(--focus);
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--focus);
+  --xy-connectionline-stroke-width: 2;
+  --xy-handle-background-color: var(--background);
+  --xy-minimap-background-color: var(--surface-raised);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--surface) 60%, transparent);
+  --xy-minimap-mask-stroke-color: var(--focus);
+  --xy-minimap-node-background-color: var(--border);
+  --xy-minimap-node-stroke-color: var(--border);
+  --xy-attribution-background-color: transparent;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.runvey-canvas .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-raised);
+}
+.runvey-canvas .react-flow__controls-button {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+.runvey-canvas .react-flow__controls-button + .react-flow__controls-button {
+  border-top: 1px solid var(--border);
+}
+.runvey-canvas .react-flow__controls-button:hover {
+  background: var(--surface-hover);
+}
+.runvey-canvas .react-flow__controls-button svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+.runvey-canvas .react-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.runvey-canvas .react-flow__attribution a {
+  color: var(--text-muted);
+}

@@ -1,4 +1,10 @@
-import { OkResponse, type Recording, RecordingReview, Workflow } from '@runvey/contracts';
+import {
+  OkResponse,
+  type Recording,
+  RecordingReview,
+  SavedRecordingSecrets,
+  Workflow,
+} from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
@@ -30,6 +36,7 @@ import {
   type ReviewState,
   reviewReducer,
   STAGES,
+  secretsToSave,
   stageProblem,
 } from './review-state.ts';
 import { SaveStage } from './SaveStage.tsx';
@@ -63,7 +70,7 @@ export function ReviewWizard({
   if (review.isError) return <FormAlert message={formErrorMessage(review.error)} />;
   return (
     <Wizard
-      initial={initReview(review.data, recording.startUrl)}
+      initial={initReview(review.data, recording.startUrl, recording.environmentId)}
       recording={recording}
       workspaceId={workspaceId}
       onDiscarded={onDiscarded}
@@ -94,17 +101,32 @@ function Wizard({
   const queryClient = useQueryClient();
   const environments = useEnvironments();
   const environment =
-    environments.data?.environments.find((e) => e.id === recording.environmentId) ?? null;
+    environments.data?.environments.find((e) => e.id === state.environmentId) ?? null;
   const stage = STAGES[state.stage];
   const problem = stageProblem(state);
 
+  // The recorded passwords go to the environment first, so the new workflow can type them; then
+  // the workflow, then the recording (with its typed values) is deleted, best effort.
   const create = async () => {
+    const names = secretsToSave(state, environment);
+    if (environment && names.length > 0) {
+      await api('POST', `/recordings/${encodeURIComponent(recording.id)}/secrets`, {
+        schema: SavedRecordingSecrets,
+        body: { environmentId: environment.id, names },
+        workspaceId,
+      });
+      void queryClient.invalidateQueries({ queryKey: ['environments', workspaceId] });
+    }
     const workflow = await api('POST', '/workflows', {
       schema: Workflow,
-      body: buildWorkflow(state, recording.environmentId),
+      body: buildWorkflow(state, state.environmentId),
       workspaceId,
     });
     void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
+    await api('DELETE', `/recordings/${encodeURIComponent(recording.id)}`, {
+      schema: OkResponse,
+      workspaceId,
+    }).catch(() => undefined);
     return workflow;
   };
 
@@ -202,6 +224,10 @@ function Wizard({
       ) : (
         <SaveStage
           state={state}
+          dispatch={dispatch}
+          environments={environments.data?.environments ?? []}
+          startUrl={recording.startUrl}
+          workspaceId={workspaceId}
           busy={busy}
           onSave={() => void save(false)}
           onSaveAndRun={() => void save(true)}

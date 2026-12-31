@@ -24,5 +24,9 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // The first test in a file also loads its route's modules (React Flow, the editors). Alone
+    // that's well under a second, but with every package's tests running at once on a busy
+    // machine it passed the 5 s default.
+    testTimeout: 15_000,
   },
 });

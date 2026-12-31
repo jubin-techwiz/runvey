@@ -44,7 +44,7 @@ export function StepInspector({
   return (
     <section
       aria-label={title}
-      className="grid min-w-0 content-start gap-4 rounded-lg border border-border p-4"
+      className="@container grid min-w-0 grid-cols-1 content-start gap-4 rounded-lg border border-border p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="truncate text-sm font-semibold">{title}</h2>
@@ -55,7 +55,7 @@ export function StepInspector({
           </Button>
         ) : null}
       </div>
-      <fieldset disabled={readOnly} className="grid min-w-0 gap-4">
+      <fieldset disabled={readOnly} className="grid min-w-0 grid-cols-1 gap-4">
         <FormField label="Step name">
           <Input
             value={step.name}

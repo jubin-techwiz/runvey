@@ -21,7 +21,7 @@ import type { OpenSession } from '../live/screencast.ts';
 import { CapturedAction, captureScript, FLUSH_FUNCTION } from './capture-script.ts';
 import { RecordingLiveView } from './recording-live-view.ts';
 import { type RecordingEntry, RecordingStore } from './recording-store.ts';
-import { buildRecordingReview } from './workflow-generator.ts';
+import { buildRecordingReview, passwordNames } from './workflow-generator.ts';
 
 // Recording a browser flow. Each recording has its own browser context (not a run's), in the
 // server's one Chromium and behind the same egress proxy; the person drives it through the live
@@ -213,6 +213,21 @@ export class RecorderService {
   // The real value typed into a password field, for the draft. Never sent to the web app.
   typedValue(id: string, seq: number): string | undefined {
     return this.entry(id).typed.get(seq);
+  }
+
+  // The real value behind each of the review's password variables, by name (password,
+  // password2, ...). For saving them to an environment; never sent to the web app.
+  recordedSecrets(id: string): Map<string, string> {
+    const entry = this.entry(id);
+    if (entry.recording.status !== 'stopped')
+      throw conflict('Stop the recording before saving its passwords.');
+    const events = entry.recording.events.filter((e) => !e.removed);
+    const out = new Map<string, string>();
+    for (const [seq, name] of passwordNames(events, entry.typed)) {
+      const value = entry.typed.get(seq);
+      if (value !== undefined && !out.has(name)) out.set(name, value);
+    }
+    return out;
   }
 
   // What an API draft is made from: the events not removed, the network log, and every value

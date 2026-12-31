@@ -2,7 +2,7 @@ import { Workflow } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Braces, List, MousePointerClick, Network, Plus, Route, Shuffle } from 'lucide-react';
 import { useState } from 'react';
-import { api } from '@/api/client.ts';
+import { api, isApiError } from '@/api/client.ts';
 import {
   apisQuery,
   runQuery,
@@ -11,12 +11,13 @@ import {
   testsQuery,
   useCurrentWorkspace,
   useEnvironments,
+  workflowVersionsQuery,
 } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
 import { useCurrentEnvironment } from '@/environments/use-environment.ts';
 import { useDocumentTitle } from '@/lib/document-title.ts';
-import { formatDuration } from '@/lib/format.ts';
+import { formatDuration, formatWhen } from '@/lib/format.ts';
 import { displayUrl, type Pair } from '@/requests/request-draft.ts';
 import { attemptText, RunBar } from '@/runs/RunBar.tsx';
 import type { ShownStatus } from '@/runs/status.tsx';
@@ -35,7 +36,9 @@ import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
 import { Textarea } from '@/ui/textarea.tsx';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
+import { ChangedElsewhereDialog } from './ChangedElsewhereDialog.tsx';
+import { WorkflowCanvas } from './canvas/WorkflowCanvas.tsx';
+import { HistoryTab } from './history/HistoryTab.tsx';
 import { StepInspector } from './StepInspector.tsx';
 import { StepList, type StepState } from './StepList.tsx';
 import {
@@ -46,8 +49,6 @@ import {
   stepFromDraft,
   stepsProblem,
 } from './step-draft.ts';
-
-export const LATER_VERSION = 'Coming in a later version';
 
 type Settings = { name: string; description: string; tags: string; environmentId: string };
 const settingsOf = (w: Workflow): Settings => ({
@@ -68,9 +69,19 @@ const changesOf = (s: Settings, variables: Pair[], steps: StepDraft[]) => ({
 
 const ENDPOINT_PAGE = 1000;
 
-// A workflow in the List view: its steps on the left, the selected step on the right, and the
-// run bar while it runs.
-export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
+export type WorkflowView = 'list' | 'canvas';
+
+// A workflow in the List or Canvas view: its steps on the left, the selected step on the right,
+// and the run bar while it runs. Both views edit the same steps.
+export function WorkflowEditor({
+  workflow,
+  view = 'list',
+  onView,
+}: {
+  workflow: Workflow;
+  view?: WorkflowView;
+  onView?: (view: WorkflowView) => void;
+}) {
   const workspace = useCurrentWorkspace();
   const workspaceId = workspace?.id ?? null;
   const canWrite = workspace !== null && workspace.role !== 'viewer';
@@ -85,7 +96,10 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
   );
   const [selectedId, setSelectedId] = useState<string | null>(workflow.steps[0]?.id ?? null);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState('steps');
   const [failure, setFailure] = useState<string | null>(null);
+  // The newer copy someone else saved, while the "Changed elsewhere" dialog is open.
+  const [conflict, setConflict] = useState<Workflow | null>(null);
   useDocumentTitle(saved.name);
 
   const workflows = useQuery(testsQuery(workspaceId, { kind: 'workflow', pageSize: PICKER_SIZE }));
@@ -100,7 +114,23 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
     ? (environments.data?.environments.find((e) => e.id === settings.environmentId) ?? null)
     : selectedEnvironment;
 
-  const save = async (): Promise<boolean> => {
+  // Shows another copy of the workflow (restored, or someone else's), dropping unsaved edits.
+  const reset = (next: Workflow) => {
+    setSaved(next);
+    setSteps(next.steps.map(draftFromStep));
+    setSettings(settingsOf(next));
+    setVariables(next.variables.map((v) => ({ ...v })));
+    setSelectedId((id) => (next.steps.some((s) => s.id === id) ? id : (next.steps[0]?.id ?? null)));
+    setFailure(null);
+    queryClient.setQueryData(testQuery(workspaceId, 'workflow', workflow.id).queryKey, next);
+    void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
+    void queryClient.invalidateQueries({
+      queryKey: workflowVersionsQuery(workspaceId, workflow.id).queryKey,
+    });
+  };
+
+  // Overwrite saves without the copy's updatedAt, so a newer save elsewhere doesn't stop it.
+  const save = async (opts: { overwrite?: boolean } = {}): Promise<boolean> => {
     const problem = stepsProblem(steps);
     if (problem) {
       setFailure(problem);
@@ -111,14 +141,31 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
     try {
       const next = await api('PATCH', `/workflows/${encodeURIComponent(workflow.id)}`, {
         schema: Workflow,
-        body: { ...changes, expectedUpdatedAt: saved.updatedAt },
+        body: opts.overwrite ? changes : { ...changes, expectedUpdatedAt: saved.updatedAt },
         workspaceId,
       });
       setSaved(next);
       queryClient.setQueryData(testQuery(workspaceId, 'workflow', workflow.id).queryKey, next);
       void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
+      // A save is a new version; History shows it at once.
+      void queryClient.invalidateQueries({
+        queryKey: workflowVersionsQuery(workspaceId, workflow.id).queryKey,
+      });
       return true;
     } catch (err) {
+      if (isApiError(err) && err.status === 412) {
+        try {
+          setConflict(
+            await api('GET', `/workflows/${encodeURIComponent(workflow.id)}`, {
+              schema: Workflow,
+              workspaceId,
+            }),
+          );
+          return false;
+        } catch {
+          // Fall through to the save's own message.
+        }
+      }
       setFailure(formErrorMessage(err));
       return false;
     } finally {
@@ -199,6 +246,64 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
   };
   const on = steps.filter((s) => s.enabled).length;
 
+  const addMenu = canWrite ? (
+    <div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline">
+            <Plus aria-hidden="true" />
+            Add step
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" aria-label="Add step">
+          <DropdownMenuItem onSelect={() => add('api')}>
+            <Braces aria-hidden="true" />
+            API request
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => add('transform')}>
+            <Shuffle aria-hidden="true" />
+            Transform
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => add('workflow')}>
+            <Route aria-hidden="true" />
+            Run a workflow
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => add('browser')}>
+            <MousePointerClick aria-hidden="true" />
+            Browser
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  ) : null;
+  const inspector = selected ? (
+    <StepInspector
+      key={selected.id}
+      step={selected}
+      index={selectedIndex}
+      onChange={(next) => setSteps(steps.map((s) => (s.id === next.id ? next : s)))}
+      onRemove={() => {
+        setSteps(steps.filter((s) => s.id !== selected.id));
+        setSelectedId(null);
+      }}
+      workflows={pickable}
+      findWorkflow={picker.find}
+      onFindWorkflow={picker.setFind}
+      endpoints={endpoints.data?.apis ?? []}
+      lastRun={
+        (runner.runId
+          ? (() => {
+              const live = stream.steps.get(String(selectedIndex));
+              return typeof live === 'object' ? live : undefined;
+            })()
+          : lastRun.data?.steps.find((s) => s.stepId === selected.id)) ?? null
+      }
+      readOnly={!canWrite}
+    />
+  ) : (
+    <p className="text-sm text-muted-text">Select a step to edit it.</p>
+  );
+
   return (
     <>
       <EditorHeader
@@ -210,30 +315,36 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
               · {plural(steps.length, 'step')}
               {on < steps.length ? ` · ${on} on` : ''}
             </span>
+            {saved.lastChange?.by ? (
+              <span>
+                · Last changed by {saved.lastChange.by} · {formatWhen(saved.lastChange.at)}
+              </span>
+            ) : null}
           </>
         }
         extra={
           <fieldset className="flex rounded-md border border-border">
             <legend className="sr-only">View</legend>
-            <Button variant="ghost" size="sm" aria-pressed="true">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={view === 'list'}
+              className={view === 'list' ? 'bg-surface-hover' : undefined}
+              onClick={() => onView?.('list')}
+            >
               <List aria-hidden="true" />
               List
             </Button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-disabled="true"
-                  className="cursor-not-allowed opacity-50"
-                  onClick={(e) => e.preventDefault()}
-                >
-                  <Network aria-hidden="true" />
-                  Canvas
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{LATER_VERSION}</TooltipContent>
-            </Tooltip>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={view === 'canvas'}
+              className={view === 'canvas' ? 'bg-surface-hover' : undefined}
+              onClick={() => onView?.('canvas')}
+            >
+              <Network aria-hidden="true" />
+              Canvas
+            </Button>
           </fieldset>
         }
         canWrite={canWrite}
@@ -242,6 +353,16 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
         running={runner.running}
         onSave={() => void save()}
         onRun={runner.run}
+        {...(settings.environmentId && environments.isPending
+          ? {}
+          : {
+              runOn: {
+                environment,
+                source: settings.environmentId ? 'item' : environment ? 'selected' : 'none',
+                kind: 'workflow',
+                onSettings: () => setTab('settings'),
+              },
+            })}
       />
       <div className="grid gap-3 px-6 py-4">
         <FormAlert message={failure ?? runner.failure} />
@@ -254,88 +375,68 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
             )}
           />
         ) : null}
-        <Tabs defaultValue="steps">
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList aria-label="Workflow sections">
             <TabsTrigger value="steps">Steps</TabsTrigger>
             <TabsTrigger value="runs">
               Runs{runs.data && runs.data.total > 0 ? ` ${runs.data.total}` : ''}
             </TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
           <TabsContent value="steps" className="pt-4">
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-              <div className="grid content-start gap-3">
-                <StepList
-                  steps={steps}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
-                  onChange={setSteps}
-                  stateOf={stateOf}
-                  workflowName={(id) => names.get(id)}
-                  readOnly={!canWrite}
-                />
-                {canWrite ? (
-                  <div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="outline">
-                          <Plus aria-hidden="true" />
-                          Add step
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" aria-label="Add step">
-                        <DropdownMenuItem onSelect={() => add('api')}>
-                          <Braces aria-hidden="true" />
-                          API request
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => add('transform')}>
-                          <Shuffle aria-hidden="true" />
-                          Transform
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => add('workflow')}>
-                          <Route aria-hidden="true" />
-                          Run a workflow
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => add('browser')}>
-                          <MousePointerClick aria-hidden="true" />
-                          Browser
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+            {view === 'canvas' ? (
+              <div className="grid gap-3">
+                <p className="text-sm text-muted-text">
+                  Draw a line from one box to another to set the order, or use a box's menu.
+                </p>
+                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+                  <div className="grid content-start gap-3">
+                    <WorkflowCanvas
+                      workflowId={workflow.id}
+                      steps={steps}
+                      selectedId={selectedId}
+                      onSelect={setSelectedId}
+                      onChange={setSteps}
+                      stateOf={stateOf}
+                      workflowName={(id) => names.get(id)}
+                      readOnly={!canWrite}
+                    />
+                    {addMenu}
                   </div>
-                ) : null}
+                  <aside aria-label="Step inspector" className="min-w-0">
+                    {inspector}
+                  </aside>
+                </div>
               </div>
-              {selected ? (
-                <StepInspector
-                  key={selected.id}
-                  step={selected}
-                  index={selectedIndex}
-                  onChange={(next) => setSteps(steps.map((s) => (s.id === next.id ? next : s)))}
-                  onRemove={() => {
-                    setSteps(steps.filter((s) => s.id !== selected.id));
-                    setSelectedId(null);
-                  }}
-                  workflows={pickable}
-                  findWorkflow={picker.find}
-                  onFindWorkflow={picker.setFind}
-                  endpoints={endpoints.data?.apis ?? []}
-                  lastRun={
-                    (runner.runId
-                      ? (() => {
-                          const live = stream.steps.get(String(selectedIndex));
-                          return typeof live === 'object' ? live : undefined;
-                        })()
-                      : lastRun.data?.steps.find((s) => s.stepId === selected.id)) ?? null
-                  }
-                  readOnly={!canWrite}
-                />
-              ) : (
-                <p className="text-sm text-muted-text">Select a step to edit it.</p>
-              )}
-            </div>
+            ) : (
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                <div className="grid content-start gap-3">
+                  <StepList
+                    steps={steps}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onChange={setSteps}
+                    stateOf={stateOf}
+                    workflowName={(id) => names.get(id)}
+                    readOnly={!canWrite}
+                  />
+                  {addMenu}
+                </div>
+                {inspector}
+              </div>
+            )}
           </TabsContent>
           <TabsContent value="runs" className="pt-4">
             <RunsOfTest runs={runs.data?.runs ?? []} pending={runs.isPending} />
+          </TabsContent>
+          <TabsContent value="history" className="pt-4">
+            <HistoryTab
+              workflow={saved}
+              workspaceId={workspaceId}
+              canWrite={canWrite}
+              onRestored={reset}
+            />
           </TabsContent>
           <TabsContent value="settings" className="pt-4">
             <fieldset disabled={!canWrite} className="grid max-w-xl gap-4">
@@ -437,6 +538,19 @@ export function WorkflowEditor({ workflow }: { workflow: Workflow }) {
         </Tabs>
       </div>
       {runner.dialog}
+      <ChangedElsewhereDialog
+        latest={conflict}
+        editingVersion={saved.version}
+        onCancel={() => setConflict(null)}
+        onReload={() => {
+          if (conflict) reset(conflict);
+          setConflict(null);
+        }}
+        onOverwrite={() => {
+          setConflict(null);
+          void save({ overwrite: true });
+        }}
+      />
     </>
   );
 }

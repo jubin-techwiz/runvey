@@ -158,3 +158,23 @@ export const RecordingReview = z
   })
   .meta({ id: 'RecordingReview' });
 export type RecordingReview = z.infer<typeof RecordingReview>;
+
+// The save stage: each recorded password goes into an environment as a secret variable.
+export const SaveRecordingSecretsRequest = z
+  .object({
+    environmentId: Id,
+    // The review's password variables (password, password2, ...).
+    names: z.array(VariableName).min(1).max(10),
+  })
+  .meta({ id: 'SaveRecordingSecretsRequest' });
+export type SaveRecordingSecretsRequest = z.infer<typeof SaveRecordingSecretsRequest>;
+
+export const SavedRecordingSecrets = z
+  .object({
+    // Added to the environment as secrets.
+    saved: z.array(z.string()),
+    // Already defined in the environment, so left as they were.
+    kept: z.array(z.string()),
+  })
+  .meta({ id: 'SavedRecordingSecrets' });
+export type SavedRecordingSecrets = z.infer<typeof SavedRecordingSecrets>;

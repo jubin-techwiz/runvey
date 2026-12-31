@@ -15,7 +15,7 @@ export function PollOptions({
 }) {
   const set = (patch: Partial<PollDraft>) => value && onChange({ ...value, ...patch });
   return (
-    <div className="grid gap-4">
+    <div className="@container grid gap-4">
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -47,7 +47,7 @@ export function PollOptions({
               emptyText="Optional: fail at once when the answer shows it will never pass."
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 @md:grid-cols-3">
             <FormField label="Every (seconds)" hint="From 0.5 to 60.">
               <Input
                 inputMode="decimal"

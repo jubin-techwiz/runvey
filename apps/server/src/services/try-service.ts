@@ -1,6 +1,7 @@
 import { PRODUCTION_CONFIRM, type TryRequest, type TryResponse } from '@runvey/contracts';
 import type { Db } from '../db/client.ts';
 import { conflict, notFound } from '../errors.ts';
+import type { RequestFileReader } from '../execution/multipart.ts';
 import { RequestRunner } from '../execution/request-runner.ts';
 import { DefinitionRepository } from '../repositories/definition-repository.ts';
 import type { EnvironmentRow } from '../repositories/environment-repository.ts';
@@ -22,6 +23,7 @@ export class TryService {
     keyring: Keyring;
     guard: NetGuard;
     environments: EnvironmentService;
+    files?: RequestFileReader;
   }) {
     this.environments = deps.environments;
     this.definitions = new DefinitionRepository(deps.db);

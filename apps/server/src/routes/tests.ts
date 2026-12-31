@@ -4,6 +4,7 @@ import {
   CreateTestCaseRequest,
   CreateTestsFromApisRequest,
   CreateWorkflowRequest,
+  RestoreWorkflowVersionRequest,
   TestListQuery,
   UpdateSuiteRequest,
   UpdateTestCaseRequest,
@@ -12,12 +13,23 @@ import {
 import { type Request, type Response, Router } from 'express';
 import { requireSignedIn } from '../auth/middleware.ts';
 import type { Db } from '../db/client.ts';
+import { notFound } from '../errors.ts';
 import { parseBody } from '../middleware/validate.ts';
 import type { Keyring } from '../security/encryption.ts';
-import type { TestLibraryService } from '../services/test-library-service.ts';
+import type { Actor, TestLibraryService } from '../services/test-library-service.ts';
 
 const idOf = (req: Request) => (typeof req.params.id === 'string' ? req.params.id : '');
 const userOf = (res: Response) => requireSignedIn(res).user.id;
+const actorOf = (res: Response): Actor => {
+  const { user } = requireSignedIn(res);
+  return { id: user.id, name: user.displayName };
+};
+// A version number in the path; anything else is a version that doesn't exist.
+const versionOf = (req: Request) => {
+  const n = Number(req.params.version);
+  if (!Number.isInteger(n) || n < 1) throw notFound('Version not found');
+  return n;
+};
 
 // Test cases, workflows and suites of the request's workspace, and the Tests list.
 export function testsRouter(deps: {
@@ -40,7 +52,7 @@ export function testsRouter(deps: {
     res.json(await s.bulkDelete(ids, dryRun));
   });
   router.post('/tests/:id/duplicate', async (req, res) => {
-    res.status(201).json(await s.duplicate(idOf(req), userOf(res)));
+    res.status(201).json(await s.duplicate(idOf(req), actorOf(res)));
   });
 
   router.post('/test-cases', async (req, res) => {
@@ -61,13 +73,25 @@ export function testsRouter(deps: {
   router.post('/workflows', async (req, res) => {
     res
       .status(201)
-      .json(await s.createWorkflow(parseBody(CreateWorkflowRequest, req.body), userOf(res)));
+      .json(await s.createWorkflow(parseBody(CreateWorkflowRequest, req.body), actorOf(res)));
   });
   router.get('/workflows/:id', async (req, res) => {
     res.json(await s.getWorkflow(idOf(req)));
   });
   router.patch('/workflows/:id', async (req, res) => {
-    res.json(await s.updateWorkflow(idOf(req), parseBody(UpdateWorkflowRequest, req.body)));
+    res.json(
+      await s.updateWorkflow(idOf(req), parseBody(UpdateWorkflowRequest, req.body), actorOf(res)),
+    );
+  });
+  router.get('/workflows/:id/versions', async (req, res) => {
+    res.json(await s.workflowVersions(idOf(req)));
+  });
+  router.get('/workflows/:id/versions/:version', async (req, res) => {
+    res.json(await s.workflowVersion(idOf(req), versionOf(req)));
+  });
+  router.post('/workflows/:id/versions/:version/restore', async (req, res) => {
+    const input = parseBody(RestoreWorkflowVersionRequest, req.body ?? {});
+    res.json(await s.restoreWorkflowVersion(idOf(req), versionOf(req), input, actorOf(res)));
   });
   router.delete('/workflows/:id', async (req, res) => {
     res.json(await s.delete('workflow', idOf(req)));

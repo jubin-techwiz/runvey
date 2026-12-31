@@ -1,4 +1,9 @@
-import { type OkResponse, RunListQuery, StartRunRequest } from '@runvey/contracts';
+import {
+  type OkResponse,
+  ResumeRunRequest,
+  RunListQuery,
+  StartRunRequest,
+} from '@runvey/contracts';
 import { type Request, Router } from 'express';
 import { requireSignedIn } from '../auth/middleware.ts';
 import type { RunEventHub } from '../execution/run-events.ts';
@@ -102,6 +107,10 @@ export function runsRouter(deps: {
   });
   router.get('/runs/:id', async (req, res) => {
     res.json(await s.get(idOf(req)));
+  });
+  router.post('/runs/:id/resume', async (req, res) => {
+    const input = parseBody(ResumeRunRequest, req.body ?? {});
+    res.status(202).json(await s.resume(requireSignedIn(res).user.id, idOf(req), input));
   });
   router.post('/runs/:id/cancel', async (req, res) => {
     await s.cancel(idOf(req));

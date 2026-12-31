@@ -1,4 +1,5 @@
 import type { RunStep } from '@runvey/contracts';
+import { Link } from '@tanstack/react-router';
 import { formatDuration } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { attemptText } from './RunBar.tsx';
@@ -25,7 +26,7 @@ function fromStep(step: RunStep, parent: number[]): TimelineItem {
     path,
     key: pathKey(path),
     name: step.name,
-    status: step.disabled ? 'off' : step.status,
+    status: step.disabled ? 'off' : step.reused ? 'reused' : step.status,
     durationMs: step.durationMs,
     step,
     note: step.type === 'workflow' ? 'workflow' : poll,
@@ -120,32 +121,46 @@ export function RunTimeline({
     >
       {items.map((item) => (
         <li key={item.key}>
-          <button
-            type="button"
-            aria-current={item.key === selected ? 'true' : undefined}
-            onClick={() => onSelect(item.key)}
-            className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-surface-hover/60 focus-visible:ring-[3px] focus-visible:ring-ring/50',
-              item.key === selected && 'bg-surface-hover',
-            )}
-          >
-            <RunStatus
-              status={item.status}
-              iconOnly={
-                item.status !== 'running' && item.status !== 'off' && item.status !== 'skipped'
-              }
-            />{' '}
-            <span className="min-w-0 flex-1 truncate">
-              {depth === 0 ? `${(item.path[0] ?? 0) + 1} · ` : ''}
-              {item.name}
-              {item.note ? <span className="text-muted-text"> · {item.note}</span> : null}
-            </span>{' '}
-            <span className="shrink-0 text-xs text-muted-text">
-              {item.durationMs !== null && item.status !== 'skipped' && item.status !== 'off'
-                ? formatDuration(item.durationMs)
-                : null}
-            </span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-current={item.key === selected ? 'true' : undefined}
+              onClick={() => onSelect(item.key)}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-surface-hover/60 focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                item.key === selected && 'bg-surface-hover',
+              )}
+            >
+              <RunStatus
+                status={item.status}
+                iconOnly={
+                  item.status !== 'running' &&
+                  item.status !== 'off' &&
+                  item.status !== 'skipped' &&
+                  item.status !== 'reused'
+                }
+              />{' '}
+              <span className="min-w-0 flex-1 truncate">
+                {depth === 0 ? `${(item.path[0] ?? 0) + 1} · ` : ''}
+                {item.name}
+                {item.note ? <span className="text-muted-text"> · {item.note}</span> : null}
+              </span>{' '}
+              <span className="shrink-0 text-xs text-muted-text">
+                {item.durationMs !== null && item.status !== 'skipped' && item.status !== 'off'
+                  ? formatDuration(item.durationMs)
+                  : null}
+              </span>
+            </button>
+            {item.step?.reused ? (
+              <Link
+                to="/runs/$runId"
+                params={{ runId: item.step.reused.runId }}
+                className="shrink-0 text-xs text-info hover:underline"
+              >
+                Reused from run #{item.step.reused.runNumber}
+              </Link>
+            ) : null}
+          </div>
           {item.children.length > 0 ? (
             <RunTimeline
               items={item.children}

@@ -1,8 +1,18 @@
 import { OkResponse, type Run } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronRight, Copy, MonitorPlay, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  History,
+  MonitorPlay,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Trash2,
+} from 'lucide-react';
+import { useId, useState } from 'react';
 import { api } from '@/api/client.ts';
 import { testQuery, useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
@@ -16,6 +26,7 @@ import { LiveView } from '@/live/LiveView.tsx';
 import { formatDateTime } from '@/settings/format.ts';
 import { kindLabel } from '@/tests/kind.ts';
 import { isFinal } from '@/tests/RunResultPanel.tsx';
+import { sourceLabel } from '@/tests/run-line.ts';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,11 +44,18 @@ import {
   DialogFooter,
   DialogTitle,
 } from '@/ui/dialog.tsx';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/ui/dropdown-menu.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
 import { RunConfirmDialog } from './RunConfirmDialog.tsx';
 import { findItem, firstFailing, RunTimeline, timelineOf } from './RunTimeline.tsx';
 import { StepDetail } from './StepDetail.tsx';
-import { startRun } from './start-run.ts';
+import { resumeRun, startRun } from './start-run.ts';
 import { RunStatus } from './status.tsx';
 import { useRunStream } from './use-run-stream.ts';
 
@@ -133,9 +151,51 @@ export function RunDetail({ run: stored }: { run: Run }) {
     }
   };
 
+  // Continuing from the failed step: on the environment the run used, production confirmed first.
+  const resume = run.resume;
+  const resumeAt = resume?.available ? resume.stepIndex : (run.failure?.stepIndex ?? 0);
+  const reasonId = useId();
+  const resumeFromFailed = async () => {
+    if (!resume?.available) return;
+    setFailure(null);
+    const at =
+      stored.steps.find((s) => s.index === run.failure?.stepIndex)?.request ?? firstRequest;
+    try {
+      const runId = await resumeRun(run.id, {
+        workspaceId,
+        protected: recorded?.protected ?? false,
+        confirm: () =>
+          new Promise<boolean>((answer) =>
+            setAsking({
+              environment: { name: recorded?.name ?? 'production' },
+              method: at?.method ?? '',
+              url: at?.url ?? run.refName,
+              answer,
+            }),
+          ),
+      });
+      if (runId) {
+        void queryClient.invalidateQueries({ queryKey: ['runs', workspaceId] });
+        await navigate({ to: '/runs/$runId', params: { runId } });
+      }
+    } catch (err) {
+      setFailure(formErrorMessage(err));
+    }
+  };
+
+  // The environment it ran on was deleted: Re-run says so and lets the person pick another.
+  const envDeleted = Boolean(recorded && environments.isSuccess && !known);
+  const rerunLabel = envDeleted
+    ? 'Re-run…'
+    : recorded
+      ? `Re-run on ${recorded.name}`
+      : 'Re-run with no environment';
+  const chooseAnother = () => {
+    setChosen(envDeleted ? '' : (recorded?.id ?? ''));
+    setChoosing(true);
+  };
   const onRerun = () => {
-    // The environment it ran on was deleted: say so, and let the person pick another.
-    if (recorded && environments.isSuccess && !known) return setChoosing(true);
+    if (envDeleted) return chooseAnother();
     // Until the list is in (or if it failed), go by what the run recorded: production still asks,
     // and an environment deleted since answers with the server's error, never "no environment".
     const target = known ?? recorded;
@@ -232,6 +292,9 @@ export function RunDetail({ run: stored }: { run: Run }) {
                 <span className="flex items-center gap-1">
                   · {recorded.name}
                   {recorded.protected ? <ProductionChip /> : null}
+                  {sourceLabel(run.environmentSource, run.kind)
+                    ? ` · ${sourceLabel(run.environmentSource, run.kind)}`
+                    : null}
                 </span>
               ) : null}
               <span>· {facts.join(' · ')}</span>
@@ -254,11 +317,59 @@ export function RunDetail({ run: stored }: { run: Run }) {
                 Cancel run
               </Button>
             ) : null}
+            {canWrite && !live && resume ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    // Unavailable: muted text that still meets AA, not a faded primary button.
+                    variant={resume.available ? 'default' : 'outline'}
+                    aria-disabled={!resume.available}
+                    aria-describedby={resume.available ? undefined : reasonId}
+                    className={resume.available ? undefined : 'cursor-not-allowed text-muted-text'}
+                    onClick={(e) => {
+                      if (!resume.available) e.preventDefault();
+                      else void resumeFromFailed();
+                    }}
+                  >
+                    <History aria-hidden="true" />
+                    Re-run from step {resumeAt + 1}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  {resume.available
+                    ? `Starts at step ${resumeAt + 1} with the values earlier steps extracted in this run. Earlier steps are not sent again.`
+                    : resume.reason}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
             {canWrite && !live ? (
-              <Button onClick={onRerun}>
-                <RotateCcw aria-hidden="true" />
-                Re-run
-              </Button>
+              <div className="flex">
+                <Button
+                  variant={resume ? 'outline' : 'default'}
+                  className="rounded-r-none"
+                  onClick={onRerun}
+                >
+                  <RotateCcw aria-hidden="true" />
+                  {rerunLabel}
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant={resume ? 'outline' : 'default'}
+                      size="icon"
+                      className="rounded-l-none border-l border-l-background/40"
+                      aria-label="More ways to re-run"
+                    >
+                      <ChevronDown aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={chooseAnother}>
+                      Re-run on another environment…
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             ) : null}
             <Button variant="outline" disabled={!curl} onClick={() => void copy()}>
               <Copy aria-hidden="true" />
@@ -275,6 +386,28 @@ export function RunDetail({ run: stored }: { run: Run }) {
             ) : null}
           </div>
         </div>
+        {run.resumedFrom ? (
+          <p className="flex items-center gap-1.5 text-sm">
+            <History aria-hidden="true" className="size-4 text-info" />
+            <span>
+              Continued from{' '}
+              <Link
+                to="/runs/$runId"
+                params={{ runId: run.resumedFrom.runId }}
+                className="underline-offset-2 hover:underline"
+              >
+                run #{run.resumedFrom.runNumber}
+              </Link>{' '}
+              at step {run.resumedFrom.stepIndex + 1}
+            </span>
+          </p>
+        ) : null}
+        {canWrite && !live && resume && !resume.available ? (
+          <p id={reasonId} className="rounded-md border border-warning px-3 py-2 text-sm">
+            <strong className="font-semibold">Can't re-run from step {resumeAt + 1}.</strong>{' '}
+            <span>{resume.reason}</span>
+          </p>
+        ) : null}
         {run.failure ? (
           <p className="text-sm">
             {`Failed at Step ${run.failure.stepIndex + 1} › ${where}: ${run.failure.message}`}
@@ -343,7 +476,9 @@ export function RunDetail({ run: stored }: { run: Run }) {
         <DialogContent>
           <DialogTitle>Choose an environment</DialogTitle>
           <DialogDescription>
-            {recorded?.name}, the environment this run used, was deleted. Choose another to run on.
+            {envDeleted
+              ? `${recorded?.name}, the environment this run used, was deleted. Choose another to run on.`
+              : "Choose the environment for this run. The test's own settings don't change."}
           </DialogDescription>
           <FormField label="Environment">
             <NativeSelect value={chosen} onChange={(e) => setChosen(e.currentTarget.value)}>

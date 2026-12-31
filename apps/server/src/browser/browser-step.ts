@@ -8,7 +8,7 @@ import {
 } from '@runvey/contracts';
 import type { Page } from 'playwright-core';
 import type { KnownSecrets } from '../security/known-secrets.ts';
-import { type BrowserRunState, runActions } from './actions.ts';
+import { ActionFailed, type BrowserRunState, runActions } from './actions.ts';
 import { runBrowserExtracts } from './extracts.ts';
 import type { NetworkCaptures } from './network-captures.ts';
 import { NetworkRecorder, type RecordedEntry } from './network-recorder.ts';
@@ -17,8 +17,10 @@ import type { ScreenshotSink } from './screenshot-sink.ts';
 import { SCREENSHOTS_PER_RUN, SCREENSHOTS_PER_STEP } from './screenshot-store.ts';
 import {
   type BrowserSecrets,
+  missingValueError,
   resolveActionSecrets,
   resolveBrowserValue,
+  withheldError,
   withheldWarning,
 } from './secrets.ts';
 
@@ -53,6 +55,8 @@ export type BrowserStepInput = {
   known: KnownSecrets;
   // The workflow step, for a capture's grouping.
   step?: { id: string; name: string };
+  // Action index → the variables it uses that have no value. Such an action fails before it acts.
+  missing?: ReadonlyMap<number, string[]>;
 };
 
 export type BrowserStepOutput = {
@@ -178,9 +182,15 @@ export async function executeBrowserStep(
     const run: BrowserRunState = {
       browser,
       waitUntil: op.settings.waitUntil,
+      // A typed value whose secret isn't for this page fails the action rather than typing an
+      // empty field that only fails later, somewhere less clear.
       resolveValue: (raw, pageUrl) => {
         const out = resolveBrowserValue(raw, pageUrl, secrets);
-        if (out.withheld.length) warnings.add(withheldWarning(out.withheld, pageUrl));
+        if (out.withheld.length)
+          throw new ActionFailed(
+            withheldError(out.withheld, pageUrl, secrets.environmentName),
+            false,
+          );
         return out.value;
       },
       screenshot: ({ page, name, fullPage }) =>
@@ -197,8 +207,15 @@ export async function executeBrowserStep(
       continueOnActionFailure: op.settings.continueOnActionFailure,
       highlight: op.settings.highlightActions,
       signal,
-      prepare: (action) => {
+      prepare: (action, i) => {
+        const missing = input.missing?.get(i);
+        if (missing?.length) throw new ActionFailed(missingValueError(missing), false);
         const out = resolveActionSecrets(action, urlOf(browser.activePage), secrets);
+        if (out.withheld.length && action.type === 'navigate')
+          throw new ActionFailed(
+            withheldError(out.withheld, out.target, secrets.environmentName),
+            false,
+          );
         if (out.withheld.length) warnings.add(withheldWarning(out.withheld, out.target));
         return out.action;
       },

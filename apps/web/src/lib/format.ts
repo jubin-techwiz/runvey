@@ -29,3 +29,19 @@ export function formatAgo(iso: string, now: number = Date.now()): string {
   }
   return ago.format(Math.round(value), 'year');
 }
+
+const timeOnly = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const dayAndTime = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+// "10:21" today, "28 Dec, 11:40" on another day.
+export function formatWhen(iso: string, now: number = Date.now()): string {
+  const at = new Date(iso);
+  return at.toDateString() === new Date(now).toDateString()
+    ? timeOnly.format(at)
+    : dayAndTime.format(at);
+}

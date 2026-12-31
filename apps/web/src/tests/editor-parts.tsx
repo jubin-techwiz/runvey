@@ -2,7 +2,7 @@ import type { RunSummary, TestKind } from '@runvey/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChevronRight, Play, Save } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useCurrentWorkspaceId } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { formatAgo, formatDuration } from '@/lib/format.ts';
@@ -11,6 +11,7 @@ import { startRun } from '@/runs/start-run.ts';
 import { RunStatus } from '@/runs/status.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Kbd } from '@/ui/kbd.tsx';
+import { type EnvironmentSource, runLine, sourceLabel } from './run-line.ts';
 
 // The top of every test editor: breadcrumb, name, what it is, and Save and Run for writers.
 export function EditorHeader({
@@ -23,6 +24,7 @@ export function EditorHeader({
   running,
   onSave,
   onRun,
+  runOn,
 }: {
   name: string;
   meta: ReactNode;
@@ -33,7 +35,15 @@ export function EditorHeader({
   running: boolean;
   onSave: () => void;
   onRun: () => void;
+  // Where Run sends the test and why; onSettings opens the Settings tab where its own is set.
+  runOn?: {
+    environment: { name: string } | null;
+    source: EnvironmentSource;
+    kind: TestKind;
+    onSettings: () => void;
+  };
 }) {
+  const lineId = useId();
   return (
     <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-6 py-4">
       <div className="min-w-0">
@@ -47,25 +57,69 @@ export function EditorHeader({
         <h1 className="mt-1 truncate text-lg font-semibold">{name}</h1>
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-text">{meta}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {extra}
-        {canWrite ? (
-          <>
-            <Button variant="outline" disabled={!dirty || saving} onClick={onSave}>
-              <Save aria-hidden="true" />
-              {saving ? 'Saving…' : 'Save'}
-            </Button>
-            <Button disabled={running} onClick={onRun}>
-              <Play aria-hidden="true" />
-              {running ? 'Running…' : 'Run'}
-              <Kbd className="ml-1 hidden sm:inline-flex" aria-hidden="true">
-                ⌘↵
-              </Kbd>
-            </Button>
-          </>
-        ) : null}
+      <div className="grid justify-items-end gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {extra}
+          {canWrite ? (
+            <>
+              <Button variant="outline" disabled={!dirty || saving} onClick={onSave}>
+                <Save aria-hidden="true" />
+                {saving ? 'Saving…' : 'Save'}
+              </Button>
+              <Button
+                disabled={running}
+                onClick={onRun}
+                {...(runOn ? { 'aria-describedby': lineId } : {})}
+              >
+                <Play aria-hidden="true" />
+                {running ? 'Running…' : 'Run'}
+                <Kbd className="ml-1 hidden sm:inline-flex" aria-hidden="true">
+                  ⌘↵
+                </Kbd>
+              </Button>
+            </>
+          ) : null}
+        </div>
+        {canWrite && runOn ? <RunOn id={lineId} {...runOn} /> : null}
       </div>
     </header>
+  );
+}
+
+// "Runs on Staging · set on this workflow": the test's own environment opens Settings, where it
+// can be changed or cleared.
+function RunOn({
+  id,
+  environment,
+  source,
+  kind,
+  onSettings,
+}: NonNullable<Parameters<typeof EditorHeader>[0]['runOn']> & { id: string }) {
+  const own = source === 'item';
+  const settings = (label: string) => (
+    <button
+      type="button"
+      className="cursor-pointer font-medium text-text underline underline-offset-2"
+      onClick={onSettings}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <p id={id} className="text-xs text-muted-text">
+      {own && !environment ? (
+        <>
+          {runLine(environment, source, kind)} · {settings('choose another')}
+        </>
+      ) : environment && source !== 'none' ? (
+        <>
+          Runs on <strong className="font-semibold text-text">{environment.name}</strong> ·{' '}
+          {own ? settings(sourceLabel(source, kind)) : sourceLabel(source, kind)}
+        </>
+      ) : (
+        runLine(null, 'none', kind)
+      )}
+    </p>
   );
 }
 

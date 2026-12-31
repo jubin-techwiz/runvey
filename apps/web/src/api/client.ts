@@ -77,8 +77,11 @@ export async function api<S extends z.ZodType>(
   const headers: Record<string, string> = { accept: 'application/json' };
   const workspace = opts.workspaceId === undefined ? currentWorkspace : opts.workspaceId;
   if (workspace) headers[WORKSPACE_HEADER] = workspace;
+  // FormData and files go as they are (an uploaded file is its own bytes, with its own type).
   const isForm = opts.body instanceof FormData;
-  if (opts.body !== undefined && !isForm) headers['content-type'] = 'application/json';
+  const isBlob = opts.body instanceof Blob;
+  if (isBlob) headers['content-type'] = (opts.body as Blob).type || 'application/octet-stream';
+  else if (opts.body !== undefined && !isForm) headers['content-type'] = 'application/json';
 
   let res: Response;
   try {
@@ -87,7 +90,7 @@ export async function api<S extends z.ZodType>(
       headers,
       credentials: 'same-origin',
       ...(opts.body !== undefined
-        ? { body: isForm ? (opts.body as FormData) : JSON.stringify(opts.body) }
+        ? { body: isForm || isBlob ? (opts.body as FormData | Blob) : JSON.stringify(opts.body) }
         : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });

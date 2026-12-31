@@ -101,7 +101,8 @@ test('create a test from an endpoint, run it, see why it failed, and chain a wor
   await first.getByLabel('Endpoint').selectOption({ label: 'POST /pets' });
   await expect(first.getByLabel('Method')).toHaveValue('POST');
   await first.getByRole('tab', { name: 'Body' }).click();
-  await first.getByLabel('Request body').fill('{"name":"Bo"}');
+  await first.getByRole('radio', { name: 'Text' }).check();
+  await first.getByLabel('Text body').fill('{"name":"Bo"}');
   await first.getByLabel('Assertion 1 expected').fill('201');
   await first.getByRole('tab', { name: /Extracts/ }).click();
   await first.getByRole('button', { name: 'Add extract' }).click();
