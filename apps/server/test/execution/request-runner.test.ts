@@ -5,13 +5,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { netPolicyFrom } from '../../src/config/env.ts';
 import { runInWorkspace } from '../../src/context/request-context.ts';
 import type { DbHandle } from '../../src/db/client.ts';
-import { workspaces } from '../../src/db/schema/index.ts';
+import { apiDefinitions, apiSources, workspaces } from '../../src/db/schema/index.ts';
 import { toCurl } from '../../src/execution/curl.ts';
 import { maskStep } from '../../src/execution/mask-step.ts';
 import { RequestRunner } from '../../src/execution/request-runner.ts';
-import type { EnvironmentRow } from '../../src/repositories/environment-repository.ts';
+import type { EnvironmentApiRow } from '../../src/repositories/environment-repository.ts';
 import { KnownSecrets } from '../../src/security/known-secrets.ts';
 import { createNetGuard } from '../../src/security/net-guard.ts';
+import type { RunEnvironment } from '../../src/services/environment-service.ts';
 import { createTestDb } from '../support/db.ts';
 import { testEnv } from '../support/env.ts';
 import { testKeyring } from '../support/keyring.ts';
@@ -29,7 +30,7 @@ const server = http.createServer((req, res) => {
     .end(JSON.stringify({ url: req.url, echo: req.headers.authorization ?? null }));
 });
 
-const env = (over: Partial<EnvironmentRow> = {}): EnvironmentRow => ({
+const env = (over: Partial<RunEnvironment> = {}): RunEnvironment => ({
   id: crypto.randomUUID(),
   workspaceId: WS,
   name: 'Local',
@@ -44,6 +45,7 @@ const env = (over: Partial<EnvironmentRow> = {}): EnvironmentRow => ({
   trustedHosts: [],
   protected: false,
   webApps: [],
+  apis: [],
   createdAt: new Date(),
   updatedAt: new Date(),
   ...over,
@@ -207,5 +209,189 @@ describe('request runner', () => {
     expect(masked.request).toBeNull();
     expect(masked.extracted).toEqual({});
     expect(masked.error).toBe('Details were hidden because they could not be checked for secrets.');
+  });
+});
+
+// Three local servers stand in for three hosts: Pets, Orders and somewhere else.
+describe('settings for each API', () => {
+  type Hit = { server: string; url: string; auth: string | null; t: string | null };
+  const hits: Hit[] = [];
+  const named = (server: string) =>
+    http.createServer((req, res) => {
+      const t = req.headers['x-t'];
+      hits.push({
+        server,
+        url: req.url ?? '',
+        auth: req.headers.authorization ?? null,
+        t: typeof t === 'string' ? t : null,
+      });
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+    });
+  const servers = { a: named('a'), b: named('b'), c: named('c') };
+  const url: Record<'a' | 'b' | 'c', string> = { a: '', b: '', c: '' };
+  const PETS = crypto.randomUUID();
+  const ORDERS = crypto.randomUUID();
+  const USERS = crypto.randomUUID();
+  const api: Record<'pets' | 'orders' | 'users', string> = {
+    pets: crypto.randomUUID(),
+    orders: crypto.randomUUID(),
+    users: crypto.randomUUID(),
+  };
+  const TOKEN = ['Bearer', 'pets', 'row', 'secret'].join('-');
+
+  beforeAll(async () => {
+    for (const [k, s] of Object.entries(servers)) {
+      await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+      url[k as 'a'] = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+    }
+    const source = (id: string, name: string, serviceBaseUrl: string | null) => ({
+      id,
+      workspaceId: WS,
+      name,
+      type: 'openapi' as const,
+      origin: 'paste' as const,
+      specVersion: 'OpenAPI 3.1',
+      rawHash: id,
+      serviceBaseUrl,
+    });
+    await h.db
+      .insert(apiSources)
+      .values([
+        source(PETS, 'Pets', null),
+        source(ORDERS, 'Orders', null),
+        source(USERS, 'Users', url.b),
+      ]);
+    await h.db.insert(apiDefinitions).values(
+      (
+        [
+          ['pets', PETS],
+          ['orders', ORDERS],
+          ['users', USERS],
+        ] as const
+      ).map(([k, sourceId]) => ({
+        id: api[k],
+        workspaceId: WS,
+        sourceId,
+        tag: k,
+        method: 'GET' as const,
+        path: `/${k}`,
+        specFingerprint: `GET:/${k}`,
+      })),
+    );
+  });
+  afterAll(async () => {
+    for (const s of Object.values(servers)) await new Promise((r) => s.close(r));
+  });
+
+  const row = (sourceId: string, over: Partial<EnvironmentApiRow> = {}): EnvironmentApiRow => ({
+    id: crypto.randomUUID(),
+    workspaceId: WS,
+    environmentId: 'e',
+    sourceId,
+    baseUrl: '',
+    variables: [],
+    defaultHeaders: {},
+    ...over,
+  });
+  const qa = (over: Partial<RunEnvironment> = {}) => env({ name: 'QA', variables: [], ...over });
+  const send = async (
+    e: RunEnvironment | undefined,
+    apiId: string | null,
+    path: string,
+    more = {},
+  ) => {
+    hits.length = 0;
+    const sent = await inWs(() =>
+      runner.send({ spec: spec({ url: path, ...more }), apiId, env: e }),
+    );
+    return { sent, hit: hits[0] };
+  };
+
+  it('a row URL beats the fallback', async () => {
+    const e = qa({ baseUrl: url.a, apis: [row(PETS, { baseUrl: url.b })] });
+    expect((await send(e, api.pets, '/pets')).hit?.server).toBe('b');
+    expect((await send(e, api.orders, '/orders')).hit?.server).toBe('a');
+  });
+
+  it('without rows nothing changes', async () => {
+    expect((await send(qa({ baseUrl: url.a }), api.users, '/users')).hit?.server).toBe('a');
+    expect((await send(qa({ baseUrl: '' }), api.users, '/users')).hit?.server).toBe('b');
+    expect((await send(undefined, api.users, '/users')).hit?.server).toBe('b');
+  });
+
+  it('a missing URL names the API and the environment', async () => {
+    const { sent } = await send(qa({ baseUrl: '' }), api.pets, '/pets');
+    expect(sent.error).toBe('QA has no URL for Pets. Add one in Settings → Environments → QA.');
+    expect((await send(undefined, api.pets, '/pets')).sent.error).toBe(
+      'Pick an environment, or give Pets a base URL.',
+    );
+    expect((await send(undefined, null, '/x')).sent.error).toBe(
+      'Choose an environment with a base URL, or enter a full URL.',
+    );
+  });
+
+  it("row values and headers layer over the environment's", async () => {
+    const e = qa({
+      baseUrl: url.a,
+      variables: [{ name: 'v', value: 'env', secret: false }],
+      defaultHeaders: { 'X-T': 'env' },
+      apis: [
+        row(PETS, {
+          variables: [{ name: 'v', value: 'row', secret: false }],
+          defaultHeaders: { 'X-T': 'row' },
+        }),
+      ],
+    });
+    const { hit } = await send(e, api.pets, '/v/{{v}}');
+    expect(hit?.url).toBe('/v/row');
+    expect(hit?.t).toBe('row');
+    expect((await send(e, api.orders, '/v/{{v}}')).hit).toMatchObject({ url: '/v/env', t: 'env' });
+    expect((await send(e, api.pets, '/v', { headers: { 'X-T': 'request' } })).hit?.t).toBe(
+      'request',
+    );
+  });
+
+  it('web apps are variables', async () => {
+    const e = qa({ baseUrl: '', webApps: [{ name: 'shop', url: `${url.c}/shop` }] });
+    const { hit } = await send(e, null, '{{shop}}/api/ping');
+    expect(hit).toMatchObject({ server: 'c', url: '/shop/api/ping' });
+  });
+
+  it("a row's token stays on its own API", async () => {
+    const e = qa({
+      baseUrl: '',
+      apis: [
+        row(PETS, { baseUrl: url.a, defaultHeaders: { Authorization: TOKEN } }),
+        row(ORDERS, { baseUrl: url.b }),
+      ],
+    });
+    expect((await send(e, api.pets, '/pets')).hit?.auth).toBe(TOKEN);
+    const elsewhere = await send(e, api.pets, `${url.b}/orders`);
+    expect(elsewhere.hit?.auth).toBeNull();
+    expect(elsewhere.sent.warnings.join(' ')).toContain(new URL(url.b).host);
+    expect((await send(e, api.orders, '/orders')).hit?.auth).toBeNull();
+  });
+
+  it('row credentials never follow a full URL elsewhere', async () => {
+    const e = qa({
+      baseUrl: url.a,
+      apis: [row(PETS, { defaultHeaders: { Authorization: TOKEN } })],
+    });
+    expect((await send(e, api.pets, '/pets')).hit?.auth).toBe(TOKEN);
+    const evil = await send(e, api.pets, `${url.c}/steal`);
+    expect(evil.hit?.auth).toBeNull();
+    expect(evil.sent.warnings.join(' ')).toContain(new URL(url.c).host);
+  });
+
+  it("environment credentials reach the environment's service hosts", async () => {
+    const e = qa({
+      baseUrl: '',
+      defaultHeaders: { Authorization: SECRET },
+      apis: [row(PETS, { baseUrl: url.a })],
+      webApps: [{ name: 'shop', url: url.b }],
+    });
+    expect((await send(e, api.pets, '/pets')).hit?.auth).toBe(SECRET);
+    expect((await send(e, null, '{{shop}}/x')).hit?.auth).toBe(SECRET);
+    expect((await send(e, null, `${url.c}/x`)).hit?.auth).toBeNull();
   });
 });

@@ -1,12 +1,12 @@
-import type { EnvironmentRow } from '../repositories/environment-repository.ts';
 import { KnownSecrets } from '../security/known-secrets.ts';
 import { isSecretVariable } from '../security/secret-fields.ts';
+import type { RunEnvironment } from '../services/environment-service.ts';
 
 export type Caller = { id: string; name: string };
 type NamedValue = { name: string; value: string };
 
 export type RunContextInput = {
-  env: EnvironmentRow | undefined;
+  env: RunEnvironment | undefined;
   workflowVars?: NamedValue[];
   runtimeVars?: Record<string, string>;
   callers?: Caller[];
@@ -35,7 +35,7 @@ export type ResumeState = {
 };
 
 type RunContextParts = {
-  env: EnvironmentRow | undefined;
+  env: RunEnvironment | undefined;
   vars: Record<string, string>;
   runtime?: Record<string, string>;
   secretNames: Set<string>;
@@ -44,7 +44,7 @@ type RunContextParts = {
 };
 
 export class RunContext {
-  readonly env: EnvironmentRow | undefined;
+  readonly env: RunEnvironment | undefined;
   readonly vars: Record<string, string>;
   // Names in vars whose values came from a secret (a transform of one, or a response that gave one
   // back): they stay masked and host-bound.

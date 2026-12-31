@@ -13,10 +13,9 @@ import { createRunBudget } from '../execution/run-budget.ts';
 import { createRunContext } from '../execution/run-context.ts';
 import type { StepIo } from '../execution/step-registry.ts';
 import { runApiStep } from '../execution/steps/api-step.ts';
-import type { EnvironmentRow } from '../repositories/environment-repository.ts';
 import { REDACTED } from '../security/redact.ts';
 import { MASK } from '../security/secret-fields.ts';
-import type { EnvironmentService } from '../services/environment-service.ts';
+import type { EnvironmentService, RunEnvironment } from '../services/environment-service.ts';
 import { isSecretName } from './secrets.ts';
 import { callToStep } from './to-steps.ts';
 
@@ -54,7 +53,7 @@ export class PreviewRunner {
       input.environmentId === undefined
         ? await this.environments.selected(userId)
         : input.environmentId;
-    const env: EnvironmentRow | undefined = environmentId
+    const env: RunEnvironment | undefined = environmentId
       ? await this.environments.forUse(environmentId)
       : undefined;
     if (env?.protected && !input.confirmProduction) throw conflict(PRODUCTION_CONFIRM);

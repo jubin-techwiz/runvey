@@ -11,8 +11,8 @@ import { RequestRunner } from '../../src/execution/request-runner.ts';
 import { createRunBudget, type RunLimits } from '../../src/execution/run-budget.ts';
 import { createRunContext, type RunContextInput } from '../../src/execution/run-context.ts';
 import { createStepRegistry, type LoadedWorkflow } from '../../src/execution/step-registry.ts';
-import type { EnvironmentRow } from '../../src/repositories/environment-repository.ts';
 import { createNetGuard } from '../../src/security/net-guard.ts';
+import type { RunEnvironment } from '../../src/services/environment-service.ts';
 import { createTestDb } from '../support/db.ts';
 import { testEnv } from '../support/env.ts';
 import { testKeyring } from '../support/keyring.ts';
@@ -35,7 +35,7 @@ const server = http.createServer((req, res) => {
     .end(JSON.stringify({ url: req.url, auth: req.headers.authorization ?? null }));
 });
 
-const env = (): EnvironmentRow => ({
+const env = (): RunEnvironment => ({
   id: crypto.randomUUID(),
   workspaceId: WS,
   name: 'Local',
@@ -53,6 +53,7 @@ const env = (): EnvironmentRow => ({
   trustedHosts: [],
   protected: false,
   webApps: [],
+  apis: [],
   createdAt: new Date(),
   updatedAt: new Date(),
 });
