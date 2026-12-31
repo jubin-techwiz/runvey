@@ -118,6 +118,8 @@ describe('environment settings', () => {
       requestTimeoutMs: null,
       trustedHosts: [],
       allowInsecureTls: false,
+      apis: [],
+      webApps: [],
     });
   });
 
@@ -147,6 +149,49 @@ describe('environment settings', () => {
       { name: 'apiToken', value: '***', secret: true },
     ]);
     expect(sent.defaultHeaders).toEqual({ Accept: 'application/json' });
+  });
+
+  it("saving keeps the environment's API settings and web apps", async () => {
+    const withServices = {
+      ...STAGING,
+      apis: [
+        {
+          sourceId: 's1',
+          sourceName: 'Pets API',
+          baseUrl: 'https://pets.staging.example.com',
+          defaultHeaders: { 'X-Key': '***' },
+          variables: [{ name: 'petId', value: '7', secret: false }],
+        },
+      ],
+      webApps: [{ name: 'shop', url: 'https://shop.staging.example.com' }],
+    };
+    const api = envServer(null, {
+      'GET /api/environments': () => ({ body: { environments: [withServices, LIVE] } }),
+      'PATCH /api/environments/e1': ({ body }) => ({
+        body: { ...withServices, ...(body as object) },
+      }),
+    });
+    await renderApp('/settings/environments');
+    const form = await screen.findByRole('form', { name: 'Edit Staging' });
+    const u = userEvent.setup();
+    const base = within(form).getByLabelText('Base URL');
+    await u.clear(base);
+    await u.type(base, 'https://staging2.example.com');
+    await u.click(within(form).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(api.calls.some((c) => c.method === 'PATCH')).toBe(true));
+    const sent = api.calls.find((c) => c.method === 'PATCH')?.body as {
+      apis: unknown;
+      webApps: unknown;
+    };
+    expect(sent.apis).toEqual([
+      {
+        sourceId: 's1',
+        baseUrl: 'https://pets.staging.example.com',
+        defaultHeaders: { 'X-Key': '***' },
+        variables: [{ name: 'petId', value: '7', secret: false }],
+      },
+    ]);
+    expect(sent.webApps).toEqual([{ name: 'shop', url: 'https://shop.staging.example.com' }]);
   });
 
   it('replacing a secret sends the new value', async () => {

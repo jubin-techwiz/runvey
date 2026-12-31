@@ -99,7 +99,12 @@ export function toFormValues(env: Environment | null): EnvironmentFormValues {
 const sentValue = (r: KeyValueRow) => (r.hidden ? MASKED_VALUE : r.value);
 
 // Every field, for both create and update: the editor always shows the whole environment.
-export function toRequest(values: z.output<typeof EnvironmentForm>): CreateEnvironmentRequest {
+// API settings and web apps are not on this form yet, so they go back as loaded; the server
+// restores any masked value.
+export function toRequest(
+  values: z.output<typeof EnvironmentForm>,
+  env: Environment | null,
+): CreateEnvironmentRequest {
   return {
     name: values.name,
     baseUrl: values.baseUrl,
@@ -116,5 +121,12 @@ export function toRequest(values: z.output<typeof EnvironmentForm>): CreateEnvir
       .map((h) => h.trim())
       .filter(Boolean),
     allowInsecureTls: values.allowInsecureTls,
+    apis: (env?.apis ?? []).map(({ sourceId, baseUrl, defaultHeaders, variables }) => ({
+      sourceId,
+      baseUrl,
+      defaultHeaders,
+      variables: variables.map(({ name, value, secret }) => ({ name, value, secret })),
+    })),
+    webApps: (env?.webApps ?? []).map(({ name, url }) => ({ name, url })),
   };
 }

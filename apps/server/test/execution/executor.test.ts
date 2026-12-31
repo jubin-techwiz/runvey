@@ -52,6 +52,7 @@ const env = (): EnvironmentRow => ({
   allowInsecureTls: false,
   trustedHosts: [],
   protected: false,
+  webApps: [],
   createdAt: new Date(),
   updatedAt: new Date(),
 });

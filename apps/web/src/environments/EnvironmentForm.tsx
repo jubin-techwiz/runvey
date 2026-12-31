@@ -76,7 +76,7 @@ export function EnvironmentForm({
 
   const onSubmit = handleSubmit(async (values) => {
     setFailure(null);
-    const body = toRequest(values);
+    const body = toRequest(values, environment);
     try {
       const saved = isNew
         ? await api('POST', '/environments', { body, schema: Environment, workspaceId })

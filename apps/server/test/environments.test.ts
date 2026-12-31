@@ -346,3 +346,164 @@ describe('environments', () => {
     });
   });
 });
+
+const spec = (title: string, host: string) => `openapi: 3.0.3
+info: { title: ${title}, version: '1' }
+servers: [ { url: 'https://${host}' } ]
+paths:
+  /ping:
+    get: { responses: { '200': { description: ok } } }
+`;
+
+describe('environment settings for each API, and web apps', () => {
+  let t: AuthTestApp;
+  let owner: Agent;
+  let pets: string;
+  let orders: string;
+  const token = ['Bearer', 'pets', 'qa', 'secret'].join('-');
+  beforeEach(async () => {
+    t = await makeAuthApp();
+    owner = (await setUpOwner(t)).agent;
+    const add = async (title: string, host: string, agent = owner, ws?: string) => {
+      const req = agent.post('/api/imports');
+      return (await (ws ? req.set(WS, ws) : req).send({ content: spec(title, host) }).expect(201))
+        .body.sourceId as string;
+    };
+    pets = await add('Pets', 'pets.example.test');
+    orders = await add('Orders', 'orders.example.test');
+  });
+  afterEach(() => t.db.close());
+
+  const qa = (over: object = {}) => ({
+    name: 'QA',
+    baseUrl: 'https://api.qa.example.test',
+    apis: [
+      {
+        sourceId: pets,
+        baseUrl: 'https://pets.qa.example.test',
+        defaultHeaders: { Authorization: token },
+        variables: [{ name: 'petsKey', value: 'k-1', secret: true }],
+      },
+    ],
+    webApps: [{ name: 'shop', url: 'https://qa.shop.example.test/' }],
+    ...over,
+  });
+
+  it('saves API rows and web apps and reads them back masked', async () => {
+    const created = await owner.post('/api/environments').send(qa()).expect(201);
+    const got = (await owner.get(`/api/environments/${created.body.id}`).expect(200)).body;
+    expect(got.apis).toEqual([
+      {
+        sourceId: pets,
+        sourceName: 'Pets',
+        baseUrl: 'https://pets.qa.example.test',
+        defaultHeaders: { Authorization: '***' },
+        variables: [{ name: 'petsKey', value: '***', secret: true }],
+      },
+    ]);
+    expect(got.webApps).toEqual([{ name: 'shop', url: 'https://qa.shop.example.test' }]);
+    // *** sent back keeps the saved values.
+    await owner
+      .patch(`/api/environments/${created.body.id}`)
+      .send({ apis: [{ ...got.apis[0], baseUrl: 'https://pets2.qa.example.test' }] })
+      .expect(200);
+    const rows = await selectRows<{ h: string }>(
+      t.db,
+      sql`select default_headers::text as h from environment_api_settings`,
+    );
+    const stored = rows[0]?.h ?? '';
+    expect(stored).not.toContain(token);
+    expect(stored).not.toContain('***');
+  });
+
+  it("a web app can't share a name with a variable", async () => {
+    const res = await owner
+      .post('/api/environments')
+      .send(qa({ variables: [{ name: 'shop', value: 'x', secret: false }] }))
+      .expect(400);
+    expect(res.body.error.message).toBe("A variable and a web app can't both be called shop.");
+    const row = await owner
+      .post('/api/environments')
+      .send(
+        qa({
+          apis: [{ sourceId: orders, variables: [{ name: 'Shop', value: 'x', secret: false }] }],
+        }),
+      )
+      .expect(400);
+    expect(row.body.error.message).toBe("A variable and a web app can't both be called Shop.");
+  });
+
+  it('an API row for a source in another workspace is refused', async () => {
+    const team = await owner.post('/api/workspaces').send({ name: 'Other' }).expect(201);
+    const theirs = (
+      await owner
+        .post('/api/imports')
+        .set(WS, team.body.id)
+        .send({ content: spec('Theirs', 'theirs.example.test') })
+        .expect(201)
+    ).body.sourceId as string;
+    const res = await owner
+      .post('/api/environments')
+      .send(qa({ apis: [{ sourceId: theirs, baseUrl: 'https://x.example.test' }] }))
+      .expect(400);
+    expect(res.body.error.message).toBe('No such API in this workspace.');
+  });
+
+  it('deleting an API removes its rows', async () => {
+    const env = await owner.post('/api/environments').send(qa()).expect(201);
+    await owner.delete(`/api/sources/${pets}`).expect(200);
+    const got = (await owner.get(`/api/environments/${env.body.id}`).expect(200)).body;
+    expect(got.apis).toEqual([]);
+  });
+
+  it('API rows obey the edit check', async () => {
+    const env = await owner.post('/api/environments').send(qa()).expect(201);
+    await owner.patch(`/api/environments/${env.body.id}`).send({ name: 'QA 2' }).expect(200);
+    await owner
+      .patch(`/api/environments/${env.body.id}`)
+      .send({ apis: [], expectedUpdatedAt: env.body.updatedAt })
+      .expect(412);
+    const got = (await owner.get(`/api/environments/${env.body.id}`).expect(200)).body;
+    expect(got.apis).toHaveLength(1);
+  });
+
+  it('changing a row URL or a web app in an environment with secrets needs an admin', async () => {
+    const team = await owner.post('/api/workspaces').send({ name: 'Payments QA' }).expect(201);
+    const teamPets = (
+      await owner
+        .post('/api/imports')
+        .set(WS, team.body.id)
+        .send({ content: spec('Pets', 'pets.example.test') })
+        .expect(201)
+    ).body.sourceId as string;
+    const editor = await invitePerson(t, owner, 'eddie', {
+      workspaceId: team.body.id,
+      role: 'editor',
+    });
+    const body = qa();
+    body.apis[0] = { ...body.apis[0], sourceId: teamPets } as (typeof body.apis)[number];
+    const env = await owner.post('/api/environments').set(WS, team.body.id).send(body).expect(201);
+    const got = (
+      await owner.get(`/api/environments/${env.body.id}`).set(WS, team.body.id).expect(200)
+    ).body;
+    const patch = (send: object) =>
+      editor.agent.patch(`/api/environments/${env.body.id}`).set(WS, team.body.id).send(send);
+    await patch({ apis: [{ ...got.apis[0], baseUrl: 'https://attacker.example.test' }] }).expect(
+      403,
+    );
+    await patch({ webApps: [{ name: 'shop', url: 'https://attacker.example.test' }] }).expect(403);
+    // Other edits are fine, and an admin may move them.
+    await patch({ apis: [{ ...got.apis[0], variables: [] }] }).expect(200);
+    await owner
+      .patch(`/api/environments/${env.body.id}`)
+      .set(WS, team.body.id)
+      .send({ webApps: [{ name: 'shop', url: 'https://shop2.example.test' }] })
+      .expect(200);
+  });
+
+  it('an environment without rows reads as before', async () => {
+    const env = await owner.post('/api/environments').send(staging).expect(201);
+    expect(env.body.apis).toEqual([]);
+    expect(env.body.webApps).toEqual([]);
+  });
+});

@@ -1,19 +1,25 @@
 import type {
   CreateEnvironmentRequest,
   Environment,
+  EnvironmentApiInput,
   EnvironmentList,
   UpdateEnvironmentRequest,
+  WebApp,
 } from '@runvey/contracts';
 import type { AuditSink } from '../auth/audit.ts';
 import { requireWorkspace } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
 import { badRequest, conflict, notFound, preconditionFailed } from '../errors.ts';
 import {
+  EnvironmentApiRepository,
+  type EnvironmentApiRow,
+  type EnvironmentApiValues,
   EnvironmentRepository,
   type EnvironmentRow,
 } from '../repositories/environment-repository.ts';
 import { PreferenceRepository } from '../repositories/preference-repository.ts';
 import { SecretCodec } from '../repositories/secret-codec.ts';
+import { SourceRepository } from '../repositories/source-repository.ts';
 import { isUniqueViolation } from '../repositories/user-repository.ts';
 import { parsePattern } from '../security/credential-hosts.ts';
 import type { Keyring } from '../security/encryption.ts';
@@ -30,8 +36,24 @@ import { interpolateString } from '../util/interpolate.ts';
 const MAX_ENVIRONMENTS = 100;
 const DUPLICATE = 'An environment with this name already exists.';
 
-// What the browser sees: every secret masked.
-export function toEnvironment(row: EnvironmentRow): Environment {
+// An environment as runs use it: decrypted, with its settings for each API. Never send to a client.
+export type RunEnvironment = EnvironmentRow & { apis: EnvironmentApiRow[] };
+
+// What the browser sees: every secret masked. API rows are sorted by the API's name.
+export function toEnvironment(
+  row: EnvironmentRow,
+  apis: readonly EnvironmentApiRow[] = [],
+  sourceNames: ReadonlyMap<string, string> = new Map(),
+): Environment {
+  const named = apis
+    .map((a) => ({
+      sourceId: a.sourceId,
+      sourceName: sourceNames.get(a.sourceId) ?? '',
+      baseUrl: a.baseUrl,
+      defaultHeaders: maskHeaderMap(a.defaultHeaders),
+      variables: maskVariables(a.variables),
+    }))
+    .sort((a, b) => a.sourceName.localeCompare(b.sourceName));
   return {
     id: row.id,
     name: row.name,
@@ -42,18 +64,19 @@ export function toEnvironment(row: EnvironmentRow): Environment {
     allowInsecureTls: row.allowInsecureTls,
     trustedHosts: row.trustedHosts,
     protected: row.protected,
+    apis: named,
+    webApps: row.webApps,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
 // Whether the API would hide anything in it: then its destinations are guarded.
-const holdsSecrets = (row: EnvironmentRow) => {
-  const shown = toEnvironment(row);
-  return (
-    shown.variables.some((v) => v.value === MASK) ||
-    Object.values(shown.defaultHeaders).includes(MASK)
-  );
+const holdsSecrets = (row: EnvironmentRow, apis: readonly EnvironmentApiRow[]) => {
+  const shown = toEnvironment(row, apis);
+  const masked = (e: { variables: { value: string }[]; defaultHeaders: Record<string, string> }) =>
+    e.variables.some((v) => v.value === MASK) || Object.values(e.defaultHeaders).includes(MASK);
+  return masked(shown) || shown.apis.some(masked);
 };
 
 // Where an environment sends its credentials, both as written and with its variables filled in:
@@ -61,19 +84,44 @@ const holdsSecrets = (row: EnvironmentRow) => {
 const STALE =
   'Someone saved this environment after you opened it. Reload it to see their changes, then make yours again.';
 
+// Per-API base URLs and web app URLs are destinations too.
 const destinations = (e: {
   baseUrl?: string | null | undefined;
   trustedHosts?: readonly string[] | undefined;
   variables: ReadonlyArray<{ name: string; value: string }>;
+  apis: ReadonlyArray<{ sourceId: string; baseUrl: string }>;
+  webApps: readonly WebApp[];
 }) => {
   const vars = Object.fromEntries(e.variables.map((v) => [v.name, v.value]));
   const hosts = e.trustedHosts ? [...e.trustedHosts].sort() : [];
+  const apiUrls = e.apis
+    .filter((a) => a.baseUrl !== '')
+    .map((a) => `${a.sourceId} ${a.baseUrl}`)
+    .sort();
+  const appUrls = e.webApps.map((w) => w.url).sort();
   return {
     baseUrl: e.baseUrl ?? null,
     trustedHosts: hosts,
-    resolved: [e.baseUrl ?? '', ...hosts].map((h) => interpolateString(h, vars)),
+    apis: apiUrls,
+    webApps: appUrls,
+    resolved: [e.baseUrl ?? '', ...hosts, ...e.apis.map((a) => a.baseUrl), ...appUrls].map((h) =>
+      interpolateString(h, vars),
+    ),
   };
 };
+
+// A web app is a variable at the environment's layer, so no variable here may share its name.
+function assertNoWebAppClash(
+  webApps: readonly WebApp[],
+  variables: ReadonlyArray<{ name: string }>,
+  apis: ReadonlyArray<{ variables: ReadonlyArray<{ name: string }> }>,
+) {
+  const apps = new Set(webApps.map((w) => w.name.toLowerCase()));
+  const clash = [...variables, ...apis.flatMap((a) => a.variables)].find((v) =>
+    apps.has(v.name.toLowerCase()),
+  );
+  if (clash) throw badRequest(`A variable and a web app can't both be called ${clash.name}.`);
+}
 
 function assertTrustedHosts(hosts: readonly string[] | undefined) {
   const bad = hosts?.find((h) => !parsePattern(h));
@@ -87,27 +135,47 @@ function assertTrustedHosts(hosts: readonly string[] | undefined) {
 const MAX_VARIABLES = 200;
 
 export class EnvironmentService {
+  private readonly db: Db;
   private readonly repo: EnvironmentRepository;
+  private readonly apis: EnvironmentApiRepository;
+  private readonly sources: SourceRepository;
   private readonly preferences: PreferenceRepository;
   private readonly audit: AuditSink;
 
   constructor(db: Db, keyring: Keyring, audit: AuditSink) {
-    this.repo = new EnvironmentRepository(db, new SecretCodec(keyring));
+    const codec = new SecretCodec(keyring);
+    this.db = db;
+    this.repo = new EnvironmentRepository(db, codec);
+    this.apis = new EnvironmentApiRepository(db, codec);
+    this.sources = new SourceRepository(db, codec);
     this.preferences = new PreferenceRepository(db);
     this.audit = audit;
   }
 
   async list(): Promise<EnvironmentList> {
-    return { environments: (await this.repo.listDecrypted()).map(toEnvironment) };
+    const rows = await this.repo.listDecrypted();
+    const apis = await this.apis.listFor(rows.map((r) => r.id));
+    const names = await this.sourceNames();
+    return {
+      environments: rows.map((r) =>
+        toEnvironment(
+          r,
+          apis.filter((a) => a.environmentId === r.id),
+          names,
+        ),
+      ),
+    };
   }
 
   async get(id: string): Promise<Environment> {
-    return toEnvironment(await this.require(id));
+    const row = await this.require(id);
+    return toEnvironment(row, await this.apis.listFor([id]), await this.sourceNames());
   }
 
   // The decrypted environment, for sending requests. Never return this to a client.
-  async forUse(id: string): Promise<EnvironmentRow> {
-    return this.require(id);
+  async forUse(id: string): Promise<RunEnvironment> {
+    const row = await this.require(id);
+    return { ...row, apis: await this.apis.listFor([id]) };
   }
 
   async create(input: CreateEnvironmentRequest): Promise<Environment> {
@@ -115,14 +183,24 @@ export class EnvironmentService {
     if ((await this.repo.findAll()).length >= MAX_ENVIRONMENTS) {
       throw badRequest(`A workspace can have at most ${MAX_ENVIRONMENTS} environments.`);
     }
+    const { apis: apiInput, ...rest } = input;
     const values = {
-      ...input,
+      ...rest,
       variables: restoreVariables(input.variables, []),
       defaultHeaders: restoreHeaderMap(input.defaultHeaders, {}),
     };
-    const row = await this.unique(() => this.repo.create(values));
+    const names = await this.sourceNames();
+    const apis = this.restoreApis(apiInput, [], names);
+    assertNoWebAppClash(values.webApps, values.variables, apis);
+    const row = await this.unique(() =>
+      this.db.transaction(async (tx) => {
+        const created = await this.repo.on(tx).create(values);
+        await this.apis.on(tx).replaceFor(created.id, apis);
+        return created;
+      }),
+    );
     this.record('environment.created', row.id);
-    return toEnvironment(row);
+    return toEnvironment(row, await this.apis.listFor([row.id]), names);
   }
 
   async update(id: string, input: UpdateEnvironmentRequest): Promise<Environment> {
@@ -135,14 +213,22 @@ export class EnvironmentService {
       input.variables === undefined
         ? undefined
         : restoreVariables(input.variables, stored.variables);
+    const storedApis = await this.apis.listFor([id]);
+    const names = await this.sourceNames();
+    const apis =
+      input.apis === undefined ? undefined : this.restoreApis(input.apis, storedApis, names);
+    const webApps = input.webApps ?? stored.webApps;
+    assertNoWebAppClash(webApps, variables ?? stored.variables, apis ?? storedApis);
     assertMayRedirectCredentials(
       requireWorkspace().role,
-      holdsSecrets(stored),
-      destinations(stored),
+      holdsSecrets(stored, storedApis),
+      destinations({ ...stored, apis: storedApis }),
       destinations({
         baseUrl: input.baseUrl === undefined ? stored.baseUrl : input.baseUrl,
         trustedHosts: input.trustedHosts ?? stored.trustedHosts,
         variables: variables ?? stored.variables,
+        apis: apis ?? storedApis,
+        webApps,
       }),
       'environment',
     );
@@ -157,11 +243,44 @@ export class EnvironmentService {
     if (input.allowInsecureTls !== undefined) patch.allowInsecureTls = input.allowInsecureTls;
     if (input.trustedHosts !== undefined) patch.trustedHosts = input.trustedHosts;
     if (input.protected !== undefined) patch.protected = input.protected;
+    if (input.webApps !== undefined) patch.webApps = input.webApps;
     // The version is checked again in the update itself, so two saves at once can't both win.
-    const row = await this.unique(() => this.repo.change(id, patch, expected));
+    const row = await this.unique(() =>
+      this.db.transaction(async (tx) => {
+        const changed = await this.repo.on(tx).change(id, patch, expected);
+        if (changed && apis) await this.apis.on(tx).replaceFor(id, apis);
+        return changed;
+      }),
+    );
     if (!row) throw expected ? preconditionFailed(STALE) : notFound('No such environment.');
     this.record('environment.updated', id);
-    return toEnvironment(row);
+    return toEnvironment(row, await this.apis.listFor([id]), names);
+  }
+
+  private async sourceNames(): Promise<Map<string, string>> {
+    return new Map((await this.sources.findAll()).map((s) => [s.id, s.name]));
+  }
+
+  // Incoming API rows with *** restored from the saved row for the same API. Every API must be
+  // one of this workspace's.
+  private restoreApis(
+    input: readonly EnvironmentApiInput[],
+    stored: readonly EnvironmentApiRow[],
+    names: ReadonlyMap<string, string>,
+  ): EnvironmentApiValues[] {
+    return input.map((a) => {
+      if (!names.has(a.sourceId)) throw badRequest('No such API in this workspace.');
+      const before = stored.find((s) => s.sourceId === a.sourceId);
+      return {
+        sourceId: a.sourceId,
+        baseUrl: a.baseUrl ?? '',
+        variables: restoreVariables(
+          (a.variables ?? []).map((v) => ({ ...v, secret: v.secret ?? false })),
+          before?.variables ?? [],
+        ),
+        defaultHeaders: restoreHeaderMap(a.defaultHeaders ?? {}, before?.defaultHeaders ?? {}),
+      };
+    });
   }
 
   // Adds secret variables; a name the environment already defines keeps its value.
@@ -181,11 +300,12 @@ export class EnvironmentService {
     if (variables.length > MAX_VARIABLES) {
       throw badRequest(`An environment can have at most ${MAX_VARIABLES} variables.`);
     }
+    const storedApis = await this.apis.listFor([id]);
     assertMayRedirectCredentials(
       requireWorkspace().role,
-      holdsSecrets(stored),
-      destinations(stored),
-      destinations({ ...stored, variables }),
+      holdsSecrets(stored, storedApis),
+      destinations({ ...stored, apis: storedApis }),
+      destinations({ ...stored, apis: storedApis, variables }),
       'environment',
     );
     const row = await this.repo.change(id, { variables });

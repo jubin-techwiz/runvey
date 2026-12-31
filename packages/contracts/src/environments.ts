@@ -60,6 +60,72 @@ const BaseUrl = z.union([
 
 const Name = z.string().trim().min(1, 'Give the environment a name.').max(80);
 
+// A web app's address in this environment: an origin and maybe a path, never a query or fragment.
+// A trailing slash is dropped so `https://a.example/shop/` and `https://a.example/shop` match alike.
+const WebAppUrl = z
+  .url({ protocol: /^https?$/, error: 'Use an http:// or https:// address' })
+  .max(2048)
+  .refine((u) => !/[?#]/.test(u), 'Leave out the ? and # parts: give the address only.')
+  .transform((u) => u.replace(/\/+$/, ''));
+
+export const WebAppInput = z
+  .object({ name: VariableName, url: WebAppUrl })
+  .meta({ id: 'WebAppInput' });
+
+export const WebApp = z.object({ name: z.string(), url: z.string() }).meta({ id: 'WebApp' });
+export type WebApp = z.infer<typeof WebApp>;
+
+const WebApps = z
+  .array(WebAppInput)
+  .max(50)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    for (const [i, w] of list.entries()) {
+      const key = w.name.toLowerCase();
+      if (seen.has(key)) {
+        ctx.addIssue({ code: 'custom', path: [i, 'name'], message: 'This name is already used.' });
+        return;
+      }
+      seen.add(key);
+    }
+  });
+
+// One imported API's settings in one environment. Every part is optional.
+export const EnvironmentApiInput = z
+  .object({
+    sourceId: z.string().min(1),
+    baseUrl: BaseUrl.default(''),
+    defaultHeaders: Headers.default({}),
+    variables: Variables.default([]),
+  })
+  .meta({ id: 'EnvironmentApiInput' });
+export type EnvironmentApiInput = z.input<typeof EnvironmentApiInput>;
+
+const EnvironmentApis = z
+  .array(EnvironmentApiInput)
+  .max(200)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    for (const [i, a] of list.entries()) {
+      if (seen.has(a.sourceId)) {
+        ctx.addIssue({ code: 'custom', path: [i, 'sourceId'], message: 'Each API appears once.' });
+        return;
+      }
+      seen.add(a.sourceId);
+    }
+  });
+
+export const EnvironmentApi = z
+  .object({
+    sourceId: z.string(),
+    sourceName: z.string(),
+    baseUrl: z.string(),
+    defaultHeaders: z.record(z.string(), z.string()),
+    variables: z.array(Variable),
+  })
+  .meta({ id: 'EnvironmentApi' });
+export type EnvironmentApi = z.infer<typeof EnvironmentApi>;
+
 const TrustedHosts = z.array(z.string().trim().min(1).max(253)).max(50);
 
 export const Environment = z
@@ -73,6 +139,8 @@ export const Environment = z
     allowInsecureTls: z.boolean(),
     trustedHosts: z.array(z.string()),
     protected: z.boolean(),
+    apis: z.array(EnvironmentApi),
+    webApps: z.array(WebApp),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
@@ -94,6 +162,8 @@ const fields = {
   allowInsecureTls: z.boolean(),
   trustedHosts: TrustedHosts,
   protected: z.boolean(),
+  apis: EnvironmentApis,
+  webApps: WebApps,
 };
 
 export const CreateEnvironmentRequest = z
@@ -106,6 +176,8 @@ export const CreateEnvironmentRequest = z
     allowInsecureTls: fields.allowInsecureTls.default(false),
     trustedHosts: fields.trustedHosts.default([]),
     protected: fields.protected.default(false),
+    apis: fields.apis.default([]),
+    webApps: fields.webApps.default([]),
   })
   .meta({ id: 'CreateEnvironmentRequest' });
 export type CreateEnvironmentRequest = z.infer<typeof CreateEnvironmentRequest>;
@@ -121,6 +193,8 @@ export const UpdateEnvironmentRequest = z
     allowInsecureTls: fields.allowInsecureTls.optional(),
     trustedHosts: fields.trustedHosts.optional(),
     protected: fields.protected.optional(),
+    apis: fields.apis.optional(),
+    webApps: fields.webApps.optional(),
     // The updatedAt of the copy being edited. When it is no longer current, the save is refused
     // (412) instead of overwriting someone else's changes.
     expectedUpdatedAt: z.iso.datetime().optional(),
