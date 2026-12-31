@@ -52,6 +52,8 @@ RUN node node_modules/playwright-core/cli.js install --with-deps --no-shell chro
  && rm -rf /var/lib/apt/lists/* \
  && chmod -R a+rX /ms-playwright
 COPY --from=build /repo/apps/web/dist ./web
+# The pipeline script, served at /api/ci/runvey-ci.sh.
+COPY --from=build /repo/scripts/runvey-ci.sh ./scripts/runvey-ci.sh
 COPY LICENSE ./
 USER 10001:10001
 EXPOSE 4000

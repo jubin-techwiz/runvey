@@ -115,6 +115,14 @@ export {
   NETWORK_BODY_BYTES,
 } from './browser.ts';
 export {
+  CiRun,
+  CiRunQuery,
+  CiTargets,
+  MAX_CI_WAIT_SECONDS,
+  MAX_WAITING_CI_RUNS,
+  StartCiRunRequest,
+} from './ci.ts';
+export {
   CreateEnvironmentRequest,
   Environment,
   EnvironmentList,

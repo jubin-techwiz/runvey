@@ -16,6 +16,7 @@ export const ErrorCode = z.enum([
   'GONE',
   'PRECONDITION_FAILED',
   'RATE_LIMITED',
+  'QUEUE_FULL',
   'UNAVAILABLE',
   'INTERNAL',
 ]);

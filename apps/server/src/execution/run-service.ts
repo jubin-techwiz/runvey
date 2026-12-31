@@ -72,7 +72,7 @@ const MANUAL: RunTrigger = { type: 'manual', refId: null, name: null };
 export type UnattendedRun = {
   target: { kind: TestKind; id: string };
   environmentId: string | null;
-  trigger: { type: 'schedule' | 'ci'; refId: string; name: string };
+  trigger: { type: 'schedule' | 'ci'; refId: string | null; name: string | null };
   // The person who pressed Run now, when someone did.
   startedBy?: string | null;
 };
@@ -127,7 +127,7 @@ export function toRunSummary(row: RunRow): RunSummary {
 
 // Why a step didn't pass, in one line: its error, else its first failed assertion, else what
 // broke inside the workflow it ran.
-function reasonOf(step: RunStep): string {
+export function reasonOf(step: RunStep): string {
   const assertion = step.assertions.find((a) => !a.passed);
   const child = step.children.find(broke);
   return (
@@ -548,7 +548,8 @@ export class RunService {
   // the environment it names, else the target's own, else none; never the one picked in the
   // header (Ruling R2). A target or environment that is gone gives an error run with the reason,
   // so the schedule's history shows what happened.
-  async startUnattended(input: UnattendedRun): Promise<StartedRun> {
+  // Answers the run as it was created (queued, or an error run), before its job can move it on.
+  async startUnattended(input: UnattendedRun): Promise<StartedRun & { created: RunSummary }> {
     const trigger = {
       type: input.trigger.type,
       refId: input.trigger.refId,
@@ -576,13 +577,14 @@ export class RunService {
     }
     const choice: RunEnvironmentChoice = env ? { env, source } : { source };
     const run = await this.createRun(target, choice, startedBy, null, null, trigger);
+    const created = toRunSummary(run);
     const ctx = requireWorkspace('Runs');
     this.queue.enqueue(run.id, (signal) =>
       runInContext(ctx, () =>
         this.execute(run, target, env?.id ?? null, { variables: {} }, signal, undefined),
       ),
     );
-    return { runId: run.id };
+    return { runId: run.id, created };
   }
 
   private async errorRun(
@@ -591,7 +593,7 @@ export class RunService {
     startedBy: string | null,
     message: string,
     fields: Pick<NewRunValues, 'refName' | 'environment' | 'environmentSource'>,
-  ): Promise<StartedRun> {
+  ): Promise<StartedRun & { created: RunSummary }> {
     const now = new Date();
     const run = await this.runs.create({
       ...fields,
@@ -608,10 +610,11 @@ export class RunService {
       triggerRefId: trigger.refId,
       triggerName: trigger.name,
     });
-    this.emit(run, { type: 'run-complete', run: toRunSummary(run) });
+    const created = toRunSummary(run);
+    this.emit(run, { type: 'run-complete', run: created });
     this.events.complete(run.id);
     this.notifyFinished(run);
-    return { runId: run.id };
+    return { runId: run.id, created };
   }
 
   // Tells the owner of onFinished (the scheduler) that a run is over. Never throws.

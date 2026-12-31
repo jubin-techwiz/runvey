@@ -145,7 +145,11 @@ export class Scheduler {
     const schedule = await this.schedules.findById(scheduleId);
     if (!schedule) throw notFound('No such schedule.');
     if (await this.runRepo.activeFor(schedule.id)) throw conflict(SCHEDULE_BUSY);
-    return this.runs.startUnattended({ ...this.unattended(schedule), startedBy: userId });
+    const { runId } = await this.runs.startUnattended({
+      ...this.unattended(schedule),
+      startedBy: userId,
+    });
+    return { runId };
   }
 
   async isBusy(scheduleId: string): Promise<boolean> {

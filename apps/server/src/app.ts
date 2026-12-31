@@ -21,6 +21,7 @@ import { NetworkCaptures } from './browser/network-captures.ts';
 import { RunSessions } from './browser/run-sessions.ts';
 import type { ScreenshotSink } from './browser/screenshot-sink.ts';
 import { ScreenshotStore } from './browser/screenshot-store.ts';
+import { CiService } from './ci/ci-service.ts';
 import {
   browserSettingsFrom,
   type Env,
@@ -48,6 +49,7 @@ import { apiDraftsRouter } from './routes/api-drafts.ts';
 import { apiTokensRouter } from './routes/api-tokens.ts';
 import { authRouter } from './routes/auth.ts';
 import { catalogRouter } from './routes/catalog.ts';
+import { ciRouter } from './routes/ci.ts';
 import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
 import { homeRouter } from './routes/home.ts';
@@ -112,6 +114,8 @@ export type CreateAppOptions = {
   mailer?: Mailer;
   // Shorter webhook timeouts and retry waits, for tests.
   alertDelivery?: AlertDeliveryOptions;
+  // CI's retention, smaller in tests (CI_KEEP_RUNS otherwise).
+  ciRetention?: { keepRuns: number };
   // Called after a scheduled run is recorded on its schedule (tests watch it).
   onScheduledRunFinished?: ScheduledRunFinished;
 };
@@ -234,8 +238,12 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   const clock = opts.clock ?? (() => new Date());
   // Bound below: the scheduler needs the run service, which reports finished runs to it.
   let scheduler: Scheduler | undefined;
+  let ci: CiService | undefined;
   const runs = new RunService({
-    onFinished: (run) => scheduler?.runFinished(run),
+    onFinished: (run) => {
+      scheduler?.runFinished(run);
+      ci?.runFinished(run);
+    },
     db: opts.db.db,
     keyring: opts.keyring,
     guard,
@@ -275,6 +283,15 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       await opts.onScheduledRunFinished?.(schedule, run, failuresBefore);
     },
   });
+  ci = new CiService({
+    db: opts.db.db,
+    keyring: opts.keyring,
+    runs,
+    hub,
+    logger,
+    ...(opts.ciRetention ? { keepRuns: opts.ciRetention.keepRuns } : {}),
+  });
+  api.use(ciRouter({ ci, publicUrl: env.RUNVEY_PUBLIC_URL }));
   api.use(
     runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
   );

@@ -135,6 +135,13 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /api-tokens': 'read',
   'POST /api-tokens': 'manage',
   'DELETE /api-tokens/:id': 'manage',
+  // The CI API (routes/ci.ts): an API token's scope, or a member's role, decides.
+  'GET /ci/targets': 'read',
+  'POST /ci/runs': 'write',
+  'GET /ci/runs/:id': 'read',
+  'GET /ci/runs/:id/junit': 'read',
+  'DELETE /ci/runs/:id': 'write',
+  'GET /ci/runvey-ci.sh': 'public',
   'GET /home': 'read',
   // Your own last visit, even as a viewer.
   'POST /home/seen': 'read',

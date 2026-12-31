@@ -4,6 +4,7 @@ import { apiDraftsPaths } from './api-drafts-paths.ts';
 import { apiTokensPaths } from './api-tokens-paths.ts';
 import { apisPaths } from './apis-paths.ts';
 import { authPaths } from './auth-paths.ts';
+import { ciPaths } from './ci-paths.ts';
 import { environmentsPaths } from './environments-paths.ts';
 import { HealthResponse, ReadyResponse } from './health.ts';
 import { errorResponse } from './openapi-helpers.ts';
@@ -33,6 +34,7 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...schedulesPaths,
       ...alertsPaths,
       ...apiTokensPaths,
+      ...ciPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',
@@ -59,6 +61,12 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
             },
           },
         },
+      },
+    },
+    components: {
+      securitySchemes: {
+        // An API token (rv_pat_…), accepted on /api/ci only.
+        bearer: { type: 'http', scheme: 'bearer' },
       },
     },
   });

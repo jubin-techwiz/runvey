@@ -345,6 +345,17 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
     return rows.map(({ members: n, ...r }) => ({ ...r, size: 1 + Number(n) }));
   }
 
+  // How many top-level runs of this origin are waiting to start in the workspace.
+  async waitingCount(trigger: 'schedule' | 'ci'): Promise<number> {
+    const [row] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(runs)
+      .where(
+        this.scope(eq(runs.trigger, trigger), isNull(runs.parentRunId), eq(runs.status, 'queued')),
+      );
+    return row?.n ?? 0;
+  }
+
   // Whether a schedule or CI token has a run waiting or going (its member runs aside).
   async activeFor(triggerRefId: string): Promise<boolean> {
     const rows = await this.db
