@@ -9,10 +9,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { AppRoot } from '@/AppRoot.tsx';
 import { RootLayout } from '@/app-shell/RootLayout.tsx';
+import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { createQueryClient } from '@/query-client.ts';
 import type { RouterContext } from '@/router-context.ts';
 import { routerDefaults } from '@/router-defaults.tsx';
 import { renderApp } from '@/test/render.tsx';
+import { TooltipProvider } from '@/ui/tooltip.tsx';
 
 const PAGES = [
   {
@@ -42,8 +44,8 @@ const PAGES = [
   {
     path: '/automation',
     title: 'Automation',
-    empty: 'Nothing automated yet',
-    body: 'Schedule runs, connect CI and send alerts when something fails.',
+    empty: 'Run a suite every morning',
+    body: 'A schedule runs a test, workflow or suite on a timetable, on the environment you choose, and tells your team when it starts failing.',
   },
   {
     path: '/help',
@@ -101,8 +103,12 @@ describe('routes', () => {
   });
 
   it('disabled actions explain themselves', async () => {
-    await renderApp('/automation');
-    const button = within(main()).getByRole('button', { name: 'New schedule' });
+    render(
+      <TooltipProvider delayDuration={300}>
+        <ComingSoonAction label="Generate tests" />
+      </TooltipProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'Generate tests' });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     await userEvent.tab();
     while (document.activeElement !== button) await userEvent.tab();

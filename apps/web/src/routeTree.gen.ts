@@ -31,6 +31,8 @@ import { Route as TestsIndexRouteImport } from './routes/tests.index'
 import { Route as TestsTestIdRouteImport } from './routes/tests.$testId'
 import { Route as TestsRecordRouteImport } from './routes/tests.record'
 import { Route as ToolsToolIdRouteImport } from './routes/tools.$toolId'
+import { Route as AutomationSchedulesScheduleIdRouteImport } from './routes/automation.schedules.$scheduleId'
+import { Route as AutomationSchedulesNewRouteImport } from './routes/automation.schedules.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -142,6 +144,17 @@ const ToolsToolIdRoute = ToolsToolIdRouteImport.update({
   path: '/tools/$toolId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AutomationSchedulesScheduleIdRoute =
+  AutomationSchedulesScheduleIdRouteImport.update({
+    id: '/automation/schedules/$scheduleId',
+    path: '/automation/schedules/$scheduleId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AutomationSchedulesNewRoute = AutomationSchedulesNewRouteImport.update({
+  id: '/automation/schedules/new',
+  path: '/automation/schedules/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -166,6 +179,8 @@ export interface FileRoutesByFullPath {
   '/runs/': typeof RunsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/tests/': typeof TestsIndexRoute
+  '/automation/schedules/$scheduleId': typeof AutomationSchedulesScheduleIdRoute
+  '/automation/schedules/new': typeof AutomationSchedulesNewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -189,6 +204,8 @@ export interface FileRoutesByTo {
   '/runs': typeof RunsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/tests': typeof TestsIndexRoute
+  '/automation/schedules/$scheduleId': typeof AutomationSchedulesScheduleIdRoute
+  '/automation/schedules/new': typeof AutomationSchedulesNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -214,6 +231,8 @@ export interface FileRoutesById {
   '/runs/': typeof RunsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/tests/': typeof TestsIndexRoute
+  '/automation/schedules/$scheduleId': typeof AutomationSchedulesScheduleIdRoute
+  '/automation/schedules/new': typeof AutomationSchedulesNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -240,6 +259,8 @@ export interface FileRouteTypes {
     | '/runs/'
     | '/settings/'
     | '/tests/'
+    | '/automation/schedules/$scheduleId'
+    | '/automation/schedules/new'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -263,6 +284,8 @@ export interface FileRouteTypes {
     | '/runs'
     | '/settings'
     | '/tests'
+    | '/automation/schedules/$scheduleId'
+    | '/automation/schedules/new'
   id:
     | '__root__'
     | '/'
@@ -287,6 +310,8 @@ export interface FileRouteTypes {
     | '/runs/'
     | '/settings/'
     | '/tests/'
+    | '/automation/schedules/$scheduleId'
+    | '/automation/schedules/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -306,6 +331,8 @@ export interface RootRouteChildren {
   HelpIndexRoute: typeof HelpIndexRoute
   RunsIndexRoute: typeof RunsIndexRoute
   TestsIndexRoute: typeof TestsIndexRoute
+  AutomationSchedulesScheduleIdRoute: typeof AutomationSchedulesScheduleIdRoute
+  AutomationSchedulesNewRoute: typeof AutomationSchedulesNewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -464,6 +491,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ToolsToolIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/automation/schedules/$scheduleId': {
+      id: '/automation/schedules/$scheduleId'
+      path: '/automation/schedules/$scheduleId'
+      fullPath: '/automation/schedules/$scheduleId'
+      preLoaderRoute: typeof AutomationSchedulesScheduleIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/automation/schedules/new': {
+      id: '/automation/schedules/new'
+      path: '/automation/schedules/new'
+      fullPath: '/automation/schedules/new'
+      preLoaderRoute: typeof AutomationSchedulesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -506,6 +547,8 @@ const rootRouteChildren: RootRouteChildren = {
   HelpIndexRoute: HelpIndexRoute,
   RunsIndexRoute: RunsIndexRoute,
   TestsIndexRoute: TestsIndexRoute,
+  AutomationSchedulesScheduleIdRoute: AutomationSchedulesScheduleIdRoute,
+  AutomationSchedulesNewRoute: AutomationSchedulesNewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

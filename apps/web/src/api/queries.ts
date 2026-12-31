@@ -1,4 +1,5 @@
 import {
+  AlertChannelList,
   ApiDefinition,
   ApiList,
   type ApiQuery,
@@ -10,6 +11,8 @@ import {
   Run,
   RunList,
   type RunListQuery,
+  Schedule,
+  ScheduleList,
   SelectedEnvironment,
   SessionList,
   SourceList,
@@ -167,6 +170,27 @@ export const runQuery = (workspaceId: string | null, id: string) =>
     queryKey: ['run', workspaceId, id],
     queryFn: ({ signal }) =>
       api('GET', `/runs/${encodeURIComponent(id)}`, { schema: Run, workspaceId, signal }),
+  });
+
+export const schedulesQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['schedules', workspaceId],
+    queryFn: ({ signal }) =>
+      api('GET', '/schedules', { schema: ScheduleList, workspaceId, signal }),
+  });
+
+export const scheduleQuery = (workspaceId: string | null, id: string) =>
+  queryOptions({
+    queryKey: ['schedule', workspaceId, id],
+    queryFn: ({ signal }) =>
+      api('GET', `/schedules/${encodeURIComponent(id)}`, { schema: Schedule, workspaceId, signal }),
+  });
+
+export const alertChannelsQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['alert-channels', workspaceId],
+    queryFn: ({ signal }) =>
+      api('GET', '/alert-channels', { schema: AlertChannelList, workspaceId, signal }),
   });
 
 // tz: minutes east of UTC, so "today" on Home is the browser's day.
