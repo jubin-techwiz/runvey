@@ -481,6 +481,37 @@ describe('try', () => {
     );
   });
 
+  it('a POST with a body schema but no example starts with a sample body', async () => {
+    const api = apiServer({
+      'GET /api/apis/a3': () => ({
+        body: {
+          ...GET_ORDERS,
+          ...ORDER_ENDPOINTS[2],
+          method: 'POST',
+          path: '/orders',
+          parameters: [],
+          requestBody: {
+            required: true,
+            contentType: 'application/json',
+            schema: {
+              type: 'object',
+              properties: { item: { type: 'string' }, quantity: { type: 'integer', minimum: 1 } },
+            },
+            example: null,
+          },
+        },
+      }),
+      'POST /api/try': () => ({ body: tryResponse() }),
+    });
+    await renderApp('/apis/s1?tab=try&endpoint=a3');
+    const u = userEvent.setup();
+    await u.click(await within(main()).findByRole('button', { name: 'Send' }));
+    await waitFor(() => {
+      const sent = api.calls.find((c) => c.path === '/api/try')?.body as { body?: string };
+      expect(JSON.parse(sent?.body ?? 'null')).toEqual({ item: 'string', quantity: 1 });
+    });
+  });
+
   it('viewers do not see Try or Run', async () => {
     apiServer({
       'GET /api/workspaces': () => ({

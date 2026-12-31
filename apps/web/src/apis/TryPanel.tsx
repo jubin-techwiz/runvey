@@ -1,5 +1,5 @@
 import type { ApiDefinition, Environment, TryRequest } from '@runvey/contracts';
-import { TryResponse } from '@runvey/contracts';
+import { requestBodyText, TryResponse } from '@runvey/contracts';
 import { Send, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { api } from '@/api/client.ts';
@@ -22,11 +22,8 @@ import { Kbd } from '@/ui/kbd.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
 import { ResponseViewer } from './ResponseViewer.tsx';
 
-const exampleBody = (e: ApiDefinition | null) => {
-  const example = e?.requestBody?.example;
-  if (example === undefined || example === null) return '';
-  return typeof example === 'string' ? example : JSON.stringify(example, null, 2);
-};
+// The spec's example body, or a sample built from its schema.
+const exampleBody = (e: ApiDefinition | null) => requestBodyText(e?.requestBody) ?? '';
 
 const exampleText = (v: unknown) =>
   v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v);
