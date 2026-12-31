@@ -1,31 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { connect, orderFromEdges } from './canvas-order.ts';
+import { chainOf, placeAfter } from './canvas-order.ts';
 
-const e = (source: string, target: string) => ({ source, target });
+const ids = ['a', 'b', 'c', 'd'];
 
 describe('canvas order', () => {
-  it('a chain gives its order', () => {
-    expect(orderFromEdges(['a', 'b', 'c'], [e('c', 'a'), e('b', 'c')])).toEqual(['b', 'c', 'a']);
+  it('a line forward moves its target to just after its source', () => {
+    expect(placeAfter(ids, { source: 'a', target: 'c' })).toEqual(['a', 'c', 'b', 'd']);
   });
 
-  it('unconnected boxes go last in their current order', () => {
-    expect(orderFromEdges(['a', 'b', 'c'], [e('b', 'a')])).toEqual(['b', 'a', 'c']);
-    expect(orderFromEdges(['a', 'b', 'c'], [])).toEqual(['a', 'b', 'c']);
+  // Lines drawn backwards: b→a once gave c,d,a,b and d→a did nothing.
+  it('a line backwards moves its target to just after its source', () => {
+    expect(placeAfter(ids, { source: 'b', target: 'a' })).toEqual(['b', 'a', 'c', 'd']);
+    expect(placeAfter(ids, { source: 'd', target: 'a' })).toEqual(['b', 'c', 'd', 'a']);
+    expect(placeAfter(ids, { source: 'c', target: 'b' })).toEqual(['a', 'c', 'b', 'd']);
   });
 
-  it('connecting replaces the old line', () => {
-    const chain = [e('a', 'b'), e('b', 'c'), e('c', 'd')];
-    const next = connect(chain, { source: 'a', target: 'c' });
-    expect(next).toEqual([e('c', 'd'), e('a', 'c')]);
-    expect(orderFromEdges(['a', 'b', 'c', 'd'], next)).toEqual(['a', 'c', 'd', 'b']);
+  it('a line that matches the order, to itself or to an unknown box changes nothing', () => {
+    expect(placeAfter(ids, { source: 'a', target: 'b' })).toEqual(ids);
+    expect(placeAfter(ids, { source: 'a', target: 'a' })).toEqual(ids);
+    expect(placeAfter(ids, { source: 'x', target: 'a' })).toEqual(ids);
   });
 
-  it('a cycle does not loop', () => {
-    expect(orderFromEdges(['a', 'b', 'c'], [e('a', 'b'), e('b', 'c'), e('c', 'a')])).toEqual([
-      'a',
-      'b',
-      'c',
+  it('the lines join steps in their order', () => {
+    expect(chainOf(['a', 'b', 'c'])).toEqual([
+      { source: 'a', target: 'b' },
+      { source: 'b', target: 'c' },
     ]);
-    expect(orderFromEdges(['a', 'b'], [e('a', 'a')])).toEqual(['a', 'b']);
   });
 });

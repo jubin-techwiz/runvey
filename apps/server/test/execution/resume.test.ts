@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { sql } from 'drizzle-orm';
 import type request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { RESUME_REFUSED } from '../../src/execution/run-service.ts';
 import { type AuthTestApp, invitePerson, makeAuthApp, setUpOwner } from '../support/auth.ts';
 
 // Re-run from the failed step: a new run of the workflow's current definition that starts at the
@@ -134,6 +135,31 @@ describe('re-run from the failed step', () => {
     expect(again.steps[1]?.request?.url).toBe(`${base}/pets/${PET}-1`);
     expect(created).toBe(1);
     expect(again.resumedFrom).toEqual({ runId: run.id, runNumber: run.runNumber, stepIndex: 1 });
+  });
+
+  // A step that fails but is set to continue on failure doesn't stop the run.
+  const softFail = (id: string) =>
+    api(
+      id,
+      { method: 'GET', url: `${base}/pets/missing` },
+      { continueOnFailure: true, assertions: [{ type: 'status', op: 'equals', expected: 201 }] },
+    );
+
+  it('a step that failed but continued on failure does not block resuming after it', async () => {
+    await setUp();
+    const { id, run } = await failedRun([createPet(), softFail('s0'), getPet()]);
+    expect(run.resume).toEqual({ available: true, stepIndex: 2, stepName: 'Step s2' });
+    await setSteps(id, [createPet(), softFail('s0'), getPet(404)]);
+    const again = await finished((await resume(run.id).expect(202)).body.runId);
+    expect(again.status).toBe('passed');
+    expect(again.steps[1]).toMatchObject({ stepId: 's0', status: 'skipped' });
+  });
+
+  it('a run that failed only on steps set to continue says why it has no step to resume', async () => {
+    await setUp();
+    const { run } = await failedRun([createPet(), softFail('s0')]);
+    expect(run.resume).toEqual({ available: false, reason: RESUME_REFUSED.onlyContinued });
+    await refused(run.id, RESUME_REFUSED.onlyContinued);
   });
 
   it("resume uses the step's new position when steps around it moved", async () => {

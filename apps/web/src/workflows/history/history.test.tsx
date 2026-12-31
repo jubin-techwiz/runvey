@@ -130,6 +130,44 @@ describe('workflow history', () => {
     );
   });
 
+  it('a save shows its new version in History', async () => {
+    let saved = false;
+    const SAVED = {
+      ...WORKFLOW,
+      name: 'Mine',
+      version: 4,
+      lastChange: change('Olive Owner', 'edited', 'Renamed the workflow'),
+    };
+    server({
+      'PATCH /api/workflows/w1': () => {
+        saved = true;
+        return { body: SAVED };
+      },
+      'GET /api/workflows/w1/versions': () => ({
+        body: saved
+          ? {
+              versions: [
+                { version: 4, current: true, change: SAVED.lastChange },
+                ...VERSIONS.versions,
+              ],
+            }
+          : VERSIONS,
+      }),
+    });
+    await renderApp('/tests/w1?kind=workflow');
+    const { u } = await openHistory();
+    await u.click(within(main()).getByRole('tab', { name: 'Settings' }));
+    const name = within(main()).getByLabelText('Name');
+    await u.clear(name);
+    await u.type(name, 'Mine');
+    await u.click(within(main()).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(within(main()).getByRole('button', { name: 'Save' })).toBeDisabled(),
+    );
+    const { table } = await openHistory();
+    expect(await within(table).findByRole('button', { name: 'Version 4' })).toBeInTheDocument();
+  });
+
   it('restoring asks first, then reloads the editor', async () => {
     const api = server();
     await renderApp('/tests/w1?kind=workflow');

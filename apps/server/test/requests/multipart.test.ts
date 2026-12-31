@@ -129,8 +129,8 @@ describe('multipart requests', () => {
       form: { fields: [{ name: 'note', value: 'hi' }], files: [fileRef(file)] },
     });
     const curl = run.steps[0].curl as string;
-    expect(curl).toContain("-F 'note=hi'");
-    expect(curl).toContain("-F 'file=@data.csv'");
+    expect(curl).toContain("--form-string 'note=hi'");
+    expect(curl).toContain('-F \'file=@"data.csv"\'');
     expect(curl).not.toContain('boundary');
     expect(curl).not.toContain('--data-raw');
   });

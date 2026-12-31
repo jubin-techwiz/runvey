@@ -31,6 +31,16 @@ for (const theme of THEMES) {
     });
   }
 
+  // An off step is shown muted on the canvas; its text must stay readable.
+  test(`no serious a11y violations: canvas with a step off (${theme})`, async ({ page }) => {
+    await useStoredTheme(page, theme);
+    await page.goto(`/tests/${readState().workflowId}?kind=workflow&view=canvas`);
+    const canvas = page.getByRole('region', { name: 'Workflow canvas' });
+    await canvas.getByRole('switch', { name: 'Step 1 on' }).click();
+    await expect(canvas.locator('[data-off="true"]')).toHaveCount(1);
+    await expectNoSeriousA11yViolations(page);
+  });
+
   test(`no serious a11y violations: workflow History tab (${theme})`, async ({ page }) => {
     await useStoredTheme(page, theme);
     await page.goto(`/tests/${readState().workflowId}?kind=workflow`);

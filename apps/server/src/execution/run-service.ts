@@ -158,6 +158,8 @@ type RunInputs = {
 export const RESUME_REFUSED = {
   notFailedWorkflow: 'Only a failed workflow run can be re-run from its failed step.',
   keptNothing: 'This run kept nothing to resume from. Re-run the whole workflow.',
+  onlyContinued:
+    'Every step that failed is set to continue on failure, so no step stopped the run. Re-run the whole workflow.',
   tooLarge: ' Its values were larger than 1 MB.',
   stepRemoved: 'The failed step was removed from the workflow. Re-run the whole workflow.',
   stepsChanged: (n: number) =>
@@ -396,17 +398,27 @@ export class RunService {
   }
 
   private async planResume(run: RunWithSteps): Promise<ResumePlan> {
+    const workflow = (await this.workflows.findByIds([run.refId]))[0];
+    const soft = new Set(workflow?.steps.filter((s) => s.continueOnFailure).map((s) => s.id));
+    const continues = (id: string | null) => id !== null && soft.has(id);
     if (!run.resumeStepId || !run.resumeState) {
+      const failed = (run.steps as RunStep[]).filter(
+        (s) => s.status === 'failed' || s.status === 'error',
+      );
+      if (!run.resumeStepId && failed.length > 0 && failed.every((s) => continues(s.stepId)))
+        return { reason: RESUME_REFUSED.onlyContinued };
       const large = run.resumeStepId === TOO_LARGE ? RESUME_REFUSED.tooLarge : '';
       return { reason: `${RESUME_REFUSED.keptNothing}${large}` };
     }
-    const workflow = (await this.workflows.findByIds([run.refId]))[0];
     const index = workflow?.steps.findIndex((s) => s.id === run.resumeStepId) ?? -1;
     if (!workflow || index < 0) return { reason: RESUME_REFUSED.stepRemoved };
-    // Every step now before it must have passed in that run (or been reused by it). Steps that
-    // are off now don't run either way.
+    // Every step now before it must have passed in that run, been reused by it, or run and failed
+    // while set to continue on failure. Steps that are off now don't run either way.
     const was = new Map(
-      (run.steps as RunStep[]).map((s) => [s.stepId, s.status === 'passed' || !!s.reused]),
+      (run.steps as RunStep[]).map((s) => [
+        s.stepId,
+        s.status === 'passed' || !!s.reused || (s.status !== 'skipped' && continues(s.stepId)),
+      ]),
     );
     const before = workflow.steps.slice(0, index).filter((s) => s.enabled);
     if (before.some((s) => !was.get(s.id)))

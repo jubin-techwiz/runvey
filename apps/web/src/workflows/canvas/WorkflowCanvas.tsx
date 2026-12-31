@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '@/theme/ThemeProvider.tsx';
 import { move, type StepState } from '../StepList.tsx';
 import type { StepDraft } from '../step-draft.ts';
-import { chainOf, connect, orderFromEdges } from './canvas-order.ts';
+import { chainOf, placeAfter } from './canvas-order.ts';
 import { defaultPosition, loadPositions, type Positions, savePositions } from './positions.ts';
 import { type CanvasActions, CanvasContext, StepNode, type StepNodeType } from './StepNode.tsx';
 
@@ -113,9 +113,9 @@ export function WorkflowCanvas({
 
   const onConnect = (c: Connection) => {
     if (readOnly) return;
-    const order = orderFromEdges(
+    const order = placeAfter(
       steps.map((s) => s.id),
-      connect(edges, { source: c.source, target: c.target }),
+      { source: c.source, target: c.target },
     );
     const byId = new Map(steps.map((s) => [s.id, s]));
     onChange(order.flatMap((id) => byId.get(id) ?? []));

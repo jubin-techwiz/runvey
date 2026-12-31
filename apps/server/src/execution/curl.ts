@@ -2,13 +2,16 @@
 // when the command will be stored or shown.
 
 const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+// Inside -F a file name in double quotes keeps its ; and , (\ and " are escaped with \).
+const fileName = (s: string) => `"${s.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 
 export function toCurl(request: {
   method: string;
   url: string;
   headers: Record<string, string>;
   body?: string | undefined;
-  // A multipart form: sent with -F, which sets Content-Type (and its boundary) itself.
+  // A multipart form: curl sets Content-Type (and its boundary) itself. Fields go with
+  // --form-string so a value starting with @ or < is sent as text, not read from a local file.
   form?:
     | {
         fields: { name: string; value: string }[];
@@ -23,8 +26,8 @@ export function toCurl(request: {
     parts.push('-H', quote(`${name}: ${value}`));
   }
   if (form) {
-    for (const f of form.fields) parts.push('-F', quote(`${f.name}=${f.value}`));
-    for (const f of form.files) parts.push('-F', quote(`${f.field}=@${f.filename}`));
+    for (const f of form.fields) parts.push('--form-string', quote(`${f.name}=${f.value}`));
+    for (const f of form.files) parts.push('-F', quote(`${f.field}=@${fileName(f.filename)}`));
   } else if (request.body !== undefined) parts.push('--data-raw', quote(request.body));
   return parts.join(' ');
 }

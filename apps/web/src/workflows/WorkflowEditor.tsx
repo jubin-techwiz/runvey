@@ -11,6 +11,7 @@ import {
   testsQuery,
   useCurrentWorkspace,
   useEnvironments,
+  workflowVersionsQuery,
 } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
@@ -123,6 +124,9 @@ export function WorkflowEditor({
     setFailure(null);
     queryClient.setQueryData(testQuery(workspaceId, 'workflow', workflow.id).queryKey, next);
     void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
+    void queryClient.invalidateQueries({
+      queryKey: workflowVersionsQuery(workspaceId, workflow.id).queryKey,
+    });
   };
 
   // Overwrite saves without the copy's updatedAt, so a newer save elsewhere doesn't stop it.
@@ -143,6 +147,10 @@ export function WorkflowEditor({
       setSaved(next);
       queryClient.setQueryData(testQuery(workspaceId, 'workflow', workflow.id).queryKey, next);
       void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
+      // A save is a new version; History shows it at once.
+      void queryClient.invalidateQueries({
+        queryKey: workflowVersionsQuery(workspaceId, workflow.id).queryKey,
+      });
       return true;
     } catch (err) {
       if (isApiError(err) && err.status === 412) {
