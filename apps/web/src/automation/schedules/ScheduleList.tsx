@@ -1,32 +1,19 @@
-import { type Schedule, StartedRun, type TestKind } from '@runvey/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Schedule, TestKind } from '@runvey/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Play, Timer } from 'lucide-react';
 import { useState } from 'react';
-import { api } from '@/api/client.ts';
 import { schedulesQuery, useCurrentWorkspaceId, useEnvironments } from '@/api/queries.ts';
-import { formErrorMessage } from '@/auth/form-errors.ts';
 import { ErrorState } from '@/components/ErrorState.tsx';
 import { PageSkeleton } from '@/components/PageSkeleton.tsx';
-import { toast } from '@/components/Toaster.tsx';
 import { ProductionChip } from '@/environments/ProductionBadge.tsx';
 import { cn } from '@/lib/utils.ts';
-import { isProductionConfirm } from '@/runs/start-run.ts';
 import { RunStatus } from '@/runs/status.tsx';
 import { formatDateTime } from '@/settings/format.ts';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from '@/ui/alert-dialog.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
 import { presetOf, whenWords } from './cron-presets.ts';
-import { updateSchedule } from './schedule-api.ts';
+import { useRunNow, useToggleSchedule } from './schedule-actions.tsx';
 
 export const KIND_WORD: Record<TestKind, string> = {
   'test-case': 'Test',
@@ -49,34 +36,8 @@ export function ScheduleList({ canWrite }: { canWrite: boolean }) {
   const environments = useEnvironments().data?.environments ?? [];
   const [q, setQ] = useState('');
   const [show, setShow] = useState<Show>('all');
-  const queryClient = useQueryClient();
-  // A schedule being turned back on that runs on production: asked about first.
-  const [confirming, setConfirming] = useState<Schedule | null>(null);
-
-  const toggle = useMutation({
-    mutationFn: ({ s, confirm }: { s: Schedule; confirm: boolean }) =>
-      updateSchedule(workspaceId, s.id, {
-        enabled: !s.enabled,
-        ...(confirm ? { confirmProduction: true } : {}),
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', workspaceId] }),
-    onError: (err, { s }) => {
-      if (isProductionConfirm(err)) setConfirming(s);
-      else toast(formErrorMessage(err));
-    },
-  });
-  const runNow = useMutation({
-    mutationFn: (s: Schedule) =>
-      api('POST', `/schedules/${encodeURIComponent(s.id)}/run`, {
-        schema: StartedRun,
-        workspaceId,
-      }),
-    onSuccess: (_run, s) => {
-      toast(`Started a run of ${s.name}. It's in Runs.`);
-      void queryClient.invalidateQueries({ queryKey: ['schedules', workspaceId] });
-    },
-    onError: (err) => toast(formErrorMessage(err)),
-  });
+  const toggle = useToggleSchedule();
+  const runNow = useRunNow();
 
   if (isPending) return <PageSkeleton />;
   if (isError)
@@ -239,8 +200,8 @@ export function ScheduleList({ canWrite }: { canWrite: boolean }) {
                     {canWrite ? (
                       <ScheduleSwitch
                         schedule={s}
-                        disabled={toggle.isPending}
-                        onToggle={() => toggle.mutate({ s, confirm: false })}
+                        disabled={toggle.pending}
+                        onToggle={() => toggle.toggle(s)}
                       />
                     ) : (
                       <span>{s.enabled ? 'On' : 'Paused'}</span>
@@ -252,8 +213,8 @@ export function ScheduleList({ canWrite }: { canWrite: boolean }) {
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`Run ${s.name} now`}
-                        disabled={s.targetMissing || runNow.isPending}
-                        onClick={() => runNow.mutate(s)}
+                        disabled={s.targetMissing || runNow.pending}
+                        onClick={() => runNow.runNow(s)}
                       >
                         <Play aria-hidden="true" />
                       </Button>
@@ -265,23 +226,7 @@ export function ScheduleList({ canWrite }: { canWrite: boolean }) {
           </tbody>
         </table>
       </div>
-      <AlertDialog open={confirming !== null} onOpenChange={(o) => !o && setConfirming(null)}>
-        <AlertDialogContent>
-          <AlertDialogTitle>Turn this schedule on for production?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {confirming?.name} runs on a protected environment, with nobody watching. Its runs use
-            that environment's real data and credentials.
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => confirming && toggle.mutate({ s: confirming, confirm: true })}
-            >
-              Turn on
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {toggle.dialog}
     </div>
   );
 }
