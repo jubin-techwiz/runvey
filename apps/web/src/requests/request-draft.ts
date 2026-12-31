@@ -1,4 +1,4 @@
-import type { HttpMethod, RequestSpec } from '@runvey/contracts';
+import type { FormFile, HttpMethod, RequestSpec } from '@runvey/contracts';
 
 export type Pair = { name: string; value: string };
 
@@ -9,8 +9,15 @@ export type RequestDraft = {
   pathParams: Record<string, string>;
   query: Pair[];
   headers: Pair[];
+  // Which body is sent: none, the text body, or form fields and files (multipart/form-data).
+  bodyMode: BodyMode;
   body: string;
+  form: FormDraft;
 };
+
+export type BodyMode = 'none' | 'text' | 'form';
+export type FormDraft = { fields: Pair[]; files: FormFile[] };
+export const EMPTY_FORM: FormDraft = { fields: [], files: [] };
 
 export const METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
@@ -33,10 +40,22 @@ export const draftFromSpec = (spec: RequestSpec): RequestDraft => ({
   pathParams: { ...spec.pathParams },
   query: toPairs(spec.query),
   headers: toPairs(spec.headers),
+  bodyMode: spec.form ? 'form' : spec.body ? 'text' : 'none',
   body: spec.body ?? '',
+  form: spec.form
+    ? { fields: spec.form.fields.map((f) => ({ ...f })), files: [...spec.form.files] }
+    : EMPTY_FORM,
 });
 
-// What is sent and saved: only the path parameters the URL still names, and no body on GET.
+const formOf = (f: FormDraft): NonNullable<RequestSpec['form']> => ({
+  fields: f.fields
+    .filter((r) => r.name.trim())
+    .map((r) => ({ name: r.name.trim(), value: r.value })),
+  files: f.files.map((file) => ({ ...file, field: file.field.trim() || 'file' })),
+});
+
+// What is sent and saved: only the path parameters the URL still names, the body the mode picks,
+// and no body on GET.
 export function specFromDraft(d: RequestDraft): RequestSpec {
   const names = pathParamNames(d.url);
   return {
@@ -45,7 +64,8 @@ export function specFromDraft(d: RequestDraft): RequestSpec {
     pathParams: Object.fromEntries(names.map((n) => [n, d.pathParams[n] ?? ''])),
     query: toRecord(d.query),
     headers: toRecord(d.headers),
-    ...(d.body && hasBody(d.method) ? { body: d.body } : {}),
+    ...(d.bodyMode === 'text' && d.body && hasBody(d.method) ? { body: d.body } : {}),
+    ...(d.bodyMode === 'form' && hasBody(d.method) ? { form: formOf(d.form) } : {}),
   };
 }
 

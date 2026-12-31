@@ -105,7 +105,9 @@ export function StepDetail({
                   {step.request.method} {step.request.url}
                 </p>
                 <Headers headers={step.request.headers} />
-                {step.request.body ? (
+                {step.request.form ? (
+                  <FormSent form={step.request.form} />
+                ) : step.request.body ? (
                   <ResponseViewer
                     body={step.request.body}
                     {...(contentTypeOf(step.request.headers)
@@ -199,6 +201,55 @@ export function StepDetail({
           </TabsContent>
         </Tabs>
       )}
+    </section>
+  );
+}
+
+// A multipart request as it was sent: field values and the files by name, type and size. The
+// file bytes are never kept with a run.
+function FormSent({ form }: { form: NonNullable<NonNullable<RunStep['request']>['form']> }) {
+  const cell = 'px-3 py-1.5';
+  return (
+    <section aria-label="Form sent" className="grid gap-2">
+      <p className="text-xs text-muted-text">Sent as multipart/form-data.</p>
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table aria-label="Form parts" className="w-full text-left text-sm">
+          <thead className="bg-surface text-xs text-muted-text">
+            <tr>
+              <th scope="col" className={`${cell} font-medium`}>
+                Name
+              </th>
+              <th scope="col" className={`${cell} font-medium`}>
+                Value
+              </th>
+              <th scope="col" className={`${cell} font-medium`}>
+                Size
+              </th>
+            </tr>
+          </thead>
+          <tbody className="font-mono text-xs">
+            {form.fields.map((f, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a form may repeat a field name
+              <tr key={`f${i}`} className="border-t border-border">
+                <td className={cell}>{f.name}</td>
+                <td className={`${cell} break-all`}>{f.value}</td>
+                <td className={cell} />
+              </tr>
+            ))}
+            {form.files.map((f, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a form may repeat a field name
+              <tr key={`file${i}`} className="border-t border-border">
+                <td className={cell}>{f.field}</td>
+                <td className={`${cell} break-all`}>
+                  <span>{f.filename}</span>{' '}
+                  <span className="text-muted-text">· {f.contentType}</span>
+                </td>
+                <td className={cell}>{formatBytes(f.sizeBytes)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

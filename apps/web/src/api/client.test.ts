@@ -52,4 +52,14 @@ describe('api client', () => {
     expect(fake.calls[1]?.headers.get('x-runvey-workspace')).toBe('w-team');
     expect(fake.calls[1]?.path).toBe('/api/workspaces?q=a+b');
   });
+  it('a file body is sent as its own bytes with its own type', async () => {
+    const fake = installFakeApi({ 'POST /api/upload': () => ({ body: { workspaces: [] } }) });
+    const file = new File(['{"a":1}'], 'a.json', { type: 'application/json' });
+    await api('POST', '/upload', { schema: WorkspaceList, body: file });
+    expect(fake.calls[0]?.body).toBe(file);
+    expect(fake.calls[0]?.headers.get('content-type')).toBe('application/json');
+    const untyped = new Blob(['x']);
+    await api('POST', '/upload', { schema: WorkspaceList, body: untyped });
+    expect(fake.calls[1]?.headers.get('content-type')).toBe('application/octet-stream');
+  });
 });
