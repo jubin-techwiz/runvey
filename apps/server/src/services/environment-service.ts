@@ -30,6 +30,7 @@ import {
   maskVariables,
   restoreHeaderMap,
   restoreVariables,
+  type Variable,
 } from '../security/secret-fields.ts';
 import { interpolateString } from '../util/interpolate.ts';
 
@@ -38,6 +39,26 @@ const DUPLICATE = 'An environment with this name already exists.';
 
 // An environment as runs use it: decrypted, with its settings for each API. Never send to a client.
 export type RunEnvironment = EnvironmentRow & { apis: EnvironmentApiRow[] };
+
+// A secret with no value yet (after Duplicate) shows empty and says so; every other secret is
+// masked.
+function shownVariables(list: readonly Variable[]): Environment['variables'] {
+  return maskVariables(list).map((v) =>
+    v.secret && v.value === '' ? { ...v, needsValue: true } : v,
+  );
+}
+
+// needsValue is read-only: what is stored is a name, a value and whether it is secret.
+const plain = (list: ReadonlyArray<Variable & { needsValue?: boolean | undefined }>): Variable[] =>
+  list.map(({ name, value, secret }) => ({ name, value, secret }));
+
+// A copy with every secret value removed: what a duplicate starts from.
+const withoutSecrets = (list: readonly Variable[]): Variable[] =>
+  maskVariables(list).map((v) => (v.value === MASK ? { ...v, value: '', secret: true } : v));
+const headersWithoutSecrets = (m: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(maskHeaderMap(m)).map(([k, v]) => [k, v === MASK ? '' : (m[k] ?? '')]),
+  );
 
 // What the browser sees: every secret masked. API rows are sorted by the API's name.
 export function toEnvironment(
@@ -51,14 +72,14 @@ export function toEnvironment(
       sourceName: sourceNames.get(a.sourceId) ?? '',
       baseUrl: a.baseUrl,
       defaultHeaders: maskHeaderMap(a.defaultHeaders),
-      variables: maskVariables(a.variables),
+      variables: shownVariables(a.variables),
     }))
     .sort((a, b) => a.sourceName.localeCompare(b.sourceName));
   return {
     id: row.id,
     name: row.name,
     baseUrl: row.baseUrl,
-    variables: maskVariables(row.variables),
+    variables: shownVariables(row.variables),
     defaultHeaders: maskHeaderMap(row.defaultHeaders),
     requestTimeoutMs: row.requestTimeoutMs,
     allowInsecureTls: row.allowInsecureTls,
@@ -121,6 +142,15 @@ function assertNoWebAppClash(
     apps.has(v.name.toLowerCase()),
   );
   if (clash) throw badRequest(`A variable and a web app can't both be called ${clash.name}.`);
+}
+
+// "QA copy", then "QA copy 2", "QA copy 3"… within the 80-character name limit.
+function copyName(name: string, taken: ReadonlySet<string>): string {
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? ' copy' : ` copy ${n}`;
+    const candidate = `${name.slice(0, 80 - suffix.length)}${suffix}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
 }
 
 function assertTrustedHosts(hosts: readonly string[] | undefined) {
@@ -186,7 +216,7 @@ export class EnvironmentService {
     const { apis: apiInput, ...rest } = input;
     const values = {
       ...rest,
-      variables: restoreVariables(input.variables, []),
+      variables: restoreVariables(plain(input.variables), []),
       defaultHeaders: restoreHeaderMap(input.defaultHeaders, {}),
     };
     const names = await this.sourceNames();
@@ -212,7 +242,7 @@ export class EnvironmentService {
     const variables =
       input.variables === undefined
         ? undefined
-        : restoreVariables(input.variables, stored.variables);
+        : restoreVariables(plain(input.variables), stored.variables);
     const storedApis = await this.apis.listFor([id]);
     const names = await this.sourceNames();
     const apis =
@@ -257,6 +287,46 @@ export class EnvironmentService {
     return toEnvironment(row, await this.apis.listFor([id]), names);
   }
 
+  // A new environment with the same URLs, API rows and web apps, every secret value removed and
+  // production protection off: a starting point for another tier.
+  async duplicate(id: string): Promise<Environment> {
+    const stored = await this.require(id);
+    const storedApis = await this.apis.listFor([id]);
+    const all = await this.repo.findAll();
+    if (all.length >= MAX_ENVIRONMENTS) {
+      throw badRequest(`A workspace can have at most ${MAX_ENVIRONMENTS} environments.`);
+    }
+    const taken = new Set(all.map((e) => e.name.toLowerCase()));
+    const name = copyName(stored.name, taken);
+    const row = await this.unique(() =>
+      this.db.transaction(async (tx) => {
+        const created = await this.repo.on(tx).create({
+          name,
+          baseUrl: stored.baseUrl,
+          variables: withoutSecrets(stored.variables),
+          defaultHeaders: headersWithoutSecrets(stored.defaultHeaders),
+          requestTimeoutMs: stored.requestTimeoutMs,
+          allowInsecureTls: stored.allowInsecureTls,
+          trustedHosts: stored.trustedHosts,
+          protected: false,
+          webApps: stored.webApps,
+        });
+        await this.apis.on(tx).replaceFor(
+          created.id,
+          storedApis.map((a) => ({
+            sourceId: a.sourceId,
+            baseUrl: a.baseUrl,
+            variables: withoutSecrets(a.variables),
+            defaultHeaders: headersWithoutSecrets(a.defaultHeaders),
+          })),
+        );
+        return created;
+      }),
+    );
+    this.record('environment.created', row.id);
+    return toEnvironment(row, await this.apis.listFor([row.id]), await this.sourceNames());
+  }
+
   private async sourceNames(): Promise<Map<string, string>> {
     return new Map((await this.sources.findAll()).map((s) => [s.id, s.name]));
   }
@@ -275,7 +345,7 @@ export class EnvironmentService {
         sourceId: a.sourceId,
         baseUrl: a.baseUrl ?? '',
         variables: restoreVariables(
-          (a.variables ?? []).map((v) => ({ ...v, secret: v.secret ?? false })),
+          plain((a.variables ?? []).map((v) => ({ ...v, secret: v.secret ?? false }))),
           before?.variables ?? [],
         ),
         defaultHeaders: restoreHeaderMap(a.defaultHeaders ?? {}, before?.defaultHeaders ?? {}),

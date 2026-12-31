@@ -35,6 +35,10 @@ export function environmentsRouter(deps: { db: Db; keyring: Keyring; audit: Audi
     res.json(await service.update(idOf(req), parseBody(UpdateEnvironmentRequest, req.body)));
   });
 
+  router.post('/environments/:id/duplicate', async (req, res) => {
+    res.status(201).json(await service.duplicate(idOf(req)));
+  });
+
   router.delete('/environments/:id', async (req, res) => {
     await service.delete(idOf(req));
     const body: OkResponse = { ok: true };

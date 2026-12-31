@@ -60,6 +60,7 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /environments/:id': 'read',
   'PATCH /environments/:id': 'write',
   'DELETE /environments/:id': 'write',
+  'POST /environments/:id/duplicate': 'write',
   'POST /imports/discover': 'write',
   'POST /imports': 'write',
   'POST /imports/upload': 'write',

@@ -19,6 +19,8 @@ export const Variable = z
     value: z.string().max(MAX_VALUE),
     // Hidden after saving: shown as *** and sent only to the environment's own hosts.
     secret: z.boolean().default(false),
+    // Read-only: a secret with no value yet, as after Duplicate. Ignored when sent.
+    needsValue: z.boolean().optional(),
   })
   .meta({ id: 'Variable' });
 export type Variable = z.infer<typeof Variable>;

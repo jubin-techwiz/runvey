@@ -506,4 +506,119 @@ describe('environment settings for each API, and web apps', () => {
     expect(env.body.apis).toEqual([]);
     expect(env.body.webApps).toEqual([]);
   });
+
+  describe('duplicate', () => {
+    const source = () =>
+      qa({
+        protected: true,
+        variables: [
+          { name: 'region', value: 'eu-west', secret: false },
+          { name: 'apiToken', value: 'tok-1', secret: true },
+        ],
+        defaultHeaders: { Accept: 'application/json', 'X-Api-Key': 'key-1' },
+        apis: [
+          {
+            sourceId: pets,
+            baseUrl: 'https://pets.qa.example.test',
+            defaultHeaders: { Authorization: token },
+            variables: [
+              { name: 'petsKey', value: 'k-1', secret: true },
+              { name: 'petId', value: '7', secret: false },
+            ],
+          },
+          { sourceId: orders, baseUrl: 'https://orders.qa.example.test' },
+        ],
+      });
+
+    it('duplicate copies everything but secret values and production', async () => {
+      const env = await owner.post('/api/environments').send(source()).expect(201);
+      const copy = (await owner.post(`/api/environments/${env.body.id}/duplicate`).expect(201))
+        .body;
+      expect(copy.id).not.toBe(env.body.id);
+      expect(copy.name).toBe('QA copy');
+      expect(copy.protected).toBe(false);
+      expect(copy.baseUrl).toBe('https://api.qa.example.test');
+      expect(copy.webApps).toEqual([{ name: 'shop', url: 'https://qa.shop.example.test' }]);
+      expect(copy.variables).toEqual([
+        { name: 'region', value: 'eu-west', secret: false },
+        { name: 'apiToken', value: '', secret: true, needsValue: true },
+      ]);
+      expect(copy.defaultHeaders).toEqual({ Accept: 'application/json', 'X-Api-Key': '' });
+      expect(copy.apis).toEqual([
+        {
+          sourceId: orders,
+          sourceName: 'Orders',
+          baseUrl: 'https://orders.qa.example.test',
+          defaultHeaders: {},
+          variables: [],
+        },
+        {
+          sourceId: pets,
+          sourceName: 'Pets',
+          baseUrl: 'https://pets.qa.example.test',
+          defaultHeaders: { Authorization: '' },
+          variables: [
+            { name: 'petsKey', value: '', secret: true, needsValue: true },
+            { name: 'petId', value: '7', secret: false },
+          ],
+        },
+      ]);
+      // Nothing secret was copied into storage either.
+      const rows = await selectRows<{ v: string; h: string }>(
+        t.db,
+        sql`select variables::text as v, default_headers::text as h from environment_api_settings where environment_id = ${copy.id}`,
+      );
+      expect(rows.map((r) => r.v + r.h).join('')).not.toContain('k-1');
+      const again = (await owner.post(`/api/environments/${env.body.id}/duplicate`).expect(201))
+        .body;
+      expect(again.name).toBe('QA copy 2');
+    });
+
+    it('needsValue is ignored when sent back, and a filled value clears it', async () => {
+      const env = await owner.post('/api/environments').send(source()).expect(201);
+      const copy = (await owner.post(`/api/environments/${env.body.id}/duplicate`).expect(201))
+        .body;
+      const saved = (
+        await owner
+          .patch(`/api/environments/${copy.id}`)
+          .send({
+            variables: [
+              { name: 'region', value: 'eu-west', secret: false, needsValue: true },
+              { name: 'apiToken', value: 'tok-2', secret: true, needsValue: true },
+            ],
+          })
+          .expect(200)
+      ).body;
+      expect(saved.variables).toEqual([
+        { name: 'region', value: 'eu-west', secret: false },
+        { name: 'apiToken', value: '***', secret: true },
+      ]);
+    });
+
+    it('duplicates after one of its APIs was deleted', async () => {
+      const env = await owner.post('/api/environments').send(source()).expect(201);
+      await owner.delete(`/api/sources/${pets}`).expect(200);
+      const copy = (await owner.post(`/api/environments/${env.body.id}/duplicate`).expect(201))
+        .body;
+      expect(copy.apis.map((a: { sourceName: string }) => a.sourceName)).toEqual(['Orders']);
+    });
+
+    it('a viewer cannot duplicate, and an unknown id is 404', async () => {
+      const team = await owner.post('/api/workspaces').send({ name: 'Payments QA' }).expect(201);
+      const env = await owner
+        .post('/api/environments')
+        .set(WS, team.body.id)
+        .send({ name: 'QA' })
+        .expect(201);
+      const viewer = await invitePerson(t, owner, 'vera', {
+        workspaceId: team.body.id,
+        role: 'viewer',
+      });
+      await viewer.agent
+        .post(`/api/environments/${env.body.id}/duplicate`)
+        .set(WS, team.body.id)
+        .expect(403);
+      await owner.post('/api/environments/nope/duplicate').expect(404);
+    });
+  });
 });

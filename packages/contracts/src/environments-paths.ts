@@ -51,6 +51,16 @@ export const environmentsPaths: Paths = {
       responses: { '200': json(OkResponse, 'Deleted'), default: errorResponse },
     },
   },
+  '/api/environments/{id}/duplicate': {
+    post: {
+      tags,
+      summary: 'Duplicate an environment',
+      description:
+        'A new environment named "<name> copy" with the same URLs, API settings and web apps. Secret values are left empty (needsValue) and production protection is off.',
+      requestParams: { path: id },
+      responses: { '201': json(Environment, 'The copy'), default: errorResponse },
+    },
+  },
   '/api/preferences/environment': {
     get: {
       tags,
