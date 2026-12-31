@@ -10,6 +10,7 @@ import { RunRepository, type RunRow } from '../../src/repositories/run-repositor
 import type { ScheduleRow } from '../../src/repositories/schedule-repository.ts';
 import { nextRunAfter } from '../../src/util/cron.ts';
 import { type AuthTestApp, makeAuthApp, setUpOwner, workspacesOf } from '../support/auth.ts';
+import { hearFinishedRuns, scheduledRunsSettled } from '../support/scheduled-runs.ts';
 
 type Agent = ReturnType<typeof request.agent>;
 const WS = 'x-runvey-workspace';
@@ -47,6 +48,7 @@ describe('scheduler', () => {
   let now: Date;
   let finished: Array<{ schedule: ScheduleRow; run: RunRow; failuresBefore: number }>;
   let scheduler: Scheduler;
+  let heard: ReadonlySet<string> = new Set();
   const at = (iso: string) => {
     now = new Date(iso);
   };
@@ -69,6 +71,7 @@ describe('scheduler', () => {
     owner = o.agent;
     ownerId = o.user.id;
     scheduler = t.app.locals.scheduler as Scheduler;
+    heard = hearFinishedRuns(scheduler);
   });
   afterEach(async () => {
     scheduler.stop();
@@ -123,12 +126,7 @@ describe('scheduler', () => {
     }>;
   // Every run over and every finished run handled.
   async function settle() {
-    for (let i = 0; i < 300; i++) {
-      const res = await owner.get('/api/runs').query({ status: 'queued,running' });
-      if (res.status !== 200 || res.body.total === 0) break;
-      await sleep(10);
-    }
-    await scheduler?.idle();
+    await scheduledRunsSettled(owner, scheduler, heard);
   }
   // Until the held target has the request.
   async function untilHit(n = 1) {

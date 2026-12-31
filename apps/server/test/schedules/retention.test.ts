@@ -8,6 +8,7 @@ import type { Scheduler } from '../../src/execution/scheduler.ts';
 import { RunRepository } from '../../src/repositories/run-repository.ts';
 import { ScheduleEventRepository } from '../../src/repositories/schedule-repository.ts';
 import { type AuthTestApp, makeAuthApp, setUpOwner, workspacesOf } from '../support/auth.ts';
+import { hearFinishedRuns, scheduledRunsSettled } from '../support/scheduled-runs.ts';
 
 const NOW = new Date('2026-12-31T12:00:00Z');
 const DAY = 86_400_000;
@@ -177,6 +178,7 @@ describe('pruning an origin', () => {
     owner = (await setUpOwner(t)).agent;
     workspaceId = (await workspacesOf(owner)).personal.id;
     const scheduler = t.app.locals.scheduler as Scheduler;
+    const heard = hearFinishedRuns(scheduler);
     const caseId = (
       await owner
         .post('/api/test-cases')
@@ -198,12 +200,7 @@ describe('pruning an origin', () => {
     for (const time of ['09:00:02', '09:05:02', '09:10:02']) {
       now = new Date(`2026-12-31T${time}Z`);
       await scheduler.tick();
-      for (let i = 0; i < 300 && (await count('schedule', sid)) > 0; i++) {
-        const active = await owner.get('/api/runs').query({ status: 'queued,running' });
-        if (active.body.total === 0) break;
-        await new Promise((r) => setTimeout(r, 10));
-      }
-      await scheduler.idle();
+      await scheduledRunsSettled(owner, scheduler, heard);
     }
     expect(await count('schedule', sid)).toBe(1);
   });

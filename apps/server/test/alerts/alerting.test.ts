@@ -6,9 +6,9 @@ import type { ScheduleAlerts } from '../../src/alerts/alerting.ts';
 import type { Scheduler } from '../../src/execution/scheduler.ts';
 import { startWebhookReceiver, type WebhookReceiver } from '../fixtures/webhook-receiver.ts';
 import { type AuthTestApp, makeAuthApp, setUpOwner } from '../support/auth.ts';
+import { hearFinishedRuns, scheduledRunsSettled } from '../support/scheduled-runs.ts';
 
 type Agent = ReturnType<typeof request.agent>;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // The schedule's target: /check answers `answer`.
 let base = '';
@@ -45,6 +45,7 @@ describe('alerts for scheduled runs', () => {
   let now: Date;
   let scheduler: Scheduler;
   let alerts: ScheduleAlerts;
+  let heard: ReadonlySet<string> = new Set();
 
   beforeEach(async () => {
     answer = 200;
@@ -60,6 +61,7 @@ describe('alerts for scheduled runs', () => {
     owner = (await setUpOwner(t)).agent;
     scheduler = t.app.locals.scheduler as Scheduler;
     alerts = t.app.locals.alerts as ScheduleAlerts;
+    heard = hearFinishedRuns(scheduler);
   });
   afterEach(async () => {
     scheduler.stop();
@@ -112,12 +114,7 @@ describe('alerts for scheduled runs', () => {
 
   // Every run over and recorded on its schedule (alerts may still be on their way).
   async function runsDone() {
-    for (let i = 0; i < 300; i++) {
-      const res = await owner.get('/api/runs').query({ status: 'queued,running' });
-      if (res.status !== 200 || res.body.total === 0) break;
-      await sleep(10);
-    }
-    await scheduler?.idle();
+    await scheduledRunsSettled(owner, scheduler, heard);
   }
   async function settle() {
     await runsDone();
