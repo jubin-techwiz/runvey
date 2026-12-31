@@ -52,6 +52,8 @@ for (const theme of THEMES) {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.getByRole('main').getByRole('tab', { name: 'History' }).click();
     await expect(page.getByRole('table', { name: 'Versions' })).toBeVisible();
+    // The diff loads on demand: scan it too, not only the page around it.
+    await expect(page.locator('.monaco-diff-editor .view-lines').first()).toBeVisible();
     await expectNoSeriousA11yViolations(page);
   });
 
