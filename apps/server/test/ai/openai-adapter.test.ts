@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createProviderClient } from '../../src/ai/providers/index.ts';
 import type { AiCallInput } from '../../src/ai/providers/types.ts';
+import { strictJsonSchema } from '../../src/ai/structured-output.ts';
 import type { DecryptedAiProvider } from '../../src/repositories/ai-provider-repository.ts';
 import { type Handler, openaiChunks, startFixture } from './fixture-server.ts';
 
@@ -46,7 +47,8 @@ const reply =
   };
 const schema = {
   type: 'object',
-  properties: { a: { type: 'number' } },
+  properties: { a: { type: 'number', minimum: 0 }, b: { type: 'string' } },
+  required: ['a'],
   additionalProperties: false,
 };
 
@@ -63,11 +65,23 @@ describe('OpenAI-compatible adapter', () => {
     const body = fixture?.requests[0]?.body;
     expect(body.response_format).toEqual({
       type: 'json_schema',
-      json_schema: { name: 'proposal', schema, strict: true },
+      json_schema: { name: 'proposal', schema: strictJsonSchema(schema), strict: true },
     });
+    expect(body.response_format.json_schema.schema.required).toEqual(['a', 'b']);
     expect(body.stream).toBe(true);
     expect(body.stream_options).toEqual({ include_usage: true });
     expect(body.messages[0]).toEqual({ role: 'system', content: 'Be brief.' });
+  });
+
+  it('strict mode only for OpenAI itself: other hosts get the schema as a guide', async () => {
+    const c = await client(reply(['{}']), { preset: 'openrouter', model: 'openai/gpt-5.5' });
+    await c.complete(input({ model: 'openai/gpt-5.5', schema }));
+    const format = fixture?.requests[0]?.body.response_format;
+    expect(format.json_schema).toEqual({
+      name: 'proposal',
+      schema: strictJsonSchema(schema),
+      strict: false,
+    });
   });
 
   it('ollama gets no response_format', async () => {

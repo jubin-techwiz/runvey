@@ -1,6 +1,7 @@
 import type { AiModelInfo } from '@runvey/contracts';
 import OpenAI from 'openai';
 import type { DecryptedAiProvider } from '../../repositories/ai-provider-repository.ts';
+import { strictJsonSchema } from '../structured-output.ts';
 import { CallGuard } from './call-guard.ts';
 import { fromOpenAiModel, withOllamaDetails } from './model-info.ts';
 import {
@@ -74,7 +75,13 @@ export class OpenAiCompatibleProvider implements AiProviderClient {
         ? {
             response_format: {
               type: 'json_schema' as const,
-              json_schema: { name: 'proposal', schema: input.schema, strict: true },
+              // Strict decoding only where it's known to hold; elsewhere the schema guides and
+              // the answer is still checked.
+              json_schema: {
+                name: 'proposal',
+                schema: strictJsonSchema(input.schema),
+                strict: this.row.preset === 'openai',
+              },
             },
           }
         : {}),

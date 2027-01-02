@@ -401,8 +401,9 @@ export const SuggestAssertionsProposal = z
   .meta({ id: 'SuggestAssertionsProposal' });
 export type SuggestAssertionsProposal = z.infer<typeof SuggestAssertionsProposal>;
 
-// The JSON Schema sent to a provider for structured output: the input side (defaults optional),
-// and every object closed, which Claude's and OpenAI's structured outputs require.
+// The JSON Schema of an answer: the input side (defaults optional), and every object with named
+// properties closed. A map (z.record) keeps its value schema; the server turns this into each
+// provider's stricter form.
 export function providerJsonSchema(schema: z.ZodType): Record<string, unknown> {
   const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }) as Record<
     string,
@@ -415,7 +416,7 @@ export function providerJsonSchema(schema: z.ZodType): Record<string, unknown> {
     }
     if (!node || typeof node !== 'object') return;
     const o = node as Record<string, unknown>;
-    if (o.type === 'object') o.additionalProperties = false;
+    if (o.type === 'object' && o.properties) o.additionalProperties = false;
     for (const v of Object.values(o)) close(v);
   };
   close(json);

@@ -107,6 +107,16 @@ describe('runAi', () => {
     expect(sent).toContain('[REDACTED]');
   });
 
+  it('reads an answer in the strict shape (null for a left-out property)', async () => {
+    fake.script('explain-failure', {
+      ...explain,
+      fixes: [{ description: 'Compare with 42.', change: null }],
+    });
+    const out = await run(untrusted('response', '{}'));
+    expect(out.value).toEqual({ ...explain, fixes: [{ description: 'Compare with 42.' }] });
+    expect(fake.calls).toBe(1);
+  });
+
   it('long context is truncated with a marker', () => {
     const text = 'x'.repeat(20 * 1024);
     const out = bound(text, 16 * 1024);

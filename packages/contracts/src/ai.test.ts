@@ -6,6 +6,7 @@ import {
   CreateAiProviderRequest,
   ExplainProposal,
   FixSelectorProposal,
+  GenerateTestsProposal,
   ImproveRecordingProposal,
   PRESETS,
   providerJsonSchema,
@@ -98,6 +99,14 @@ describe('AI contracts', () => {
     const all = objects(schema);
     expect(all.length).toBeGreaterThan(2);
     for (const o of all) expect(o.additionalProperties).toBe(false);
+  });
+
+  it('provider JSON schemas keep a map a map', () => {
+    const schema = providerJsonSchema(GenerateTestsProposal) as {
+      $defs: Record<string, { properties: Record<string, Record<string, unknown>> }>;
+    };
+    const headers = schema.$defs.RequestSpec?.properties.headers;
+    expect(headers?.additionalProperties).toMatchObject({ type: 'string' });
   });
 
   it('an action request names its subject by id', () => {

@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { type AiModelInfo, PRESETS } from '@runvey/contracts';
 import type { DecryptedAiProvider } from '../../repositories/ai-provider-repository.ts';
+import { strictJsonSchema } from '../structured-output.ts';
 import { CallGuard } from './call-guard.ts';
 import { fromAnthropicModel } from './model-info.ts';
 import {
@@ -84,7 +85,9 @@ export class AnthropicProvider implements AiProviderClient {
       messages: input.messages.map((m) => ({ role: m.role, content: m.content })),
       output_config: {
         effort: input.effort,
-        ...(input.schema ? { format: { type: 'json_schema' as const, schema: input.schema } } : {}),
+        ...(input.schema
+          ? { format: { type: 'json_schema' as const, schema: strictJsonSchema(input.schema) } }
+          : {}),
       },
     };
     const options = { signal: guard.signal };

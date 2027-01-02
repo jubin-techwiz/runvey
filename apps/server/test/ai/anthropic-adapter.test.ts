@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createProviderClient } from '../../src/ai/providers/index.ts';
 import { AiCallError, type AiCallInput } from '../../src/ai/providers/types.ts';
+import { strictJsonSchema } from '../../src/ai/structured-output.ts';
 import type { DecryptedAiProvider } from '../../src/repositories/ai-provider-repository.ts';
 import { anthropicEvents, type Handler, sse, startFixture } from './fixture-server.ts';
 
@@ -49,15 +50,23 @@ const reply =
 describe('Anthropic adapter', () => {
   it('sends effort and schema, never sampling or thinking', async () => {
     const c = await client(reply('{"ok":true}'));
-    const out = await c.complete(
-      input({ schema: { type: 'object', additionalProperties: false } }),
-    );
+    const schema = {
+      type: 'object',
+      properties: {
+        ok: { type: 'boolean' },
+        why: { oneOf: [{ type: 'string', maxLength: 50 }, { type: 'number' }] },
+      },
+      required: ['ok'],
+      additionalProperties: false,
+    };
+    const out = await c.complete(input({ schema }));
     expect(out.text).toBe('{"ok":true}');
     const body = fixture?.requests[0]?.body;
     expect(body.output_config).toEqual({
       effort: 'medium',
-      format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false } },
+      format: { type: 'json_schema', schema: strictJsonSchema(schema) },
     });
+    expect(JSON.stringify(body.output_config)).not.toMatch(/oneOf|"maxLength"/);
     expect(body.system).toEqual([
       { type: 'text', text: 'You explain failures.', cache_control: { type: 'ephemeral' } },
     ]);

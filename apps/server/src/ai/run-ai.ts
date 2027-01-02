@@ -145,7 +145,7 @@ export class AiRunner {
       await this.record(call, 'ok', one.startedAt, one.out);
       return { value: one.out.text, usage, warnings: [], model: prepared.model };
     }
-    const parsed = parseAnswer(one.out.text, opts.schema);
+    const parsed = parseAnswer(one.out.text, opts.schema, schema);
     await this.record(call, parsed.ok ? 'ok' : 'ai_bad_output', one.startedAt, one.out);
     if (parsed.ok) return { value: parsed.value, usage, warnings: [], model: prepared.model };
 
@@ -154,7 +154,7 @@ export class AiRunner {
       { role: 'assistant', content: prepared.redact(one.out.text) },
       { role: 'user', content: REPAIR(parsed.problem) },
     ]);
-    const repaired = parseAnswer(two.out.text, opts.schema);
+    const repaired = parseAnswer(two.out.text, opts.schema, schema);
     await this.record(call, repaired.ok ? 'ok' : 'ai_bad_output', two.startedAt, two.out);
     if (!repaired.ok) throw aiError('ai_bad_output');
     return { value: repaired.value, usage, warnings: [], model: prepared.model };
