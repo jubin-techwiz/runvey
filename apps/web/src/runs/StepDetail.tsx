@@ -39,6 +39,7 @@ export function StepDetail({
     nested: { parentStepId: string | null } | null;
     workspaceId: string | null;
     canWrite: boolean;
+    onRunAgain?: () => void;
   };
 }) {
   const failed = step.assertions.filter((a) => !a.passed).length;

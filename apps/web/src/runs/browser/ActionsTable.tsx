@@ -1,7 +1,5 @@
 import type { BrowserActionLog } from '@runvey/contracts';
-import { Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
-import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { formatDuration } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { Button } from '@/ui/button.tsx';
@@ -17,11 +15,14 @@ export function ActionsTable({
   actions,
   onShowScreenshot,
   fallbackAction,
+  fixAction,
 }: {
   actions: BrowserActionLog[];
   onShowScreenshot: (n: number) => void;
   // What a row whose fallback selector was used offers: "Use this selector" or "Open workflow".
   fallbackAction: (a: BrowserActionLog) => ReactNode;
+  // What a failed row offers: "Fix with AI" for editors.
+  fixAction?: ((a: BrowserActionLog) => ReactNode) | undefined;
 }) {
   const failingRef = useRef<HTMLTableRowElement | null>(null);
   const failing = actions.find((a) => a.status === 'failed');
@@ -117,7 +118,7 @@ export function ActionsTable({
                           See screenshot
                         </Button>
                       ) : null}
-                      <ComingSoonAction label="Fix with AI" icon={Sparkles} />
+                      {fixAction?.(a)}
                     </span>
                   ) : null}
                 </td>

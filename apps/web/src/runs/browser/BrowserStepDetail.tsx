@@ -8,8 +8,9 @@ import {
 } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Network } from 'lucide-react';
+import { Network, Sparkles } from 'lucide-react';
 import { useState } from 'react';
+import { FixSelectorResult } from '@/ai/proposals/FixSelectorResult.tsx';
 import { api } from '@/api/client.ts';
 import { testQuery } from '@/api/queries.ts';
 import { ApiDraftDialog, type DraftSource } from '@/api-draft/ApiDraftDialog.tsx';
@@ -79,6 +80,7 @@ export function BrowserStepDetail({
   nested,
   workspaceId,
   canWrite,
+  onRunAgain,
 }: {
   step: RunStep;
   result: BrowserStepResult;
@@ -87,6 +89,7 @@ export function BrowserStepDetail({
   nested: { parentStepId: string | null } | null;
   workspaceId: string | null;
   canWrite: boolean;
+  onRunAgain?: (() => void) | undefined;
 }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('actions');
@@ -94,6 +97,7 @@ export function BrowserStepDetail({
   const [asking, setAsking] = useState<BrowserActionLog | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [draftSource, setDraftSource] = useState<DraftSource | null>(null);
+  const [fixing, setFixing] = useState<BrowserActionLog | null>(null);
   const extracted = Object.entries(step.extracted);
   const ownWorkflow = run.kind === 'workflow' && nested === null;
 
@@ -132,6 +136,23 @@ export function BrowserStepDetail({
       setFailure(formErrorMessage(err));
     }
   };
+
+  // The workflow a fix is saved to: the run's own, or the nested one this step belongs to.
+  const fixWorkflowId =
+    run.kind === 'workflow' && step.stepId !== null ? (ownWorkflow ? run.refId : nestedId) : null;
+  const fixAction = (log: BrowserActionLog) =>
+    canWrite && fixWorkflowId ? (
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-6 px-2 text-xs"
+        aria-expanded={fixing?.index === log.index}
+        onClick={() => setFixing(log)}
+      >
+        <Sparkles aria-hidden="true" />
+        Fix with AI
+      </Button>
+    ) : null;
 
   const fallbackAction = (log: BrowserActionLog) => {
     if (!canWrite || run.kind !== 'workflow') return null;
@@ -201,7 +222,19 @@ export function BrowserStepDetail({
               setOpenShot(n);
             }}
             fallbackAction={fallbackAction}
+            fixAction={fixAction}
           />
+          {fixing && fixWorkflowId ? (
+            <FixSelectorResult
+              key={fixing.index}
+              run={run}
+              step={step}
+              log={fixing}
+              workflowId={fixWorkflowId}
+              onRunAgain={onRunAgain}
+              onClose={() => setFixing(null)}
+            />
+          ) : null}
           {ownWorkflow && canWrite && result.actions.some((a) => a.usedSelector) ? (
             <p className="text-xs text-muted-text">
               Use this selector makes the fallback the main selector in the workflow and keeps the

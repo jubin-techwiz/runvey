@@ -12,12 +12,15 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { AiUnavailable } from '@/ai/AiUnavailable.tsx';
+import { ExplainResult } from '@/ai/proposals/ExplainResult.tsx';
+import { useAiAction } from '@/ai/use-ai-action.ts';
+import { useAiStatus } from '@/ai/use-ai-status.ts';
 import { api } from '@/api/client.ts';
 import { testQuery, useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
-import { usePageSubject } from '@/app-shell/ai-panel-state.tsx';
+import { useAiPanel, usePageSubject } from '@/app-shell/ai-panel-state.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
-import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
 import { toast } from '@/components/Toaster.tsx';
 import { ProductionChip } from '@/environments/ProductionBadge.tsx';
@@ -93,6 +96,24 @@ export function RunDetail({ run: stored }: { run: Run }) {
   const run: Run = { ...stored, ...summary };
   useDocumentTitle(`${run.refName} #${run.runNumber}`);
   usePageSubject({ kind: 'run', id: run.id, label: `Run #${run.runNumber} · ${run.refName}` });
+  const failed = run.status === 'failed' || run.status === 'error';
+  const explain = useAiAction('explain-failure');
+  const aiStatus = useAiStatus();
+  // AI can't run here: the click explains why instead (buttons never silently disappear).
+  const [explainBlocked, setExplainBlocked] = useState(false);
+  const startExplain = () => {
+    if (aiStatus.data && !aiStatus.data.available) return setExplainBlocked(true);
+    setExplainBlocked(false);
+    explain.run({ runId: run.id });
+  };
+  // "Explain this failure" picked in the ✦ panel.
+  const { requested, clearRequest } = useAiPanel();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: act once per request.
+  useEffect(() => {
+    if (requested !== 'explain-failure') return;
+    clearRequest();
+    if (failed) startExplain();
+  }, [requested]);
 
   const items = timelineOf(stored.steps, live ? stream : null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -381,8 +402,11 @@ export function RunDetail({ run: stored }: { run: Run }) {
               <Copy aria-hidden="true" />
               Copy as cURL
             </Button>
-            {run.status === 'failed' || run.status === 'error' ? (
-              <ComingSoonAction label="Explain this failure" icon={Sparkles} />
+            {failed ? (
+              <Button variant="outline" onClick={() => startExplain()}>
+                <Sparkles aria-hidden="true" />
+                Explain this failure
+              </Button>
             ) : null}
             {canWrite && !live ? (
               <Button variant="ghost" onClick={() => setDeleting(true)}>
@@ -420,6 +444,18 @@ export function RunDetail({ run: stored }: { run: Run }) {
           </p>
         ) : null}
         <FormAlert message={failure} />
+        {explainBlocked && aiStatus.data ? (
+          <AiUnavailable status={aiStatus.data} />
+        ) : (
+          <ExplainResult
+            run={run}
+            state={explain}
+            onAskAgain={() => explain.run({ runId: run.id }, { fresh: true })}
+            onStop={explain.stop}
+            canWrite={canWrite}
+            onRunAgain={onRerun}
+          />
+        )}
         {liveUrl && watching ? (
           <div className="max-w-4xl">
             <LiveView url={liveUrl} interactive={false} />
@@ -446,6 +482,7 @@ export function RunDetail({ run: stored }: { run: Run }) {
                   selected.path.length > 1 ? { parentStepId: parentStepId(selected.path) } : null,
                 workspaceId,
                 canWrite,
+                onRunAgain: onRerun,
               }}
             />
           ) : selected ? (

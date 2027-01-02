@@ -177,10 +177,7 @@ describe('browser steps in run detail', () => {
     );
     expect(failing).toHaveTextContent('Tried the selectors 4 times');
     expect(within(table).getByRole('row', { name: /^5 Skipped/ })).toBeInTheDocument();
-    expect(within(failing).getByRole('button', { name: 'Fix with AI' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    expect(within(failing).getByRole('button', { name: 'Fix with AI' })).toBeEnabled();
     const tabs = within(stepRegion()).getByRole('tablist', { name: 'Browser step result' });
     expect(
       within(tabs)
