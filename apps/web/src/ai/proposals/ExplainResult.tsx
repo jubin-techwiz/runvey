@@ -7,6 +7,7 @@ import { FormAlert } from '@/components/FormField.tsx';
 import { Button } from '@/ui/button.tsx';
 import { AiError, AiFooter, AiTag, AiThinking, AiWarnings } from './AiResultParts.tsx';
 import { type EditTarget, loggedStep, useApplyChange } from './apply-change.tsx';
+import { ChangeSummary } from './ChangeSummary.tsx';
 
 const CAUSES: Record<ExplainProposal['category'], string> = {
   test: 'the test',
@@ -97,6 +98,13 @@ export function ExplainResult({
                 className="grid gap-2 rounded-md border border-border bg-background p-3 text-sm"
               >
                 <p className="text-text">{fix.description}</p>
+                {fix.change ? (
+                  <ChangeSummary
+                    change={fix.change}
+                    logged={loggedStep(run.steps, fix.change.stepId)}
+                    testId={`fix-change-${i}`}
+                  />
+                ) : null}
                 {fix.change && target ? (
                   saved?.index === i ? (
                     <div role="status" className="flex flex-wrap items-center gap-2">

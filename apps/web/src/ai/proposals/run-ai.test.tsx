@@ -215,6 +215,11 @@ describe('explain this failure', () => {
     expect(within(card).getByText('42').tagName).toBe('STRONG');
     expect(within(card).getByText('Response body: "total": 42')).toBeInTheDocument();
     expect(within(card).getByText('Compare the total as the number 42.')).toBeInTheDocument();
+    // What Apply would change, before and after.
+    expect(within(card).getByTestId('fix-change-0')).toHaveTextContent(
+      'Check 1: $.total equals "42.00" → becomes $.total equals 42',
+    );
+    expect(within(card).queryByTestId('fix-change-1')).toBeNull();
     expect(
       within(card).getByText('Ask the Orders team whether the type change is intended.'),
     ).toBeInTheDocument();
