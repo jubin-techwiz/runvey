@@ -58,6 +58,22 @@ describe('model details from each provider', () => {
     });
   });
 
+  it("Ollama cloud models run on Ollama's servers: not free, and said so", () => {
+    const m = withOllamaDetails(
+      fromOpenAiModel({ id: 'gpt-oss:120b-cloud' }),
+      {
+        remote_host: 'https://ollama.com:443',
+        details: { parameter_size: '116.8B', quantization_level: 'MXFP4', context_length: 131_072 },
+      },
+      null,
+    );
+    expect(m).toMatchObject({
+      price: null,
+      contextWindow: 131_072,
+      details: '116.8B · MXFP4 · Runs on ollama.com',
+    });
+  });
+
   it('Anthropic: display name, limits and image input; priced, with no numbers', () => {
     expect(
       fromAnthropicModel({

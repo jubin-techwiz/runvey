@@ -39,20 +39,35 @@ export function fromOpenAiModel(raw: unknown): AiModelInfo {
   };
 }
 
-// A local Ollama model: free, with its size and quantization (/api/tags) and its context
-// length (/api/show) when the server reports them.
+// An Ollama model: its size, quantization and context length (/api/tags, else /api/show). A
+// local one is free; a cloud one (remote_host) runs on Ollama's servers, so its price is unknown
+// and its prompts leave this network.
 export function withOllamaDetails(
   info: AiModelInfo,
   tag: unknown,
   contextLength: number | null,
 ): AiModelInfo {
-  const d = obj(obj(tag).details);
-  const details = [str(d.parameter_size), str(d.quantization_level)].filter(Boolean).join(' · ');
+  const t = obj(tag);
+  const d = obj(t.details);
+  const remote = str(t.remote_host);
+  let host: string | null = null;
+  if (remote) {
+    try {
+      host = new URL(remote).hostname;
+    } catch {
+      host = remote;
+    }
+  }
+  const details = [
+    str(d.parameter_size),
+    str(d.quantization_level),
+    host ? `Runs on ${host}` : null,
+  ].filter(Boolean);
   return {
     ...info,
-    price: 'free',
-    contextWindow: contextLength ?? info.contextWindow,
-    details: details || null,
+    price: host ? null : 'free',
+    contextWindow: count(d.context_length) ?? contextLength ?? info.contextWindow,
+    details: details.length ? details.join(' · ') : null,
   };
 }
 

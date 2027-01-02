@@ -165,16 +165,21 @@ export class OpenAiCompatibleProvider implements AiProviderClient {
     const tags = (await json('/api/tags')) as { models?: Array<{ name?: string }> } | null;
     const byName = new Map((tags?.models ?? []).map((t) => [t.name, t]));
     const out: AiModelInfo[] = [];
+    let shows = 0;
     for (const m of models) {
-      const shown =
-        out.length < OLLAMA_SHOW_LIMIT
-          ? ((await json('/api/show', { model: m.id })) as {
-              model_info?: Record<string, unknown>;
-            } | null)
-          : null;
+      const tag = byName.get(m.id) as { details?: { context_length?: unknown } } | undefined;
+      // Newer Ollama versions put the context length in /api/tags; older ones need /api/show.
+      const needShow =
+        typeof tag?.details?.context_length !== 'number' && shows < OLLAMA_SHOW_LIMIT;
+      if (needShow) shows++;
+      const shown = needShow
+        ? ((await json('/api/show', { model: m.id })) as {
+            model_info?: Record<string, unknown>;
+          } | null)
+        : null;
       const key = Object.keys(shown?.model_info ?? {}).find((k) => k.endsWith('.context_length'));
       const ctx = key ? shown?.model_info?.[key] : undefined;
-      out.push(withOllamaDetails(m, byName.get(m.id), typeof ctx === 'number' ? ctx : null));
+      out.push(withOllamaDetails(m, tag, typeof ctx === 'number' ? ctx : null));
     }
     return out;
   }
