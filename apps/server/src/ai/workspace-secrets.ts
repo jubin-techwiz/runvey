@@ -29,7 +29,8 @@ export async function workspaceSecrets(
   workspaceId: string,
 ): Promise<KnownSecrets> {
   const codec = new SecretCodec(keyring);
-  const known = new KnownSecrets();
+  // Uncapped: a prompt must be scrubbed of every secret the workspace stores.
+  const known = new KnownSecrets({ maxValues: null });
   await runInWorkspace(
     { workspaceId, role: 'viewer', actor: { kind: 'system', name: 'ai-redaction' } },
     async () => {

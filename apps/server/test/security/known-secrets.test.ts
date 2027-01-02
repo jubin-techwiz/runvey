@@ -36,3 +36,21 @@ describe('known secrets', () => {
     expect(new KnownSecrets().mask(value)).toBe(value);
   });
 });
+
+describe('KnownSecrets limits', () => {
+  const declared = (i: number) => `Declared-${i}-value`;
+  const sniffed = (i: number) => `Sn1ffed${i}Value`;
+
+  it('a capped set drops sniffed values before declared ones', () => {
+    const known = new KnownSecrets();
+    known.registerDeclared([declared(0)]);
+    known.register(Array.from({ length: 250 }, (_, i) => sniffed(i)));
+    expect(known.mask(`a ${declared(0)} b`)).toBe(`a ${REDACTED} b`);
+  });
+
+  it('an uncapped set keeps every value', () => {
+    const known = new KnownSecrets({ maxValues: null });
+    known.registerDeclared(Array.from({ length: 300 }, (_, i) => declared(i)));
+    expect(known.mask(`${declared(0)} ${declared(299)}`)).toBe(`${REDACTED} ${REDACTED}`);
+  });
+});
