@@ -28,6 +28,8 @@ export type RunAiOptions<T> = {
   context: string;
   schema?: z.ZodType<T>;
   signal?: AbortSignal;
+  // From prepare(), when the caller already gated and redacted (to key a cache on the result).
+  prepared?: PreparedCall;
 };
 export type AiUsage = { inputTokens: number; outputTokens: number };
 export type RunAiResult<T> = {
@@ -69,10 +71,16 @@ export class AiRunner {
   }
 
   // The gate and the redactor, for callers that drive the provider themselves (chat).
-  async prepare(workspaceId: string, system: string): Promise<PreparedCall> {
+  // extraSecrets: values only this call knows are secret (a recording's typed passwords).
+  async prepare(
+    workspaceId: string,
+    system: string,
+    extraSecrets: Iterable<string> = [],
+  ): Promise<PreparedCall> {
     const { row, client } = await this.deps.settings.providerFor(workspaceId);
     const known = await (this.deps.secrets?.(workspaceId) ??
       workspaceSecrets(this.deps.db, this.deps.keyring, workspaceId));
+    known.registerDeclared(extraSecrets);
     const redact = (text: string) => redactPrompt(text, known);
     return { client, providerId: row.id, model: row.model, system: redact(system), redact };
   }
@@ -104,7 +112,7 @@ export class AiRunner {
   }
 
   async run<T>(opts: RunAiOptions<T>): Promise<RunAiResult<T>> {
-    const prepared = await this.prepare(opts.workspaceId, opts.system);
+    const prepared = opts.prepared ?? (await this.prepare(opts.workspaceId, opts.system));
     const call = { ...opts, providerId: prepared.providerId, model: prepared.model };
     const context = prepared.redact(opts.context);
     const schema = opts.schema ? providerJsonSchema(opts.schema) : undefined;

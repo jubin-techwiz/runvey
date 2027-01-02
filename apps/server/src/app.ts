@@ -4,7 +4,9 @@ import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { AiActionService } from './ai/actions.ts';
 import { FakeProvider } from './ai/providers/fake.ts';
+import { AiRunner } from './ai/run-ai.ts';
 import { type AlertDeliveryOptions, ScheduleAlerts } from './alerts/alerting.ts';
 import { type Mailer, noMailer, smtpMailer } from './alerts/mailer.ts';
 import { PreviewRunner } from './api-draft/preview-run.ts';
@@ -45,6 +47,7 @@ import { type RecorderOptions, RecorderService } from './recorder/recorder-servi
 import { recordingLiveSource } from './recorder/recording-live-view.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
+import { aiActionsRouter } from './routes/ai-actions.ts';
 import { aiInstanceRouter } from './routes/ai-instance.ts';
 import { aiWorkspaceRouter } from './routes/ai-workspace.ts';
 import { alertChannelsRouter } from './routes/alert-channels.ts';
@@ -358,6 +361,17 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   });
   api.use(aiInstanceRouter({ ai: aiSettings, directory }));
   api.use(aiWorkspaceRouter({ ai: aiSettings }));
+  const aiRunner = new AiRunner({ db: opts.db.db, keyring: opts.keyring, settings: aiSettings });
+  api.use(
+    aiActionsRouter({
+      actions: new AiActionService({
+        db: opts.db.db,
+        keyring: opts.keyring,
+        recorder,
+        runner: aiRunner,
+      }),
+    }),
+  );
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);

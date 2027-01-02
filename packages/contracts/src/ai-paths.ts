@@ -25,10 +25,27 @@ import { errorResponse, json, jsonBody, type Paths } from './openapi-helpers.ts'
 const tags = ['AI'];
 const id = z.object({ id: z.string() });
 const workspaceId = z.object({ workspaceId: z.string() });
-const action = z.object({ action: AiActionName });
 const ok = { '200': json(OkResponse, 'Done'), default: errorResponse };
 
+// One path per action: their permission levels differ (explain and review read; the rest write).
+const actionPaths: Paths = Object.fromEntries(
+  AiActionName.options.map((name) => [
+    `/api/ai/actions/${name}`,
+    {
+      post: {
+        tags,
+        summary: `Run ${name} and return its proposal`,
+        description:
+          'The result is cached by the redacted context; send fresh: true to ask again. Nothing is applied.',
+        requestBody: jsonBody(AiActionRequest),
+        responses: { '200': json(AiActionResponse, 'The proposal'), default: errorResponse },
+      },
+    },
+  ]),
+);
+
 export const aiPaths: Paths = {
+  ...actionPaths,
   '/api/instance/ai/providers': {
     get: {
       tags,
@@ -116,17 +133,6 @@ export const aiPaths: Paths = {
       tags,
       summary: "This month's AI usage in this workspace",
       responses: { '200': json(AiUsageSummary, 'Usage'), default: errorResponse },
-    },
-  },
-  '/api/ai/actions/{action}': {
-    post: {
-      tags,
-      summary: 'Run one AI action and return its proposal',
-      description:
-        'The result is cached by the redacted context; send fresh: true to ask again. Nothing is applied.',
-      requestParams: { path: action },
-      requestBody: jsonBody(AiActionRequest),
-      responses: { '200': json(AiActionResponse, 'The proposal'), default: errorResponse },
     },
   },
   '/api/ai/chat': {
