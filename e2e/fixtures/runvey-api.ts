@@ -11,7 +11,11 @@ export async function qaApi(request: APIRequestContext) {
   const qa = workspaces.workspaces.find((w) => w.name === 'QA');
   if (!qa) throw new Error('The M1 journey should have left a workspace named QA.');
   const headers = { [WORKSPACE_HEADER]: qa.id };
-  const call = async <T>(method: 'GET' | 'POST' | 'DELETE', path: string, data?: unknown) => {
+  const call = async <T>(
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    data?: unknown,
+  ) => {
     const res = await request.fetch(`/api${path}`, {
       method,
       headers,

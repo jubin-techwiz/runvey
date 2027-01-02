@@ -117,6 +117,8 @@ const EnvSchema = z
       .enum(['0', '1'])
       .default('0')
       .transform((v) => v === '1'),
+    // With the fake on: a JSON file of feature to answer, in place of its built-in answers.
+    RUNVEY_AI_FAKE_SCRIPT: z.string().min(1).optional(),
     NODE_ENV: z.string().optional(),
   })
   .superRefine((env, ctx) => {

@@ -1,4 +1,5 @@
-import type { AiFeature } from '@runvey/contracts';
+import fs from 'node:fs';
+import { AiFeature } from '@runvey/contracts';
 import {
   AiCallError,
   type AiCallInput,
@@ -48,6 +49,18 @@ const DEFAULTS: Record<AiFeature, FakeReply> = {
 
 const tokens = (s: string) => Math.ceil(s.length / 4);
 
+export type FakeAnswers = Partial<Record<AiFeature, FakeReply>>;
+
+// The answers an e2e run scripts (RUNVEY_AI_FAKE_SCRIPT): a JSON object of feature to answer.
+export function loadFakeAnswers(file: string): FakeAnswers {
+  const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    throw new Error(`${file} must hold a JSON object of feature to answer.`);
+  for (const key of Object.keys(parsed))
+    if (!AiFeature.safeParse(key).success) throw new Error(`${file}: ${key} is not an AI feature.`);
+  return parsed as FakeAnswers;
+}
+
 // A provider for tests and e2e runs (RUNVEY_AI_FAKE=1): it answers from a script, records what it
 // was sent, and never touches the network. The server refuses to start with it in production.
 export class FakeProvider implements AiProviderClient {
@@ -56,6 +69,12 @@ export class FakeProvider implements AiProviderClient {
   calls = 0;
   // Set when a call was aborted by its signal (a hang reply waits for that).
   aborted = false;
+
+  // Answers that replace the built-in ones, for every call of their feature.
+  private readonly answers: FakeAnswers;
+  constructor(answers: FakeAnswers = {}) {
+    this.answers = answers;
+  }
 
   // Queues one answer for the feature's next call.
   script(feature: AiFeature, reply: FakeReply): void {
@@ -74,7 +93,9 @@ export class FakeProvider implements AiProviderClient {
     this.calls++;
     const feature = input.feature ?? 'chat';
     const queued = this.scripts.get(feature);
-    return queued?.length ? (queued.shift() as FakeReply) : DEFAULTS[feature];
+    return queued?.length
+      ? (queued.shift() as FakeReply)
+      : (this.answers[feature] ?? DEFAULTS[feature]);
   }
 
   private usage(input: AiCallInput, text: string): AiCallResult {

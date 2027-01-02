@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { writeAiAnswers } from './fixtures/ai-fake.ts';
 import { startApiServer } from './fixtures/api-server.ts';
 import { PORT, type RunState, STATE_DIR } from './state.ts';
 
@@ -27,6 +28,9 @@ export default async function globalSetup() {
       RUNVEY_DATA_DIR: dataDir,
       // A fresh key per run, never written down.
       RUNVEY_ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex'),
+      // Every AI provider is the scripted fake: no run reaches a real one.
+      RUNVEY_AI_FAKE: '1',
+      RUNVEY_AI_FAKE_SCRIPT: writeAiAnswers(STATE_DIR),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

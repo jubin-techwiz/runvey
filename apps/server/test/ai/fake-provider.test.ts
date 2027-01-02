@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FakeProvider } from '../../src/ai/providers/fake.ts';
+import { FakeProvider, loadFakeAnswers } from '../../src/ai/providers/fake.ts';
 import { loadEnv } from '../../src/config/env.ts';
 
 const input = {
@@ -44,5 +47,29 @@ describe('Fake provider', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow(/RUNVEY_AI_FAKE/);
     expect(loadEnv({ ...base, NODE_ENV: 'test' }).RUNVEY_AI_FAKE).toBe(true);
     expect(loadEnv({ DATABASE_URL: 'pglite:memory' }).RUNVEY_AI_FAKE).toBe(false);
+  });
+
+  it('answers from a script file on every call (e2e runs)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runvey-fake-'));
+    const file = path.join(dir, 'answers.json');
+    fs.writeFileSync(file, JSON.stringify({ 'explain-failure': { summary: 'Scripted.' } }));
+    const fake = new FakeProvider(loadFakeAnswers(file));
+    for (const _ of [1, 2])
+      expect(JSON.parse((await fake.complete(input)).text)).toEqual({ summary: 'Scripted.' });
+    // Features the file leaves out keep the built-in answer.
+    const chat = await fake.complete({ ...input, feature: 'chat' });
+    expect(chat.text).toMatch(/test assistant/);
+    fs.writeFileSync(file, JSON.stringify({ 'not-a-feature': 'x' }));
+    expect(() => loadFakeAnswers(file)).toThrow(/not-a-feature/);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reads the script path from RUNVEY_AI_FAKE_SCRIPT', () => {
+    const env = loadEnv({
+      DATABASE_URL: 'pglite:memory',
+      RUNVEY_AI_FAKE: '1',
+      RUNVEY_AI_FAKE_SCRIPT: '/tmp/answers.json',
+    });
+    expect(env.RUNVEY_AI_FAKE_SCRIPT).toBe('/tmp/answers.json');
   });
 });

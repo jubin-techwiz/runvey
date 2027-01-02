@@ -23,6 +23,8 @@ export type RunState = {
   // Left by the M4a.5 journey: the suite on several services and the environment it lacks a URL in.
   servicesSuiteId?: string;
   stagingEnvironmentId?: string;
+  // Left by the M4b journey: the schedule's run that AI explained.
+  explainedRunId?: string;
 };
 
 export function readState(): RunState {

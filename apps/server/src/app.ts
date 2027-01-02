@@ -6,7 +6,7 @@ import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { AiActionService } from './ai/actions.ts';
 import { ChatService } from './ai/chat.ts';
-import { FakeProvider } from './ai/providers/fake.ts';
+import { FakeProvider, loadFakeAnswers } from './ai/providers/fake.ts';
 import { AiRunner } from './ai/run-ai.ts';
 import { type AlertDeliveryOptions, ScheduleAlerts } from './alerts/alerting.ts';
 import { type Mailer, noMailer, smtpMailer } from './alerts/mailer.ts';
@@ -351,7 +351,10 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
   api.use(apiTokensRouter({ db: opts.db.db, audit, now: clock }));
-  const aiFake = env.RUNVEY_AI_FAKE ? (opts.aiFake ?? new FakeProvider()) : undefined;
+  const aiFake = env.RUNVEY_AI_FAKE
+    ? (opts.aiFake ??
+      new FakeProvider(env.RUNVEY_AI_FAKE_SCRIPT ? loadFakeAnswers(env.RUNVEY_AI_FAKE_SCRIPT) : {}))
+    : undefined;
   const aiSettings = new AiSettingsService({
     db: opts.db.db,
     keyring: opts.keyring,
