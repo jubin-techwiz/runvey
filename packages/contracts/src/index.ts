@@ -139,6 +139,7 @@ export {
   Variable,
   VariableName,
   WebApp,
+  WebAppInput,
 } from './environments.ts';
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
 export { HealthResponse, ReadyResponse } from './health.ts';

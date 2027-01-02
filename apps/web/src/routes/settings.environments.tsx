@@ -2,13 +2,14 @@ import type { Environment } from '@runvey/contracts';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { Plus, Server } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
+import { useCurrentWorkspace, useEnvironments, useSources } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
 import { EnvironmentForm } from '@/environments/EnvironmentForm.tsx';
 import { ProductionChip } from '@/environments/ProductionBadge.tsx';
 import { cn } from '@/lib/utils.ts';
+import { canManageWorkspace } from '@/settings/permissions.ts';
 import { SettingsPage } from '@/settings/SettingsPage.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
@@ -30,6 +31,8 @@ function EnvironmentsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const workspace = useCurrentWorkspace();
   const environments = useEnvironments();
+  // Each imported API gets a row in the form; if the list can't load, the saved rows still show.
+  const sources = useSources();
   // Editors and up change environments (the server also limits who may redirect credentials).
   const canEdit = workspace !== null && workspace.role !== 'viewer';
   const open = (id: string | undefined) => void navigate({ search: id ? { env: id } : {} });
@@ -46,7 +49,8 @@ function EnvironmentsPage() {
   ) : null;
 
   let body: ReactNode;
-  if (!workspace || environments.isPending) body = <Skeleton className="h-64 w-full" />;
+  if (!workspace || environments.isPending || sources.isPending)
+    body = <Skeleton className="h-64 w-full" />;
   else if (environments.isError)
     body = (
       <ErrorState
@@ -109,10 +113,13 @@ function EnvironmentsPage() {
           key={creating ? NEW : `${workspace.id}:${selected?.id}`}
           workspaceId={workspace.id}
           environment={selected}
+          sources={sources.data?.sources ?? []}
           canEdit={canEdit}
+          canManageUrls={canManageWorkspace(workspace)}
           onSaved={(saved) => {
             if (creating) open(saved.id);
           }}
+          onDuplicated={(copy) => open(copy.id)}
           onDeleted={() => open(undefined)}
           onCancel={() => {
             if (creating) open(undefined);
