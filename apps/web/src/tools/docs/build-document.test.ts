@@ -43,6 +43,10 @@ describe('buildDocument', () => {
     );
   });
 
+  it('a heading with angle brackets is slugged from its text, which shows as typed', () => {
+    expect(markdownToHtml('# Map<String>')).toBe('<h1 id="map-string">Map&lt;String&gt;</h1>');
+  });
+
   it('mermaid stays as code', () => {
     expect(markdownToHtml('```mermaid\ngraph TD; A-->B\n```')).toBe(
       '<pre><code class="language-mermaid">graph TD; A--&gt;B</code></pre>',

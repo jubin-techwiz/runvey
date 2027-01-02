@@ -122,7 +122,7 @@ export const RewriteRequest = z
       .min(1, 'Type or paste some text.')
       .refine((s) => bytes(s) <= REWRITE_MAX_BYTES, 'The text is too long (at most 8 KB).'),
     tone: RewriteTone,
-    length: RewriteLength,
+    targetLength: RewriteLength,
   })
   .meta({ id: 'RewriteRequest' });
 export type RewriteRequest = z.infer<typeof RewriteRequest>;

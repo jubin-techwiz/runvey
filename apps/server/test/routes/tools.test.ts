@@ -64,7 +64,7 @@ const rewrite = (body: Record<string, unknown>) =>
   owner
     .post('/api/ai/tools/rewrite')
     .set(WS, team)
-    .send({ tone: 'neutral', length: 'same', ...body });
+    .send({ tone: 'neutral', targetLength: 'same', ...body });
 const pdf = (body: Record<string, unknown> = {}) =>
   owner
     .post('/api/tools/pdf')
@@ -84,7 +84,9 @@ describe('Content Rewriter', () => {
 
   it('tone and length are in the prompt', async () => {
     await setUp();
-    await rewrite({ text: 'Make this better.', tone: 'formal', length: 'shorter' }).expect(200);
+    await rewrite({ text: 'Make this better.', tone: 'formal', targetLength: 'shorter' }).expect(
+      200,
+    );
     const input = fake().lastInput;
     expect(input?.feature).toBe('content-rewrite');
     const sent = JSON.stringify(input?.messages);

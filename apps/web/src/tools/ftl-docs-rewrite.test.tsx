@@ -60,7 +60,7 @@ describe('Content Rewriter', () => {
     const result = await within(main()).findByRole('region', { name: 'Rewritten' });
     expect(within(result).getByText('Hello there, friend.')).toBeInTheDocument();
     expect(within(result).getByRole('button', { name: 'Copy' })).toBeEnabled();
-    expect(calls[0]?.body).toEqual({ text: 'hi', tone: 'friendly', length: 'same' });
+    expect(calls[0]?.body).toEqual({ text: 'hi', tone: 'friendly', targetLength: 'same' });
     expect(calls[0]?.headers.get('x-runvey-workspace')).toBe(TEAM_WORKSPACE.id);
   });
 
@@ -207,6 +207,10 @@ describe('HTML/FTL Viewer', () => {
     expect(doc).toContain('<p>Hi Ada &lt;3</p>');
     await userEvent.click(within(main()).getByRole('button', { name: 'Phone' }));
     expect(within(main()).getByTitle('Preview')).toHaveStyle({ width: '375px' });
+    // A wide preview scrolls sideways, so the keyboard can reach its scroll area.
+    expect(
+      within(main()).getByRole('region', { name: 'Preview frame, scrolls sideways' }),
+    ).toHaveAttribute('tabindex', '0');
   });
 
   it('warnings name the line', async () => {

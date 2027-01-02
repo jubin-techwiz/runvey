@@ -52,7 +52,7 @@ export function toolsRouter(deps: {
       userId: ctx.userId ?? null,
       feature: 'content-rewrite',
       system: CONTENT_REWRITE_SYSTEM,
-      context: `${untrusted('text', body.text)}\n\nTone: ${body.tone}\nLength: ${body.length}`,
+      context: `${untrusted('text', body.text)}\n\nTone: ${body.tone}\nLength: ${body.targetLength}`,
     });
     const out: RewriteResponse = { text: unfence(String(result.value)) };
     res.json(out);

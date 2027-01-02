@@ -26,10 +26,20 @@ const stem = (w: string) =>
         ? w.slice(0, -1)
         : w;
 
+// Leading and trailing underscores go; by index, since a regex for the trailing run is
+// quadratic on a long run of underscores inside a word.
+const trimUnderscores = (w: string) => {
+  let start = 0;
+  let end = w.length;
+  while (start < end && w[start] === '_') start++;
+  while (end > start && w[end - 1] === '_') end--;
+  return w.slice(start, end);
+};
+
 export function tokens(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []) {
-    const word = raw.replace(/^_+|_+$/g, '');
+    const word = trimUnderscores(raw);
     if (word.length < 2 || STOP.has(word)) continue;
     out.push(stem(word));
     if (word.includes('_'))

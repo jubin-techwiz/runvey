@@ -38,7 +38,13 @@ export function PreviewFrame({ html, note }: { html: string; note?: string }) {
           onChange={setWidth}
         />
       </div>
-      <div className="overflow-x-auto rounded-md border border-border bg-surface p-2">
+      <section
+        aria-label="Preview frame, scrolls sideways"
+        // A keyboard can scroll a wide preview sideways (WCAG 2.1.1).
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus
+        tabIndex={0}
+        className="overflow-x-auto rounded-md border border-border bg-surface p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
         <iframe
           title="Preview"
           sandbox=""
@@ -46,7 +52,7 @@ export function PreviewFrame({ html, note }: { html: string; note?: string }) {
           style={{ width: `${PIXELS[width]}px` }}
           className="mx-auto block h-[32rem] max-w-none rounded-sm bg-background"
         />
-      </div>
+      </section>
       {note ? <p className="text-xs text-muted-text">{note}</p> : null}
     </section>
   );

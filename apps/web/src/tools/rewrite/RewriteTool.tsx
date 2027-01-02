@@ -55,7 +55,7 @@ export default function RewriteTool(_: ToolProps) {
     try {
       const r = await api('POST', '/ai/tools/rewrite', {
         schema: RewriteResponse,
-        body: { text, tone, length },
+        body: { text, tone, targetLength: length },
       });
       setResult(r.text);
     } catch (err) {

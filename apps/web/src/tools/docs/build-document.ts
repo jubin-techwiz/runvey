@@ -46,7 +46,7 @@ export function markdownToHtml(md: string): string {
     const base =
       text
         .toLowerCase()
-        .replace(/<[^>]*>/g, '')
+        // From the heading as typed (raw HTML shows as text), keeping only letters and digits.
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'section';
     const n = (slugs.get(base) ?? 0) + 1;

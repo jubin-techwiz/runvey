@@ -6,13 +6,22 @@ export const PDF_TIMEOUT_MS = 15_000;
 export const PDF_TIMEOUT = 'The PDF took too long to make.';
 export const PDF_FAILED = "This document couldn't be made into a PDF.";
 const MARGIN = '16mm';
-// A refresh would navigate the page to a request that is refused, leaving an error page that
-// can't be printed; it is removed before rendering.
-const META_REFRESH = /<meta\b[^>]*\bhttp-equiv\s*=\s*["']?\s*refresh\b[^>]*>/gi;
-// Chromium fetches <link rel=prefetch/prerender> outside request interception. The browser's
-// sanitiser already drops <link>; the server drops it too, and the context's proxy goes nowhere
-// (see ContextOptions.noNetwork), so either layer alone stops those loads.
-const LINK_TAG = /<link\b[^>]*>/gi;
+// Tags that make the page fetch, removed before rendering:
+// - a meta refresh would navigate the page to a request that is refused, leaving an error page
+//   that can't be printed;
+// - Chromium fetches <link rel=prefetch/prerender> outside request interception. The browser's
+//   sanitiser already drops <link>; the server drops it too, and the context's proxy goes nowhere
+//   (see ContextOptions.noNetwork), so either layer alone stops those loads.
+// Each tag is found with one linear pattern and then tested; a single pattern for "a meta tag
+// with http-equiv=refresh" is quadratic on a long run of spaces.
+const META_OR_LINK = /<(meta|link)\b[^>]*>/gi;
+const REFRESH = /\bhttp-equiv\s*=\s*(?:["']\s*)?refresh\b/i;
+
+export function stripFetchingTags(html: string): string {
+  return html.replace(META_OR_LINK, (tag, name: string) =>
+    name.toLowerCase() === 'link' || REFRESH.test(tag) ? '' : tag,
+  );
+}
 
 // A document that can't be printed (or takes too long): the person's content, not the server.
 export class PdfFailed extends Error {
@@ -53,7 +62,7 @@ export async function renderPdf(
         noNetwork: true,
       });
       await context.route('**/*', (route) => route.abort('blockedbyclient'));
-      const html = req.html.replace(META_REFRESH, '').replace(LINK_TAG, '');
+      const html = stripFetchingTags(req.html);
       await page.setContent(html, { waitUntil: 'load' });
       if (opts.inspect) await opts.inspect(page);
       try {

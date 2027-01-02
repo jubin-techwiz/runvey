@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadHelp } from '../../src/help/help-content.ts';
-import { HelpSearch, toHit } from '../../src/help/help-search.ts';
+import { HelpSearch, toHit, tokens } from '../../src/help/help-search.ts';
 import { article, writeHelp } from './fixture.ts';
 
 const lib = loadHelp(
@@ -66,5 +66,12 @@ describe('HelpSearch', () => {
     expect(hit.snippet).toContain('badge');
     expect(hit.snippet).not.toMatch(/\*\*|\]\(|`|#/);
     expect(hit.snippet.length).toBeLessThanOrEqual(161);
+  });
+
+  it('a word with a long run of underscores is split quickly', () => {
+    const word = `_a${'_'.repeat(100_000)}b_`;
+    const start = performance.now();
+    expect(tokens(word)[0]?.startsWith('a_')).toBe(true);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
