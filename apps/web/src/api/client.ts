@@ -69,12 +69,14 @@ async function errorFrom(res: Response): Promise<ApiError> {
   return new ApiError(res.status, 'HTTP_ERROR', `Runvey answered ${res.status}.`);
 }
 
-export async function api<S extends z.ZodType>(
+// Sends a call and returns the response once it's known to be OK; failures become ApiErrors.
+async function send(
   method: Method,
   path: string,
-  opts: ApiOptions<S>,
-): Promise<z.infer<S>> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+  opts: Omit<ApiOptions<z.ZodType>, 'schema'>,
+  accept: string,
+): Promise<Response> {
+  const headers: Record<string, string> = { accept };
   const workspace = opts.workspaceId === undefined ? currentWorkspace : opts.workspaceId;
   if (workspace) headers[WORKSPACE_HEADER] = workspace;
   // FormData and files go as they are (an uploaded file is its own bytes, with its own type).
@@ -103,6 +105,15 @@ export async function api<S extends z.ZodType>(
     if (error.status === 401) onUnauthenticated?.();
     throw error;
   }
+  return res;
+}
+
+export async function api<S extends z.ZodType>(
+  method: Method,
+  path: string,
+  opts: ApiOptions<S>,
+): Promise<z.infer<S>> {
+  const res = await send(method, path, opts, 'application/json');
   const data = await res.json().catch(() => undefined);
   const parsed = opts.schema.safeParse(data);
   if (!parsed.success) {
@@ -113,4 +124,15 @@ export async function api<S extends z.ZodType>(
     );
   }
   return parsed.data;
+}
+
+// A call whose answer is a file (a PDF), as a Blob with the server's content type.
+export async function apiBlob(
+  method: Method,
+  path: string,
+  opts: Omit<ApiOptions<z.ZodType>, 'schema'> = {},
+): Promise<Blob> {
+  const res = await send(method, path, opts, '*/*');
+  const type = res.headers.get('content-type') ?? 'application/octet-stream';
+  return new Blob([await res.arrayBuffer()], { type });
 }

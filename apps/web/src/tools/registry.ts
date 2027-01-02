@@ -11,8 +11,6 @@ export type Tool = {
   load: () => Promise<{ default: ComponentType<ToolProps> }>;
 };
 
-const soon = () => import('./ComingSoonTool.tsx');
-
 export const TOOLS: readonly Tool[] = [
   {
     id: 'diff-studio',
@@ -42,19 +40,19 @@ export const TOOLS: readonly Tool[] = [
     id: 'content-rewriter',
     name: 'Content Rewriter',
     description: 'Rewrite text in a different tone or length.',
-    load: soon,
+    load: () => import('./rewrite/RewriteTool.tsx'),
   },
   {
     id: 'document-converter',
     name: 'Document Converter',
     description: 'Convert Markdown or HTML to PDF or HTML.',
-    load: soon,
+    load: () => import('./docs/DocumentTool.tsx'),
   },
   {
     id: 'html-ftl-viewer',
     name: 'HTML/FTL Viewer',
     description: 'Preview HTML and FreeMarker email templates.',
-    load: soon,
+    load: () => import('./ftl/FtlTool.tsx'),
   },
 ];
 
