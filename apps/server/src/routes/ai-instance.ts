@@ -8,7 +8,7 @@ import {
   UpdateWorkspaceAiCapRequest,
 } from '@runvey/contracts';
 import { type NextFunction, type Request, type Response, Router } from 'express';
-import { toHttpError } from '../ai/errors.ts';
+import { toHttpError, type WarnLogger } from '../ai/errors.ts';
 import { signedIn } from '../auth/middleware.ts';
 import { notFound } from '../errors.ts';
 import { parseBody } from '../middleware/validate.ts';
@@ -20,6 +20,7 @@ const param = (req: Request, name: string) =>
 
 // Settings → AI for instance admins (level "instance" in ROUTE_LEVELS): providers and caps.
 export function aiInstanceRouter(deps: {
+  logger?: WarnLogger | undefined;
   ai: AiSettingsService;
   directory: WorkspaceDirectory;
 }): Router {
@@ -83,7 +84,7 @@ export function aiInstanceRouter(deps: {
   });
 
   router.use((err: unknown, _req: Request, _res: Response, next: NextFunction) => {
-    next(toHttpError(err));
+    next(toHttpError(err, { detail: true, logger: deps.logger }));
   });
   return router;
 }

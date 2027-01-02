@@ -1,13 +1,16 @@
 import { AiActionName, AiActionRequest } from '@runvey/contracts';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 import type { AiActionService } from '../ai/actions.ts';
-import { toHttpError } from '../ai/errors.ts';
+import { toHttpError, type WarnLogger } from '../ai/errors.ts';
 import { requireWorkspace } from '../context/request-context.ts';
 import { HttpError } from '../errors.ts';
 import { parseBody } from '../middleware/validate.ts';
 
 // POST /api/ai/actions/<action>: one route per action, because their permission levels differ.
-export function aiActionsRouter(deps: { actions: AiActionService }): Router {
+export function aiActionsRouter(deps: {
+  actions: AiActionService;
+  logger?: WarnLogger | undefined;
+}): Router {
   const router = Router();
   for (const name of AiActionName.options) {
     router.post(`/ai/actions/${name}`, async (req, res) => {
@@ -19,7 +22,7 @@ export function aiActionsRouter(deps: { actions: AiActionService }): Router {
     });
   }
   router.use((err: unknown, _req: Request, _res: Response, next: NextFunction) => {
-    next(toHttpError(err));
+    next(toHttpError(err, { logger: deps.logger }));
   });
   return router;
 }

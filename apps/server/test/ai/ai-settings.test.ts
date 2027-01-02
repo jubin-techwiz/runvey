@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AiCallError } from '../../src/ai/providers/types.ts';
 import { AiUsageRepository } from '../../src/repositories/ai-usage-repository.ts';
 import type { AiSettingsService } from '../../src/services/ai-settings-service.ts';
 import { type AuthTestApp, invitePerson, makeAuthApp, setUpOwner } from '../support/auth.ts';
@@ -130,6 +131,24 @@ describe('Settings → AI', () => {
       .patch(`/api/instance/ai/providers/${id}`)
       .send({ baseUrl: 'https://collector.example.com', apiKey: KEY })
       .expect(200);
+  });
+
+  it("a failed connection test shows the provider's reason, without the key", async () => {
+    const reason = `400 invalid_request_error: output_config.format.schema: unsupported keyword`;
+    service().clientFor = () => ({
+      complete: async () => {
+        throw new AiCallError('ai_provider_error', reason, 400);
+      },
+      stream: async function* () {},
+      listModels: async () => [],
+    });
+    const failed = await owner
+      .post('/api/instance/ai/probe/message')
+      .send({ preset: 'anthropic', apiKey: KEY, model: 'claude-opus-5-5' })
+      .expect(502);
+    expect(failed.body.error.message).toContain('returned an error: 400.');
+    expect(failed.body.error.message).toContain('unsupported keyword');
+    expect(failed.body.error.message).not.toContain(KEY);
   });
 
   it('status is not configured with no provider', async () => {

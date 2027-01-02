@@ -1,14 +1,18 @@
 import { ChatRequest, type OkResponse, UpdateWorkspaceAiSettingsRequest } from '@runvey/contracts';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 import type { ChatService } from '../ai/chat.ts';
-import { toHttpError } from '../ai/errors.ts';
+import { toHttpError, type WarnLogger } from '../ai/errors.ts';
 import { requireSignedIn } from '../auth/middleware.ts';
 import { requireWorkspace } from '../context/request-context.ts';
 import { parseBody } from '../middleware/validate.ts';
 import type { AiSettingsService } from '../services/ai-settings-service.ts';
 
 // AI in the request's workspace: whether it is available, its switch, and this month's usage.
-export function aiWorkspaceRouter(deps: { ai: AiSettingsService; chat: ChatService }): Router {
+export function aiWorkspaceRouter(deps: {
+  ai: AiSettingsService;
+  chat: ChatService;
+  logger?: WarnLogger | undefined;
+}): Router {
   const { ai } = deps;
   const router = Router();
   const ws = () => requireWorkspace().workspaceId;
@@ -76,7 +80,7 @@ export function aiWorkspaceRouter(deps: { ai: AiSettingsService; chat: ChatServi
   });
 
   router.use((err: unknown, _req: Request, _res: Response, next: NextFunction) => {
-    next(toHttpError(err));
+    next(toHttpError(err, { logger: deps.logger }));
   });
   return router;
 }

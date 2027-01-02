@@ -363,16 +363,18 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     now: clock,
     ...(aiFake ? { fake: aiFake } : {}),
   });
-  api.use(aiInstanceRouter({ ai: aiSettings, directory }));
+  api.use(aiInstanceRouter({ ai: aiSettings, directory, logger }));
   const aiRunner = new AiRunner({ db: opts.db.db, keyring: opts.keyring, settings: aiSettings });
   api.use(
     aiWorkspaceRouter({
+      logger,
       ai: aiSettings,
       chat: new ChatService({ db: opts.db.db, runner: aiRunner }),
     }),
   );
   api.use(
     aiActionsRouter({
+      logger,
       actions: new AiActionService({
         db: opts.db.db,
         keyring: opts.keyring,

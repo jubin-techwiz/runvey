@@ -25,8 +25,20 @@ export function aiError(code: AiErrorCode, status?: number): AiCallError {
   return new AiCallError(code, aiMessage(code, status), status);
 }
 
+export type WarnLogger = { warn: (obj: object, msg: string) => void };
+const REASON_CHARS = 500;
+
 // An AiCallError as the HTTP error the error handler answers with; anything else passes through.
-export function toHttpError(err: unknown): unknown {
+// The adapter's message (the provider's reason, already without the key) is logged at warn, and
+// with detail (an admin checking a provider) added to the copy, so a bad setup can be fixed.
+export function toHttpError(
+  err: unknown,
+  opts: { detail?: boolean; logger?: WarnLogger | undefined } = {},
+): unknown {
   if (!(err instanceof AiCallError)) return err;
-  return new HttpError(STATUS[err.code], err.code, aiMessage(err.code, err.status));
+  const copy = aiMessage(err.code, err.status);
+  const reason = err.message !== copy ? err.message.slice(0, REASON_CHARS) : '';
+  opts.logger?.warn({ code: err.code, status: err.status, reason }, 'AI call failed');
+  const message = opts.detail && reason ? `${copy} The provider said: ${reason}` : copy;
+  return new HttpError(STATUS[err.code], err.code, message);
 }
