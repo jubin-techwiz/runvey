@@ -1,4 +1,6 @@
 import {
+  type AiModelInfo,
+  type AiProbeRequest,
   type AiProvider,
   type AiProviderTestResult,
   type AiStatus,
@@ -13,7 +15,7 @@ import { createProviderClient, type FakeProvider } from '../ai/providers/index.t
 import type { AiProviderClient } from '../ai/providers/types.ts';
 import type { AuditSink } from '../auth/audit.ts';
 import type { Db } from '../db/client.ts';
-import { notFound } from '../errors.ts';
+import { badRequest, notFound } from '../errors.ts';
 import {
   AiProviderRepository,
   type AiProviderSummary,
@@ -134,7 +136,10 @@ export class AiSettingsService {
 
   // One small request, to check the provider answers. Not counted against any workspace.
   async testMessage(id: string, prompt: string): Promise<AiProviderTestResult> {
-    const row = await this.mustGet(id);
+    return this.send(await this.mustGet(id), prompt);
+  }
+
+  private async send(row: DecryptedAiProvider, prompt: string): Promise<AiProviderTestResult> {
     const started = performance.now();
     const out = await this.clientFor(row).complete({
       model: row.model,
@@ -152,8 +157,32 @@ export class AiSettingsService {
     };
   }
 
-  async listModels(id: string): Promise<string[]> {
-    return this.clientFor(await this.mustGet(id)).listModels();
+  // A provider's settings as typed in the form, before they are saved. Editing lends the saved
+  // key when no new one is typed.
+  private async draft(req: AiProbeRequest, model = ''): Promise<DecryptedAiProvider> {
+    const preset = PRESETS[req.preset];
+    const saved = req.providerId ? await this.mustGet(req.providerId) : undefined;
+    const apiKey = req.apiKey ?? saved?.apiKey ?? null;
+    if (preset.keyRequired && !apiKey) throw badRequest('Enter the API key first.');
+    return {
+      id: saved?.id ?? 'draft',
+      preset: req.preset,
+      adapter: preset.adapter,
+      label: preset.label,
+      baseUrl: req.baseUrl ?? saved?.baseUrl ?? preset.baseUrl,
+      apiKey,
+      model,
+      enabled: true,
+      isDefault: false,
+    };
+  }
+
+  async probeModels(req: AiProbeRequest): Promise<AiModelInfo[]> {
+    return this.clientFor(await this.draft(req)).listModels();
+  }
+
+  async probeMessage(req: AiProbeRequest & { model: string }): Promise<AiProviderTestResult> {
+    return this.send(await this.draft(req, req.model), 'Reply with the word OK.');
   }
 
   // --- Workspaces ---

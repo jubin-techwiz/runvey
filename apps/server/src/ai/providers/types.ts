@@ -1,4 +1,4 @@
-import type { AiErrorCode, AiFeature } from '@runvey/contracts';
+import type { AiErrorCode, AiFeature, AiModelInfo } from '@runvey/contracts';
 
 export type AiCallInput = {
   model: string;
@@ -27,7 +27,7 @@ export interface AiProviderClient {
   // Streams internally (long answers don't hit request timeouts) and returns the final text.
   complete(input: AiCallInput): Promise<AiCallResult>;
   stream(input: AiCallInput): AsyncIterable<AiStreamEvent>;
-  listModels(): Promise<string[]>;
+  listModels(): Promise<AiModelInfo[]>;
 }
 
 // Every failure an adapter reports. The message is for logs and never holds the API key.

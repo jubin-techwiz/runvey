@@ -125,6 +125,76 @@ describe('settings → AI', () => {
     });
   });
 
+  it('before saving, load the models with their details and test the connection', async () => {
+    const key = [['sk', 'or'].join('-'), 'v1', 'z'.repeat(30)].join('-');
+    const { calls } = aiServer({
+      providers: [],
+      extra: {
+        'POST /api/instance/ai/probe/models': () => ({
+          body: {
+            models: [
+              {
+                id: 'anthropic/claude-opus-4.8',
+                name: 'Claude Opus 4.8',
+                contextWindow: 1_000_000,
+                maxOutput: 128_000,
+                price: { inputPerMTok: 5, outputPerMTok: 25 },
+                inputs: ['text', 'image'],
+                details: null,
+              },
+              {
+                id: 'meta-llama/llama-4:free',
+                name: 'Llama 4 (free)',
+                contextWindow: 128_000,
+                maxOutput: null,
+                price: 'free',
+                inputs: ['text'],
+                details: null,
+              },
+            ],
+          },
+        }),
+        'POST /api/instance/ai/probe/message': () => ({
+          body: { reply: 'OK', inputTokens: 12, outputTokens: 2, durationMs: 840 },
+        }),
+      },
+    });
+    const user = userEvent.setup();
+    await renderApp('/settings/ai');
+    await user.click(await within(main()).findByRole('button', { name: 'Add provider' }));
+    const form = within(main()).getByRole('form', { name: 'Add provider' });
+    await user.selectOptions(within(form).getByLabelText('Provider'), 'openrouter');
+    await user.type(within(form).getByLabelText('API key'), key);
+    await user.click(within(form).getByRole('button', { name: 'Load models' }));
+    const picker = await within(form).findByRole('group', { name: 'Models from OpenRouter' });
+    expect(within(picker).getAllByRole('radio')).toHaveLength(2);
+    expect(
+      within(picker).getByText(
+        '1M context · 128K out · Text, image · $5 in · $25 out per 1M tokens',
+      ),
+    ).toBeInTheDocument();
+    expect(within(picker).getByText('128K context · Text · Free')).toBeInTheDocument();
+    await user.type(within(form).getByLabelText('Filter models'), 'llama');
+    expect(within(picker).getAllByRole('radio')).toHaveLength(1);
+    await user.click(within(picker).getByRole('radio', { name: /Llama 4/ }));
+    expect(within(form).getByLabelText('Model')).toHaveValue('meta-llama/llama-4:free');
+    expect(
+      within(form).getByText(
+        'Sends one short message. A paid provider bills the few tokens it uses.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Test connection' }));
+    expect(await within(form).findByRole('status')).toHaveTextContent(
+      'Connected. meta-llama/llama-4:free answered in 0.8 s · 12 tokens in · 2 out.',
+    );
+    const probe = { preset: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: key };
+    expect(calls.find((c) => c.path === '/api/instance/ai/probe/models')?.body).toEqual(probe);
+    expect(calls.find((c) => c.path === '/api/instance/ai/probe/message')?.body).toEqual({
+      ...probe,
+      model: 'meta-llama/llama-4:free',
+    });
+  });
+
   it('the Anthropic preset requires a key', async () => {
     const { calls } = aiServer({ providers: [] });
     const user = userEvent.setup();

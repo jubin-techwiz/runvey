@@ -1,6 +1,8 @@
+import type { AiModelInfo } from '@runvey/contracts';
 import OpenAI from 'openai';
 import type { DecryptedAiProvider } from '../../repositories/ai-provider-repository.ts';
 import { CallGuard } from './call-guard.ts';
+import { fromOpenAiModel, withOllamaDetails } from './model-info.ts';
 import {
   AiCallError,
   type AiCallInput,
@@ -9,6 +11,9 @@ import {
   type AiStreamEvent,
   type Timeouts,
 } from './types.ts';
+
+// Context lengths come from one /api/show call per model, for this many at most.
+const OLLAMA_SHOW_LIMIT = 50;
 
 // OpenAI's reasoning models take reasoning_effort and max_completion_tokens.
 const REASONING = /^(o\d|gpt-5)/;
@@ -122,19 +127,55 @@ export class OpenAiCompatibleProvider implements AiProviderClient {
     }
   }
 
-  async listModels(): Promise<string[]> {
+  async listModels(): Promise<AiModelInfo[]> {
     const guard = new CallGuard(this.timeouts);
     try {
-      const ids: string[] = [];
+      const models: AiModelInfo[] = [];
       for await (const m of this.sdk(guard).models.list()) {
-        ids.push(m.id);
-        if (ids.length >= 500) break;
+        models.push(fromOpenAiModel(m));
+        if (models.length >= 500) break;
       }
-      return ids.sort();
+      models.sort((a, b) => a.id.localeCompare(b.id));
+      return this.row.preset === 'ollama' ? await this.ollamaDetails(guard, models) : models;
     } catch (err) {
       throw guard.toError(err, this.row.apiKey);
     } finally {
       guard.done();
     }
+  }
+
+  // Ollama's own API adds size, quantization and context length. Best effort: a model keeps
+  // what it has when a call fails.
+  private async ollamaDetails(guard: CallGuard, models: AiModelInfo[]): Promise<AiModelInfo[]> {
+    const origin = this.row.baseUrl.replace(/\/v1\/?$/, '');
+    const call = guard.wrap(this.fetch);
+    const json = async (path: string, body?: unknown): Promise<unknown> => {
+      try {
+        const res = await call(`${origin}${path}`, {
+          method: body === undefined ? 'GET' : 'POST',
+          ...(body === undefined
+            ? {}
+            : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+        });
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      }
+    };
+    const tags = (await json('/api/tags')) as { models?: Array<{ name?: string }> } | null;
+    const byName = new Map((tags?.models ?? []).map((t) => [t.name, t]));
+    const out: AiModelInfo[] = [];
+    for (const m of models) {
+      const shown =
+        out.length < OLLAMA_SHOW_LIMIT
+          ? ((await json('/api/show', { model: m.id })) as {
+              model_info?: Record<string, unknown>;
+            } | null)
+          : null;
+      const key = Object.keys(shown?.model_info ?? {}).find((k) => k.endsWith('.context_length'));
+      const ctx = key ? shown?.model_info?.[key] : undefined;
+      out.push(withOllamaDetails(m, byName.get(m.id), typeof ctx === 'number' ? ctx : null));
+    }
+    return out;
   }
 }

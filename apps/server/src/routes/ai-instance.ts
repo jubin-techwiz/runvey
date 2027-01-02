@@ -1,4 +1,6 @@
 import {
+  AiProbeMessageRequest,
+  AiProbeRequest,
   AiProviderTestRequest,
   CreateAiProviderRequest,
   type OkResponse,
@@ -56,8 +58,13 @@ export function aiInstanceRouter(deps: {
     res.json(await ai.testMessage(param(req, 'id'), prompt));
   });
 
-  router.get('/instance/ai/providers/:id/models', async (req, res) => {
-    res.json({ models: await ai.listModels(param(req, 'id')) });
+  // Before saving: the provider's models, and one short test message.
+  router.post('/instance/ai/probe/models', async (req, res) => {
+    res.json({ models: await ai.probeModels(parseBody(AiProbeRequest, req.body)) });
+  });
+
+  router.post('/instance/ai/probe/message', async (req, res) => {
+    res.json(await ai.probeMessage(parseBody(AiProbeMessageRequest, req.body)));
   });
 
   const workspace = async (req: Request) => {

@@ -1,7 +1,9 @@
 import {
+  type AiModelInfo,
   AiModelList,
   type AiPreset,
   AiProvider,
+  AiProviderTestResult,
   CreateAiProviderRequest,
   DEFAULT_ANTHROPIC_MODEL,
   OkResponse,
@@ -26,6 +28,7 @@ import {
 import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
+import { ModelPicker } from './ModelPicker.tsx';
 
 // The order the Add form offers them in: local first, then the hosted ones, then the escape hatch.
 const PRESET_ORDER: AiPreset[] = [
@@ -63,14 +66,15 @@ export function ProviderForm({
 }) {
   const queryClient = useQueryClient();
   const headingId = useId();
-  const listId = useId();
+  const testHintId = useId();
   const editing = provider !== undefined;
   const [preset, setPreset] = useState<AiPreset>(provider?.preset ?? 'ollama');
   const [label, setLabel] = useState(provider?.label ?? PRESETS.ollama.label);
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? PRESETS.ollama.baseUrl);
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState(provider?.model ?? defaultModel('ollama'));
-  const [models, setModels] = useState<string[]>([]);
+  const [models, setModels] = useState<AiModelInfo[] | null>(null);
+  const [tested, setTested] = useState<AiProviderTestResult | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,6 +91,8 @@ export function ProviderForm({
     setBaseUrl(PRESETS[next].baseUrl);
     setPreset(next);
     setErrors({});
+    setModels(null);
+    setTested(null);
   };
 
   const run = async (work: () => Promise<unknown>) => {
@@ -146,17 +152,42 @@ export function ProviderForm({
     onDone();
   };
 
+  // The settings as typed, for listing models or a test message before saving. Editing lends
+  // the saved key when no new one is typed.
+  const probeBody = () => {
+    const key = apiKey.trim();
+    const url = baseUrl.trim();
+    return {
+      preset,
+      ...(url ? { baseUrl: url } : {}),
+      ...(key ? { apiKey: key } : {}),
+      ...(editing ? { providerId: provider.id } : {}),
+    };
+  };
+
   const loadModels = () =>
     run(async () => {
-      if (!provider) return;
-      const list = await api(
-        'GET',
-        `/instance/ai/providers/${encodeURIComponent(provider.id)}/models`,
-        { schema: AiModelList, workspaceId: null },
-      );
+      const list = await api('POST', '/instance/ai/probe/models', {
+        body: probeBody(),
+        schema: AiModelList,
+        workspaceId: null,
+      });
       setModels(list.models);
-      toast(list.models.length ? `${list.models.length} models loaded` : 'No models listed');
     });
+
+  const testConnection = () => {
+    if (!model.trim()) return setErrors((e) => ({ ...e, model: 'Pick a model.' }));
+    setTested(null);
+    return run(async () => {
+      setTested(
+        await api('POST', '/instance/ai/probe/message', {
+          body: { ...probeBody(), model: model.trim() },
+          schema: AiProviderTestResult,
+          workspaceId: null,
+        }),
+      );
+    });
+  };
 
   const setEnabled = async (enabled: boolean) => {
     if (!provider) return;
@@ -245,34 +276,61 @@ export function ProviderForm({
             onChange={(e) => setApiKey(e.target.value)}
           />
         </FormField>
-        <div className="grid gap-1.5 sm:col-span-2">
+        <div className="grid gap-3 sm:col-span-2">
           <div className="flex items-end gap-2">
             <div className="min-w-0 flex-1">
               <FormField label="Model" error={errors.model}>
                 <Input
                   autoComplete="off"
-                  list={listId}
                   value={model}
-                  onChange={(e) => setModel(e.target.value)}
+                  onChange={(e) => {
+                    setModel(e.target.value);
+                    setTested(null);
+                  }}
                 />
               </FormField>
             </div>
-            {editing ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void loadModels()}
-              >
-                Load models
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void loadModels()}
+            >
+              Load models
+            </Button>
           </div>
-          <datalist id={listId}>
-            {models.map((m) => (
-              <option key={m} value={m} />
-            ))}
-          </datalist>
+          {models ? (
+            <ModelPicker
+              models={models}
+              providerLabel={PRESETS[preset].label}
+              value={model}
+              onPick={(id) => {
+                setModel(id);
+                setTested(null);
+                setErrors(({ model: _model, ...rest }) => rest);
+              }}
+            />
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              aria-describedby={testHintId}
+              onClick={() => void testConnection()}
+            >
+              Test connection
+            </Button>
+            <span id={testHintId} className="text-xs text-muted-text">
+              Sends one short message. A paid provider bills the few tokens it uses.
+            </span>
+          </div>
+          {tested ? (
+            <p role="status" className="text-sm text-text">
+              Connected. {model.trim()} answered in {(tested.durationMs / 1000).toFixed(1)} s ·{' '}
+              {tested.inputTokens} tokens in · {tested.outputTokens} out.
+            </p>
+          ) : null}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">

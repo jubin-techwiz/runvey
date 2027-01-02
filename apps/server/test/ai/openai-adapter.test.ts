@@ -109,19 +109,58 @@ describe('OpenAI-compatible adapter', () => {
     expect(String((err as Error).message)).not.toContain(KEY);
   });
 
-  it('lists models', async () => {
+  it('lists models, with the details OpenRouter adds', async () => {
     const c = await client((_r, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({
           object: 'list',
           data: [
-            { id: 'b', object: 'model' },
+            { id: 'b', object: 'model', context_length: 200_000 },
             { id: 'a', object: 'model' },
           ],
         }),
       );
     });
-    expect(await c.listModels()).toEqual(['a', 'b']);
+    const models = await c.listModels();
+    expect(models.map((m) => m.id)).toEqual(['a', 'b']);
+    expect(models[1]?.contextWindow).toBe(200_000);
+    expect(models[0]?.contextWindow).toBeNull();
+  });
+
+  it('Ollama models get size, quantization and context from its own API', async () => {
+    const c = await client(
+      (req, res) => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        if (req.url === '/v1/models')
+          return res.end(JSON.stringify({ object: 'list', data: [{ id: 'qwen3:14b' }] }));
+        if (req.url === '/api/tags')
+          return res.end(
+            JSON.stringify({
+              models: [
+                {
+                  name: 'qwen3:14b',
+                  details: { parameter_size: '14.8B', quantization_level: 'Q4_K_M' },
+                },
+              ],
+            }),
+          );
+        if (req.url === '/api/show')
+          return res.end(JSON.stringify({ model_info: { 'qwen3.context_length': 40_960 } }));
+        res.end('{}');
+      },
+      { preset: 'ollama', apiKey: null },
+    );
+    expect(await c.listModels()).toEqual([
+      {
+        id: 'qwen3:14b',
+        name: null,
+        contextWindow: 40_960,
+        maxOutput: null,
+        price: 'free',
+        inputs: [],
+        details: '14.8B · Q4_K_M',
+      },
+    ]);
   });
 });

@@ -60,10 +60,39 @@ describe('Settings → AI', () => {
     expect(res.body.durationMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("the provider's models list comes through", async () => {
+  it('an unsaved provider lists its models with details and answers a test message', async () => {
+    const models = await owner
+      .post('/api/instance/ai/probe/models')
+      .send({ preset: 'ollama' })
+      .expect(200);
+    expect(models.body.models[0]).toMatchObject({ id: 'fake-model', price: 'free' });
+    const sent = await owner
+      .post('/api/instance/ai/probe/message')
+      .send({ preset: 'ollama', model: 'fake-model' })
+      .expect(200);
+    expect(sent.body).toMatchObject({ reply: 'OK', durationMs: expect.any(Number) });
+    const editor = await invitePerson(t, owner, 'edna', { workspaceId: team, role: 'editor' });
+    await editor.agent.post('/api/instance/ai/probe/models').send({ preset: 'ollama' }).expect(403);
+  });
+
+  it("a probe needs the preset's key, or uses the saved provider's", async () => {
+    const refused = await owner
+      .post('/api/instance/ai/probe/models')
+      .send({ preset: 'anthropic' })
+      .expect(400);
+    expect(refused.body.error.message).toMatch(/API key/);
     const { id } = await addProvider();
-    const res = await owner.get(`/api/instance/ai/providers/${id}/models`).expect(200);
-    expect(res.body).toEqual({ models: ['fake-model'] });
+    const seen: Array<string | null> = [];
+    const real = service().clientFor.bind(service());
+    service().clientFor = (row) => {
+      seen.push(row.apiKey);
+      return real(row);
+    };
+    await owner
+      .post('/api/instance/ai/probe/models')
+      .send({ preset: 'anthropic', providerId: id })
+      .expect(200);
+    expect(seen).toEqual([KEY]);
   });
 
   it('status is not configured with no provider', async () => {

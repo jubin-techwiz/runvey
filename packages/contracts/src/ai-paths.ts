@@ -6,6 +6,8 @@ import {
   AiConversationDetail,
   AiConversationList,
   AiModelList,
+  AiProbeMessageRequest,
+  AiProbeRequest,
   AiProvider,
   AiProviderList,
   AiProviderTestRequest,
@@ -85,12 +87,26 @@ export const aiPaths: Paths = {
       responses: { '200': json(AiProviderTestResult, 'The result'), default: errorResponse },
     },
   },
-  '/api/instance/ai/providers/{id}/models': {
-    get: {
+  '/api/instance/ai/probe/models': {
+    post: {
       tags,
-      summary: 'The models the provider lists',
-      requestParams: { path: id },
-      responses: { '200': json(AiModelList, 'Models'), default: errorResponse },
+      summary: 'List the models of a provider, saved or not',
+      description:
+        "Free for every preset. Leave apiKey out with providerId to use that provider's saved key.",
+      requestBody: jsonBody(AiProbeRequest),
+      responses: {
+        '200': json(AiModelList, 'Models, with what the provider reports'),
+        default: errorResponse,
+      },
+    },
+  },
+  '/api/instance/ai/probe/message': {
+    post: {
+      tags,
+      summary: 'Send one short test message to a provider, saved or not',
+      description: 'A paid provider bills the few tokens it uses.',
+      requestBody: jsonBody(AiProbeMessageRequest),
+      responses: { '200': json(AiProviderTestResult, 'The result'), default: errorResponse },
     },
   },
   '/api/instance/ai/workspaces/{workspaceId}': {

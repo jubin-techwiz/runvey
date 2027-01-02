@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { PRESETS } from '@runvey/contracts';
+import { type AiModelInfo, PRESETS } from '@runvey/contracts';
 import type { DecryptedAiProvider } from '../../repositories/ai-provider-repository.ts';
 import { CallGuard } from './call-guard.ts';
+import { fromAnthropicModel } from './model-info.ts';
 import {
   AiCallError,
   type AiCallInput,
@@ -141,15 +142,15 @@ export class AnthropicProvider implements AiProviderClient {
     }
   }
 
-  async listModels(): Promise<string[]> {
+  async listModels(): Promise<AiModelInfo[]> {
     const guard = new CallGuard(this.timeouts);
     try {
-      const ids: string[] = [];
+      const models: AiModelInfo[] = [];
       for await (const m of this.sdk(guard).models.list({ limit: 100 })) {
-        ids.push(m.id);
-        if (ids.length >= 200) break;
+        models.push(fromAnthropicModel(m));
+        if (models.length >= 200) break;
       }
-      return ids.sort();
+      return models.sort((a, b) => a.id.localeCompare(b.id));
     } catch (err) {
       throw guard.toError(err, this.row.apiKey);
     } finally {

@@ -141,8 +141,62 @@ export const AiProviderTestResult = z
   })
   .meta({ id: 'AiProviderTestResult' });
 export type AiProviderTestResult = z.infer<typeof AiProviderTestResult>;
-export const AiModelList = z.object({ models: z.array(z.string()) }).meta({ id: 'AiModelList' });
+// One model a provider lists, with what the provider reports about it (null: not reported).
+export const AiModelInfo = z
+  .object({
+    id: z.string(),
+    name: z.string().nullable(),
+    contextWindow: z.number().int().positive().nullable(),
+    maxOutput: z.number().int().positive().nullable(),
+    // US dollars per million tokens; "free" (local, or priced at zero); "paid" without numbers.
+    price: z
+      .union([
+        z.object({
+          inputPerMTok: z.number().nonnegative(),
+          outputPerMTok: z.number().nonnegative(),
+        }),
+        z.literal('free'),
+        z.literal('paid'),
+      ])
+      .nullable(),
+    // What it takes in; empty when the provider doesn't say.
+    inputs: z.array(z.enum(['text', 'image', 'audio', 'video', 'file'])),
+    // Size and quantization for local models, like "14.8B · Q4_K_M".
+    details: z.string().nullable(),
+  })
+  .meta({ id: 'AiModelInfo' });
+export type AiModelInfo = z.infer<typeof AiModelInfo>;
+export const AiModelList = z.object({ models: z.array(AiModelInfo) }).meta({ id: 'AiModelList' });
 export type AiModelList = z.infer<typeof AiModelList>;
+
+// A provider's settings before they are saved, to list its models or send a test message. When
+// editing, providerId lends the saved key if no new one is typed.
+export const AiProbeRequest = z
+  .object({
+    preset: AiPreset,
+    baseUrl: BaseUrl.optional(),
+    apiKey: ApiKey.optional(),
+    providerId: z.string().min(1).max(100).optional(),
+  })
+  .strict()
+  .superRefine((r, ctx) => {
+    if (PRESETS[r.preset].baseUrl === '' && !r.baseUrl) {
+      ctx.addIssue({ code: 'custom', path: ['baseUrl'], message: 'Enter the base URL.' });
+    }
+  })
+  .meta({ id: 'AiProbeRequest' });
+export type AiProbeRequest = z.infer<typeof AiProbeRequest>;
+export const AiProbeMessageRequest = z
+  .object({
+    preset: AiPreset,
+    baseUrl: BaseUrl.optional(),
+    apiKey: ApiKey.optional(),
+    providerId: z.string().min(1).max(100).optional(),
+    model: ModelName,
+  })
+  .strict()
+  .meta({ id: 'AiProbeMessageRequest' });
+export type AiProbeMessageRequest = z.infer<typeof AiProbeMessageRequest>;
 
 export const AiFeature = z.enum([
   'chat',

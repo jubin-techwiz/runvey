@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { AiFeature } from '@runvey/contracts';
+import { AiFeature, type AiModelInfo } from '@runvey/contracts';
 import {
   AiCallError,
   type AiCallInput,
@@ -140,7 +140,17 @@ export class FakeProvider implements AiProviderClient {
     yield { done: this.usage(input, text) };
   }
 
-  async listModels(): Promise<string[]> {
-    return ['fake-model'];
+  async listModels(): Promise<AiModelInfo[]> {
+    return [
+      {
+        id: 'fake-model',
+        name: 'Fake model',
+        contextWindow: 32_000,
+        maxOutput: 4_000,
+        price: 'free',
+        inputs: ['text'],
+        details: 'Scripted answers, no network',
+      },
+    ];
   }
 }
