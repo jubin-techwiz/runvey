@@ -8,7 +8,7 @@ import { authPaths } from './auth-paths.ts';
 import { ciPaths } from './ci-paths.ts';
 import { environmentsPaths } from './environments-paths.ts';
 import { HealthResponse, ReadyResponse } from './health.ts';
-import { helpPaths } from './help-paths.ts';
+import { helpAskPaths, helpPaths } from './help-paths.ts';
 import { errorResponse } from './openapi-helpers.ts';
 import { recordingsPaths } from './recordings-paths.ts';
 import { requestFilesPaths } from './request-files-paths.ts';
@@ -39,6 +39,7 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...apiTokensPaths,
       ...ciPaths,
       ...helpPaths,
+      ...helpAskPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',

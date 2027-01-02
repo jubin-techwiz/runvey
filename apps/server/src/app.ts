@@ -39,6 +39,7 @@ import { RequestRunner } from './execution/request-runner.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
 import { type ScheduledRunFinished, Scheduler } from './execution/scheduler.ts';
+import { HelpAskService } from './help/help-ask.ts';
 import { helpDir, loadHelp } from './help/help-content.ts';
 import { HelpSearch } from './help/help-search.ts';
 import { loadWhatsNew } from './help/whats-new.ts';
@@ -82,6 +83,7 @@ import { AiSettingsService } from './services/ai-settings-service.ts';
 import { EnvironmentService } from './services/environment-service.ts';
 import { RequestFileService } from './services/request-file-service.ts';
 import { TestLibraryService } from './services/test-library-service.ts';
+import { RateWindow } from './util/rate-window.ts';
 import { serveWeb } from './web/serve-web.ts';
 
 // The routes mounted with a larger body parser after authorization (prefixes, as Express matches).
@@ -371,11 +373,21 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   });
   api.use(aiInstanceRouter({ ai: aiSettings, directory, logger }));
   const aiRunner = new AiRunner({ db: opts.db.db, keyring: opts.keyring, settings: aiSettings });
+  const help = loadHelp(opts.helpDir ?? helpDir());
+  for (const problem of help.problems) logger.warn({ problem }, 'Help article problem');
+  const helpSearch = new HelpSearch(help.sections);
   api.use(
     aiWorkspaceRouter({
       logger,
       ai: aiSettings,
       chat: new ChatService({ db: opts.db.db, runner: aiRunner }),
+      helpAsk: new HelpAskService({
+        runner: aiRunner,
+        search: helpSearch,
+        library: help,
+        version,
+        limiter: new RateWindow({ max: 20, windowMs: 15 * 60_000 }),
+      }),
     }),
   );
   api.use(
@@ -390,9 +402,6 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
   api.use(homeRouter({ db: opts.db.db }));
-  const help = loadHelp(opts.helpDir ?? helpDir());
-  for (const problem of help.problems) logger.warn({ problem }, 'Help article problem');
-  const helpSearch = new HelpSearch(help.sections);
   api.use(helpRouter({ library: help, search: helpSearch, whatsNew: loadWhatsNew() }));
   opts.extend?.(api);
   api.use(apiNotFound);
