@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 
-// What the page shows, for the ✦ panel's context chip ("Run #184 · Checkout smoke").
+// What the page shows, for the ✦ panel's context chip, like "Run 48 · Checkout flow".
 export type PageSubject = AiSubject & { label: string };
 
 type AiPanelState = {
