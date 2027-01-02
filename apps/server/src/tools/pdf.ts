@@ -9,6 +9,10 @@ const MARGIN = '16mm';
 // A refresh would navigate the page to a request that is refused, leaving an error page that
 // can't be printed; it is removed before rendering.
 const META_REFRESH = /<meta\b[^>]*\bhttp-equiv\s*=\s*["']?\s*refresh\b[^>]*>/gi;
+// Chromium fetches <link rel=prefetch/prerender> outside request interception. The browser's
+// sanitiser already drops <link>; the server drops it too, and the context's proxy goes nowhere
+// (see ContextOptions.noNetwork), so either layer alone stops those loads.
+const LINK_TAG = /<link\b[^>]*>/gi;
 
 // A document that can't be printed (or takes too long): the person's content, not the server.
 export class PdfFailed extends Error {
@@ -19,7 +23,7 @@ export class PdfFailed extends Error {
 }
 
 // The Document Converter's PDF: the HTML the browser already made (sanitised there) printed by the
-// image's Chromium, with JavaScript off and every request refused, so a document can't run code or
+// image's Chromium, with JavaScript off, every request refused and no route out, so a document can't run code or
 // reach the network. It takes a browser slot like a run, and gives it back however it ends.
 export async function renderPdf(
   sessions: RunSessions,
@@ -46,9 +50,11 @@ export async function renderPdf(
     const render = async () => {
       const { context, activePage: page } = await sessions.acquire(id, controller.signal, {
         javaScriptEnabled: false,
+        noNetwork: true,
       });
       await context.route('**/*', (route) => route.abort('blockedbyclient'));
-      await page.setContent(req.html.replace(META_REFRESH, ''), { waitUntil: 'load' });
+      const html = req.html.replace(META_REFRESH, '').replace(LINK_TAG, '');
+      await page.setContent(html, { waitUntil: 'load' });
       if (opts.inspect) await opts.inspect(page);
       try {
         return await page.pdf({

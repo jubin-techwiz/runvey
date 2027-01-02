@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { CircleHelp } from 'lucide-react';
 import { type ComponentType, lazy, type ReactNode, Suspense, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader.tsx';
@@ -34,14 +35,15 @@ export function useToolBody(tool: Tool, seed: unknown) {
   return { body, clear };
 }
 
-export function ToolActions({ onClear }: { onClear: () => void }) {
+// Help opens the tool's own reference article (each tool's id is its article's id).
+export function ToolActions({ tool, onClear }: { tool: Tool; onClear: () => void }) {
   return (
     <>
       <Button asChild variant="ghost" size="sm">
-        <a href="/help/c/tools">
+        <Link to="/help/$articleId" params={{ articleId: tool.id }}>
           <CircleHelp aria-hidden="true" />
           Help
-        </a>
+        </Link>
       </Button>
       <Button variant="outline" size="sm" onClick={onClear}>
         Clear
@@ -58,7 +60,7 @@ export function ToolPage({ tool }: { tool: Tool }) {
       <PageHeader
         title={tool.name}
         description={tool.description}
-        actions={<ToolActions onClear={clear} />}
+        actions={<ToolActions tool={tool} onClear={clear} />}
       />
       <ToolBodyFrame>{body}</ToolBodyFrame>
     </>

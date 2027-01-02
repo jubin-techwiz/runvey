@@ -12,6 +12,7 @@ The Document Converter turns Markdown or HTML into a PDF. The browser's print di
 - **The browser builds the HTML** (Markdown rendered the same way as help; HTML sanitised by DOMPurify to an allow-list with no scripts, event handlers, iframes, forms or remote URLs; images only as `data:` URIs).
 - **`POST /tools/pdf`** (`user` level, body up to 2 MB, 10 per user per minute) prints that HTML:
   - in its own context with **JavaScript off** and **every request aborted** (`context.route('**/*', abort)`), and a `meta refresh` removed before rendering;
+  - with **no route out**. Request interception alone isn't enough: Chromium fetches `<link rel=prefetch>` and `rel=prerender` outside it. So the server removes every `<link>` tag (the browser's sanitiser already drops them), and the context's proxy is an address nothing listens on. Each of these two layers stops those loads on its own, and the test sends prefetch, prerender, preconnect, dns-prefetch and speculation rules;
   - **taking a session from the browser pool** (`RUNVEY_MAX_BROWSER_SESSIONS`), so exports can't starve test runs, and giving it back however the render ends;
   - with a 15-second timeout and A4 or Letter paper;
   - returning the PDF; nothing is kept.

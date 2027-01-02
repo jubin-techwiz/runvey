@@ -75,6 +75,19 @@ export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
 // The one route matched by pattern: tests override it with this key, or with an exact path.
 const ENVIRONMENT_CHECK = /^\/api\/environments\/[^/]+\/check$/;
 
+// Like fetch, a reply still waited for rejects with AbortError when the request's signal aborts.
+function abortable<T>(reply: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+  if (!signal) return reply;
+  const abortError = () => new DOMException('The operation was aborted.', 'AbortError');
+  if (signal.aborted) return Promise.reject(abortError());
+  return Promise.race([
+    reply,
+    new Promise<never>((_ok, fail) =>
+      signal.addEventListener('abort', () => fail(abortError()), { once: true }),
+    ),
+  ]);
+}
+
 export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {
   const handlers = { ...DEFAULT_HANDLERS, ...overrides };
   const calls: FakeCall[] = [];
@@ -94,7 +107,7 @@ export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {
         ? handlers['GET /api/environments/:id/check']
         : undefined);
     const reply = handler
-      ? await handler(call)
+      ? await abortable(Promise.resolve(handler(call)), init.signal)
       : {
           status: 404,
           body: { error: { code: 'NOT_FOUND', message: `No API route ${method} ${url.pathname}` } },

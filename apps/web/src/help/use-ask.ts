@@ -31,6 +31,11 @@ export function useAsk() {
   itemsRef.current = items;
 
   useEffect(() => () => controller.current?.abort(), []);
+  // New question (in the panel's header) clears the exchanges; an answer still streaming stops
+  // with them, so the next question isn't ignored and no more tokens are spent on the old one.
+  useEffect(() => {
+    if (items.length === 0) controller.current?.abort();
+  }, [items.length]);
 
   const patch = useCallback(
     (id: string, change: Partial<AskItem>) =>

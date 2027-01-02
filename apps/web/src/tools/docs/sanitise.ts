@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
 
 // HTML for the Document Converter, made safe to preview and to print: DOMPurify's allow-list,
-// plus nothing that reaches out. Only data: images and #fragment links survive.
+// plus nothing that reaches out. Only data: images, #fragments and link addresses survive.
 const purify = DOMPurify(window);
 
 const FORBID_TAGS = [
@@ -34,9 +34,15 @@ const URL_ATTRS = [
   'data',
 ];
 
-const keepUrl = (attr: string, value: string) => {
+// A link's address fetches nothing while the page renders, so <a> keeps web and email addresses;
+// any other element's href (SVG <use>, <image>) would load it, so those keep only #fragments.
+const LINK_ADDRESS = /^(https?:|mailto:)/i;
+
+const keepUrl = (tag: string, attr: string, value: string) => {
   const v = value.trim();
-  if (attr === 'href' || attr === 'xlink:href') return v.startsWith('#');
+  if (attr === 'href' || attr === 'xlink:href') {
+    return v.startsWith('#') || (tag === 'a' && LINK_ADDRESS.test(v));
+  }
   return /^data:image\//i.test(v);
 };
 
@@ -62,7 +68,7 @@ purify.addHook('afterSanitizeAttributes', (node) => {
   if (!(node instanceof Element)) return;
   for (const attr of URL_ATTRS) {
     const value = node.getAttribute(attr);
-    if (value !== null && !keepUrl(attr, value)) node.removeAttribute(attr);
+    if (value !== null && !keepUrl(node.localName, attr, value)) node.removeAttribute(attr);
   }
   node.removeAttribute('srcset');
   const style = node.getAttribute('style');

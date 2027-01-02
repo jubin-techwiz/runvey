@@ -53,6 +53,15 @@ describe('buildDocument', () => {
     expect(markdownToHtml('<script>x</script>')).toBe('<p>&lt;script&gt;x&lt;/script&gt;</p>');
   });
 
+  it('a Markdown link to a web page keeps its address in the document', () => {
+    const doc = buildDocument(
+      'See [the runbook](https://example.com/runbook).',
+      'markdown',
+      'Notes',
+    );
+    expect(doc).toContain('<a href="https://example.com/runbook">the runbook</a>');
+  });
+
   it('a complete document with a print stylesheet and the title', () => {
     const doc = buildDocument('# Hi', 'markdown', 'My <notes>');
     expect(doc.startsWith('<!doctype html>')).toBe(true);

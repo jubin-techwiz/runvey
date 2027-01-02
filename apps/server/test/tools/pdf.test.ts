@@ -51,6 +51,11 @@ describe.skipIf(!hasChromium)('renderPdf', () => {
         <meta http-equiv="refresh" content="0; url=${base}/refresh">
         <META HTTP-EQUIV=Refresh CONTENT="0;URL=${base}/refresh2">
         <link rel="stylesheet" href="${base}/style.css">
+        <link rel="prefetch" href="${base}/prefetch">
+        <link rel="prerender" href="${base}/prerender">
+        <link rel="preconnect" href="${base}">
+        <link rel="dns-prefetch" href="${base}">
+        <script type="speculationrules">{"prefetch":[{"source":"list","urls":["${base}/spec-prefetch"]}],"prerender":[{"source":"list","urls":["${base}/spec-prerender"]}]}</script>
         <style>@import url("${base}/import.css");</style>
         <script src="${base}/script.js"></script>
         <script>fetch("${base}/fetch")</script>

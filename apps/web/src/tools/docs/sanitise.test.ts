@@ -19,10 +19,26 @@ describe('sanitiseHtml', () => {
     expect(sanitiseHtml(input)).toBe(output);
   });
 
-  it('remote src and href are dropped, the element kept', () => {
+  it('remote src and unsafe href are dropped, the element kept', () => {
     expect(sanitiseHtml('<img src="https://tracker.test/p.gif" alt="x">')).toBe('<img alt="x">');
-    expect(sanitiseHtml('<a href="https://example.com">site</a>')).toBe('<a>site</a>');
     expect(sanitiseHtml('<a href="javascript:alert(1)">x</a>')).toBe('<a>x</a>');
+    expect(sanitiseHtml('<a href="file:///etc/passwd">x</a>')).toBe('<a>x</a>');
+    const svg = sanitiseHtml(
+      '<svg><use href="https://evil.test/s.svg#i"></use><image href="https://evil.test/i.png"></image></svg>',
+    );
+    expect(svg).not.toContain('evil.test');
+  });
+
+  it('a link keeps its web or email address, since following a link fetches nothing while rendering', () => {
+    expect(sanitiseHtml('<a href="https://example.com/runbook">runbook</a>')).toBe(
+      '<a href="https://example.com/runbook">runbook</a>',
+    );
+    expect(sanitiseHtml('<a href="http://example.com">site</a>')).toBe(
+      '<a href="http://example.com">site</a>',
+    );
+    expect(sanitiseHtml('<a href="mailto:qa@example.com">mail</a>')).toBe(
+      '<a href="mailto:qa@example.com">mail</a>',
+    );
   });
 
   it('style @import and remote url() are removed', () => {

@@ -169,6 +169,30 @@ describe('Help mode', () => {
     expect(within(panel).queryByRole('link', { name: /Source 1/ })).toBeNull();
   });
 
+  it('New question while an answer streams stops it, and the next question is asked', async () => {
+    let first = true;
+    const { calls } = server({
+      'POST /api/ai/help/ask': () => {
+        if (!first) return { raw: ANSWER };
+        first = false;
+        return new Promise(() => {});
+      },
+    });
+    await renderApp('/');
+    const { user, panel } = await openHelpMode();
+    await user.type(
+      await within(panel).findByLabelText('Ask about Runvey'),
+      'How do I schedule?{Enter}',
+    );
+    await within(panel).findByRole('button', { name: /Stop/ });
+    await user.click(within(panel).getByRole('button', { name: 'New question' }));
+    await waitFor(() => expect(within(panel).queryByRole('button', { name: /Stop/ })).toBeNull());
+    await user.type(within(panel).getByLabelText('Ask about Runvey'), 'And alerts?{Enter}');
+    await waitFor(() => expect(askCalls(calls)).toHaveLength(2));
+    expect(askCalls(calls)[1]?.body).toMatchObject({ question: 'And alerts?', history: [] });
+    await within(panel).findByRole('link', { name: /Source 1/ });
+  });
+
   it('a source link closes the panel so the article can be read, and the answer stays', async () => {
     server();
     await renderApp('/automation');

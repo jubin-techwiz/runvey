@@ -14,7 +14,7 @@ function Body({ tool }: { tool: Tool }) {
         <DialogDescription className="min-w-0 flex-1 truncate text-sm text-muted-text">
           {tool.description}
         </DialogDescription>
-        <ToolActions onClear={clear} />
+        <ToolActions tool={tool} onClear={clear} />
       </div>
       <div className="min-h-0 overflow-y-auto px-5 py-4">{body}</div>
     </>

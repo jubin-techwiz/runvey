@@ -22,7 +22,13 @@ export type ContextOptions = {
   serviceWorkers?: 'allow' | 'block';
   // Off only for pages Runvey renders itself (the PDF tool), never for runs.
   javaScriptEnabled?: boolean;
+  // For pages Runvey renders itself: the context's traffic goes to a proxy address nothing
+  // listens on, so even loads Chromium makes outside request interception (prefetch, prerender)
+  // reach nothing.
+  noNetwork?: boolean;
 };
+
+const DEAD_PROXY = { server: 'http://127.0.0.1:9', bypass: '<-loopback>' };
 
 const WEB = /^(https?|wss?|data|blob|about):/i;
 
@@ -39,6 +45,7 @@ export async function newBrowserContext(
     javaScriptEnabled: options.javaScriptEnabled ?? true,
     ignoreHTTPSErrors: false,
     acceptDownloads: false,
+    ...(options.noNetwork ? { proxy: DEAD_PROXY } : {}),
   });
   // No file:, chrome: or other non-web schemes, for navigations and sub-resources. Addresses are
   // the proxy's job.

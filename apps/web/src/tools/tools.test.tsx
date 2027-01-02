@@ -79,6 +79,37 @@ describe('tools', () => {
     expect(router.history.location.pathname).toBe('/runs');
   });
 
+  it("Help opens the tool's own article inside the app", async () => {
+    installFakeApi({
+      'GET /api/help/articles/base64': () => ({
+        body: {
+          id: 'base64',
+          title: 'Base64 Encoder / Decoder',
+          summary: 'Encode and decode Base64.',
+          collection: 'tools',
+          type: 'reference',
+          markdown: 'Encode text.\n',
+          sections: [],
+          related: [],
+        },
+      }),
+    });
+    const { router } = await renderApp('/tools/base64');
+    const help = within(screen.getByRole('main')).getByRole('link', { name: 'Help' });
+    expect(help).toHaveAttribute('href', '/help/base64');
+    await userEvent.setup().click(help);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/help/base64'));
+  });
+
+  it('Help in the tool dialog opens the article and closes the dialog', async () => {
+    installFakeApi();
+    const { router } = await renderApp('/runs');
+    const dialog = await openFromPalette('Cron Studio');
+    await userEvent.setup().click(within(dialog).getByRole('link', { name: 'Help' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/help/cron-studio'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('an unknown tool id is not found', async () => {
     installFakeApi();
     await renderApp('/tools/nope');
