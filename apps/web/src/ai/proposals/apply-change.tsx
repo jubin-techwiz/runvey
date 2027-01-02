@@ -2,6 +2,7 @@ import {
   type AiChange,
   type Assertion,
   MAX_FALLBACKS,
+  type RunStep,
   TestCase,
   Workflow,
 } from '@runvey/contracts';
@@ -18,14 +19,35 @@ export type EditTarget = { kind: 'workflow' | 'test-case'; id: string };
 const MAX_ASSERTIONS = 50;
 const isWorkflow = (doc: Editable): doc is Workflow => 'steps' in doc;
 
+// A replacement only lands on the same kind of check it was written for; a missing one refuses
+// rather than adding a check the AI didn't mean to add.
 function withAssertion(list: Assertion[], assertion: Assertion, at: number | undefined) {
-  if (at !== undefined && at < list.length) return list.map((a, i) => (i === at ? assertion : a));
-  return list.length < MAX_ASSERTIONS ? [...list, assertion] : null;
+  if (at === undefined) return list.length < MAX_ASSERTIONS ? [...list, assertion] : null;
+  if (list[at]?.type !== assertion.type) return null;
+  return list.map((a, i) => (i === at ? assertion : a));
+}
+
+// Whether an action is still the one the run logged: the same kind, finding the same element
+// (by its selector or one of its fallbacks).
+type BrowserAction = Extract<
+  Workflow['steps'][number],
+  { type: 'browser' }
+>['browser']['actions'][number];
+
+function sameAction(action: BrowserAction, seen: RunStep | undefined, index: number): boolean {
+  const log = seen?.browser?.actions[index];
+  if (!log) return true;
+  if (log.type !== action.type) return false;
+  if (!log.selector || !('selector' in action)) return true;
+  return (
+    action.selector === log.selector || (action.fallbackSelectors ?? []).includes(log.selector)
+  );
 }
 
 // The test with one AI change made, or null when the change no longer fits it (the step is gone,
-// or isn't the kind the change is for). Pure: the caller saves the result.
-export function applyChange(change: AiChange, doc: Editable): Editable | null {
+// isn't the kind the change is for, or its action or check isn't the one the AI saw in `seen`,
+// the step as the run logged it). Pure: the caller saves the result.
+export function applyChange(change: AiChange, doc: Editable, seen?: RunStep): Editable | null {
   if (!isWorkflow(doc)) {
     if (change.kind !== 'assertion' || change.stepId !== null) return null;
     const assertions = withAssertion(doc.assertions, change.assertion, change.replaceIndex);
@@ -43,7 +65,8 @@ export function applyChange(change: AiChange, doc: Editable): Editable | null {
     const actions = step.browser.actions;
     if (change.kind === 'selector') {
       const action = actions[change.actionIndex];
-      if (!action || !('selector' in action)) return null;
+      if (!action || !('selector' in action) || !sameAction(action, seen, change.actionIndex))
+        return null;
       const old = action.selector;
       const rest = (action.fallbackSelectors ?? []).filter(
         (f) => f !== change.selector && f !== old,
@@ -70,7 +93,8 @@ export function applyChange(change: AiChange, doc: Editable): Editable | null {
       };
     } else {
       const index = change.actionIndex;
-      if (!actions[index]) return null;
+      const action = actions[index];
+      if (!action || !sameAction(action, seen, index)) return null;
       next = {
         ...step,
         browser: {
@@ -83,6 +107,16 @@ export function applyChange(change: AiChange, doc: Editable): Editable | null {
   if (!next) return null;
   const changed = next;
   return { ...doc, steps: doc.steps.map((s, i) => (i === at ? changed : s)) };
+}
+
+// The step a change is for, as the run logged it (a test case's one step has no id).
+export function loggedStep(steps: RunStep[], stepId: string | null): RunStep | undefined {
+  for (const s of steps) {
+    if (s.stepId === stepId) return s;
+    const inner = loggedStep(s.children, stepId);
+    if (inner) return inner;
+  }
+  return undefined;
 }
 
 const NO_LONGER_FITS =
@@ -101,6 +135,7 @@ export function useApplyChange(target: EditTarget | null) {
     latest: Workflow;
     base: Workflow;
     change: AiChange;
+    seen: RunStep | undefined;
     resolve: (saved: Editable | null) => void;
   } | null>(null);
 
@@ -136,10 +171,15 @@ export function useApplyChange(target: EditTarget | null) {
       ? queryClient.fetchQuery({ ...testQuery(workspaceId, target.kind, target.id), staleTime: 0 })
       : Promise.resolve(null);
 
-  const apply = async (change: AiChange, base: Editable): Promise<Editable | null> => {
+  // seen: the step as the run logged it, when the change came from a run.
+  const apply = async (
+    change: AiChange,
+    base: Editable,
+    seen?: RunStep,
+  ): Promise<Editable | null> => {
     if (!target) return null;
     setFailure(null);
-    const next = applyChange(change, base);
+    const next = applyChange(change, base, seen);
     if (!next) {
       setFailure(NO_LONGER_FITS);
       return null;
@@ -151,7 +191,9 @@ export function useApplyChange(target: EditTarget | null) {
       if (isApiError(err) && err.status === 412) {
         const latest = await api('GET', path, { schema, workspaceId }).catch(() => null);
         if (latest && isWorkflow(latest) && isWorkflow(base))
-          return await new Promise((resolve) => setConflict({ latest, base, change, resolve }));
+          return await new Promise((resolve) =>
+            setConflict({ latest, base, change, seen, resolve }),
+          );
         if (latest) {
           remember(latest);
           setFailure(TEST_CHANGED);
@@ -182,7 +224,7 @@ export function useApplyChange(target: EditTarget | null) {
         close(null);
       }}
       onOverwrite={() => {
-        const next = applyChange(conflict.change, conflict.base);
+        const next = applyChange(conflict.change, conflict.base, conflict.seen);
         if (!next) return close(null);
         setBusy(true);
         void save(next, null)

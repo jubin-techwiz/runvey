@@ -61,6 +61,7 @@ export function FixSelectorResult({
         selector: candidate.selector,
       },
       base,
+      step,
     );
     if (saved && 'version' in saved) setVersion(saved.version);
   };

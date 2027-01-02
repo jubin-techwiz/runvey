@@ -6,7 +6,7 @@ import type { AiActionData, AiActionError } from '@/ai/use-ai-action.ts';
 import { FormAlert } from '@/components/FormField.tsx';
 import { Button } from '@/ui/button.tsx';
 import { AiError, AiFooter, AiTag, AiThinking, AiWarnings } from './AiResultParts.tsx';
-import { type EditTarget, useApplyChange } from './apply-change.tsx';
+import { type EditTarget, loggedStep, useApplyChange } from './apply-change.tsx';
 
 const CAUSES: Record<ExplainProposal['category'], string> = {
   test: 'the test',
@@ -56,7 +56,7 @@ export function ExplainResult({
     const change = proposal.fixes[index]?.change;
     const base = await applier.load();
     if (!change || !base) return;
-    const result = await applier.apply(change, base);
+    const result = await applier.apply(change, base, loggedStep(run.steps, change.stepId));
     if (result) setSaved({ index, version: 'version' in result ? result.version : null });
   };
 
