@@ -6,6 +6,18 @@ import { AiCallError, type Timeouts } from './types.ts';
 export const scrub = (text: string, key: string | null): string =>
   key ? text.split(key).join(REDACTED) : text;
 
+// The most specific message in an error's cause chain: the SDKs wrap a refused connection (the
+// network guard's "private address" answer, ECONNREFUSED) in a bare "Connection error.".
+function rootMessage(err: unknown): string {
+  let message = err instanceof Error ? err.message : String(err);
+  let cur: unknown = err;
+  for (let depth = 0; depth < 5 && cur instanceof Error && cur.cause !== undefined; depth++) {
+    cur = cur.cause;
+    if (cur instanceof Error && cur.message) message = cur.message;
+  }
+  return message;
+}
+
 // One provider call's timers. The fetch it hands the SDK resets the idle timer on every byte of
 // the response (SSE pings included, which the SDKs don't surface), and aborts the call when either
 // timer runs out.
@@ -79,7 +91,6 @@ export class CallGuard {
     ) {
       return new AiCallError('ai_provider_error', scrub(err.message, key), err.status);
     }
-    const message = err instanceof Error ? err.message : String(err);
-    return new AiCallError('ai_provider_error', scrub(message, key));
+    return new AiCallError('ai_provider_error', scrub(rootMessage(err), key));
   }
 }
