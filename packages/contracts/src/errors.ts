@@ -19,6 +19,14 @@ export const ErrorCode = z.enum([
   'QUEUE_FULL',
   'UNAVAILABLE',
   'INTERNAL',
+  // AI (spec M4b §5.2): the same codes as AiErrorCode.
+  'ai_not_configured',
+  'ai_disabled',
+  'ai_quota',
+  'ai_refused',
+  'ai_provider_error',
+  'ai_bad_output',
+  'ai_timeout',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

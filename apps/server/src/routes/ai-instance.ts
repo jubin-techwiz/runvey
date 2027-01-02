@@ -1,0 +1,82 @@
+import {
+  AiProviderTestRequest,
+  CreateAiProviderRequest,
+  type OkResponse,
+  UpdateAiProviderRequest,
+  UpdateWorkspaceAiCapRequest,
+} from '@runvey/contracts';
+import { type NextFunction, type Request, type Response, Router } from 'express';
+import { toHttpError } from '../ai/errors.ts';
+import { signedIn } from '../auth/middleware.ts';
+import { notFound } from '../errors.ts';
+import { parseBody } from '../middleware/validate.ts';
+import type { WorkspaceDirectory } from '../repositories/workspace-directory.ts';
+import type { AiSettingsService } from '../services/ai-settings-service.ts';
+
+const param = (req: Request, name: string) =>
+  typeof req.params[name] === 'string' ? req.params[name] : '';
+
+// Settings → AI for instance admins (level "instance" in ROUTE_LEVELS): providers and caps.
+export function aiInstanceRouter(deps: {
+  ai: AiSettingsService;
+  directory: WorkspaceDirectory;
+}): Router {
+  const { ai } = deps;
+  const router = Router();
+  const actor = (res: Response) => signedIn(res)?.user.id;
+  const ok: OkResponse = { ok: true };
+
+  router.get('/instance/ai/providers', async (_req, res) => {
+    res.json({ providers: await ai.listProviders() });
+  });
+
+  router.post('/instance/ai/providers', async (req, res) => {
+    res
+      .status(201)
+      .json(await ai.createProvider(parseBody(CreateAiProviderRequest, req.body), actor(res)));
+  });
+
+  router.patch('/instance/ai/providers/:id', async (req, res) => {
+    res.json(
+      await ai.updateProvider(
+        param(req, 'id'),
+        parseBody(UpdateAiProviderRequest, req.body),
+        actor(res),
+      ),
+    );
+  });
+
+  router.delete('/instance/ai/providers/:id', async (req, res) => {
+    await ai.deleteProvider(param(req, 'id'), actor(res));
+    res.json(ok);
+  });
+
+  router.post('/instance/ai/providers/:id/test', async (req, res) => {
+    const { prompt } = parseBody(AiProviderTestRequest, req.body);
+    res.json(await ai.testMessage(param(req, 'id'), prompt));
+  });
+
+  router.get('/instance/ai/providers/:id/models', async (req, res) => {
+    res.json({ models: await ai.listModels(param(req, 'id')) });
+  });
+
+  const workspace = async (req: Request) => {
+    const id = param(req, 'workspaceId');
+    if (!(await deps.directory.findById(id))) throw notFound("This workspace doesn't exist.");
+    return id;
+  };
+
+  router.get('/instance/ai/workspaces/:workspaceId', async (req, res) => {
+    res.json(await ai.workspaceSettings(await workspace(req)));
+  });
+
+  router.patch('/instance/ai/workspaces/:workspaceId', async (req, res) => {
+    const { monthlyTokenCap } = parseBody(UpdateWorkspaceAiCapRequest, req.body);
+    res.json(await ai.setCap(await workspace(req), monthlyTokenCap));
+  });
+
+  router.use((err: unknown, _req: Request, _res: Response, next: NextFunction) => {
+    next(toHttpError(err));
+  });
+  return router;
+}
