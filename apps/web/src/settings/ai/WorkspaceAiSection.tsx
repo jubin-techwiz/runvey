@@ -28,6 +28,8 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   'generate-tests': 'Generate tests',
   'suggest-assertions': 'Suggest assertions',
   'provider-test': 'Test message',
+  'help-ask': 'Ask AI (help)',
+  'content-rewrite': 'Content Rewriter',
 };
 
 const CAP_MAX = 2_000_000_000;
