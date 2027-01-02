@@ -118,7 +118,12 @@ export default function DocumentTool(_: ToolProps) {
         >
           Download HTML
         </Button>
-        <Button disabled={busy || !source.trim()} onClick={() => void pdf()}>
+        {/* Busy, the button stays focusable (aria-disabled): disabling it would drop focus. */}
+        <Button
+          disabled={!source.trim()}
+          aria-disabled={busy || undefined}
+          onClick={() => (busy ? undefined : void pdf())}
+        >
           {busy ? 'Making the PDF…' : 'Download PDF'}
         </Button>
       </div>

@@ -64,6 +64,34 @@ describe('Content Rewriter', () => {
     expect(calls[0]?.headers.get('x-runvey-workspace')).toBe(TEAM_WORKSPACE.id);
   });
 
+  it('while rewriting, the button keeps focus and ignores more clicks', async () => {
+    preferTeamWorkspace();
+    let release: () => void = () => {};
+    let posts = 0;
+    installFakeApi({
+      'GET /api/workspaces': () => ({ body: { workspaces: [TEAM_WORKSPACE] } }),
+      'GET /api/ai/status': () => ({ body: OK_STATUS }),
+      'POST /api/ai/tools/rewrite': () => {
+        posts++;
+        return new Promise((resolve) => {
+          release = () => resolve({ body: { text: 'Hello.' } });
+        });
+      },
+    });
+    await renderApp('/tools/content-rewriter');
+    await paste('Text', 'hi');
+    const u = userEvent.setup();
+    await u.click(await within(main()).findByRole('button', { name: 'Rewrite' }));
+    const busy = await within(main()).findByRole('button', { name: 'Rewriting…' });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    expect(busy).toHaveFocus();
+    await u.click(busy);
+    expect(posts).toBe(1);
+    release();
+    expect(await within(main()).findByRole('button', { name: 'Rewrite' })).toHaveFocus();
+  });
+
   it('says why when AI is off', async () => {
     installFakeApi();
     await renderApp('/tools/content-rewriter');
@@ -99,6 +127,33 @@ describe('Document Converter', () => {
         "To make the PDF, the document is sent to this Runvey server. It isn't kept.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it('while the PDF is made, its button keeps focus and ignores more clicks', async () => {
+    let release: () => void = () => {};
+    let posts = 0;
+    installFakeApi({
+      'POST /api/tools/pdf': () => {
+        posts++;
+        return new Promise((resolve) => {
+          release = () => resolve({ raw: new Blob(['%PDF-1.7']), contentType: 'application/pdf' });
+        });
+      },
+    });
+    await renderApp('/tools/document-converter');
+    await paste('Source', '# Hello');
+    const u = userEvent.setup();
+    await u.click(within(main()).getByRole('button', { name: 'Download PDF' }));
+    const busy = await within(main()).findByRole('button', { name: 'Making the PDF…' });
+    // Disabling the focused button would drop focus to the page, where Escape and Tab lose
+    // their place; it stays focusable and says it is busy instead.
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    expect(busy).toHaveFocus();
+    await u.click(busy);
+    expect(posts).toBe(1);
+    release();
+    expect(await within(main()).findByRole('button', { name: 'Download PDF' })).toHaveFocus();
   });
 
   it('503 shows the message and HTML export still works', async () => {

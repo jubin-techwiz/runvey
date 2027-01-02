@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// The Content Rewriter's answer in e2e runs.
+export const REWRITTEN = 'Thanks for trying Runvey. The test provider rewrote this text.';
+
 // What the fake AI provider answers in e2e runs (RUNVEY_AI_FAKE=1, RUNVEY_AI_FAKE_SCRIPT). No
 // run ever reaches a real provider. The M4b journey sets these failures up so the answers fit:
 // a test of GET /pets that expects 201, and the Sign in click of the recorded sign-in pointed at
@@ -28,6 +31,10 @@ export const AI_ANSWERS = {
       { selector: '[data-test="sign-in"]', reason: 'Its test attribute.' },
     ],
   },
+  // M4c: Ask AI cites the first section search found (the schedules article for the journey's
+  // question); the Content Rewriter returns fixed text.
+  'help-ask': 'Open **Automation** and choose **New schedule** [1].',
+  'content-rewrite': REWRITTEN,
 } as const;
 
 export const FIXED_SUMMARY = 'but the test expects 201.';

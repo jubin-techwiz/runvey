@@ -48,5 +48,23 @@ export function useOpenTool(): (id: string, seed?: unknown) => void {
 
 export function useCloseTool(): () => void {
   const router = useRouter();
-  return useCallback(() => router.history.back(), [router]);
+  return useCallback(() => {
+    const open = router.history.location;
+    router.history.back();
+    // Chromium ignores the first history.back() after the page starts a download (an <a download>
+    // click counts as a navigation). If the dialog's entry is still current, replace it with the
+    // page under the dialog, so Close and Escape always work.
+    window.setTimeout(() => {
+      if (router.history.location !== open) return;
+      const page = router.state.location;
+      void router.navigate({
+        to: page.pathname,
+        search: page.search,
+        hash: page.hash,
+        replace: true,
+      } as never);
+    }, CLOSE_FALLBACK_MS);
+  }, [router]);
 }
+
+const CLOSE_FALLBACK_MS = 250;

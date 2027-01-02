@@ -54,7 +54,7 @@ export function HelpHits({
 }) {
   const search = useHelpSearch(query);
   if (search.isPending || search.q !== query.trim())
-    return <Skeleton className="mx-2 h-16" aria-label="Searching help" />;
+    return <Skeleton className="mx-2 h-16" role="status" aria-label="Searching help" />;
   if (search.isError)
     return <p className="px-2 text-sm text-danger">Couldn't search help. Try again.</p>;
   const hits = search.data.hits;

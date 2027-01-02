@@ -94,7 +94,12 @@ export default function RewriteTool(_: ToolProps) {
             </NativeSelect>
           </FormField>
         </div>
-        <Button onClick={() => void rewrite()} disabled={busy || !text.trim() || tooLong}>
+        {/* Busy, the button stays focusable (aria-disabled): disabling it would drop focus. */}
+        <Button
+          onClick={() => (busy ? undefined : void rewrite())}
+          disabled={!text.trim() || tooLong}
+          aria-disabled={busy || undefined}
+        >
           {busy ? 'Rewriting…' : 'Rewrite'}
         </Button>
       </div>

@@ -64,6 +64,21 @@ describe('tools', () => {
     await waitFor(() => expect(router.history.location.pathname).toBe('/runs'));
   });
 
+  it('closes even when the browser ignores going back, as Chromium does after a download', async () => {
+    installFakeApi();
+    const { router } = await renderApp('/runs');
+    await openFromPalette('Base64 Encoder / Decoder');
+    const back = router.history.back.bind(router.history);
+    let ignored = false;
+    router.history.back = () => {
+      if (ignored) back();
+      ignored = true;
+    };
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(router.history.location.pathname).toBe('/runs');
+  });
+
   it('an unknown tool id is not found', async () => {
     installFakeApi();
     await renderApp('/tools/nope');

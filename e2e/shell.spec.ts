@@ -37,9 +37,10 @@ test('command palette by keyboard', async ({ page }, testInfo) => {
 
 test('deep link reload', async ({ page }) => {
   await page.goto('/tools/diff-studio');
-  await expect(page.getByRole('heading', { name: 'Diff Studio is coming soon' })).toBeVisible();
+  const heading = page.getByRole('heading', { level: 1, name: 'Diff Studio' });
+  await expect(heading).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Diff Studio is coming soon' })).toBeVisible();
+  await expect(heading).toBeVisible();
 });
 
 test('api 404 is json', async ({ request }) => {

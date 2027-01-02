@@ -169,6 +169,21 @@ describe('Help mode', () => {
     expect(within(panel).queryByRole('link', { name: /Source 1/ })).toBeNull();
   });
 
+  it('a source link closes the panel so the article can be read, and the answer stays', async () => {
+    server();
+    await renderApp('/automation');
+    const { user, panel } = await openHelpMode();
+    await user.type(
+      await within(panel).findByLabelText('Ask about Runvey'),
+      'How do I schedule?{Enter}',
+    );
+    await user.click(await within(panel).findByRole('link', { name: /Source 1/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'AI assistant' })).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'AI assistant' }));
+    const again = await screen.findByRole('dialog', { name: 'AI assistant' });
+    expect(within(again).getByText('How do I schedule?')).toBeInTheDocument();
+  });
+
   it('Ask AI in the Help sheet opens Help mode with the typed question', async () => {
     const { calls } = server();
     await renderApp('/');

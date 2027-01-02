@@ -176,7 +176,11 @@ export default function DiffTool({ seed }: ToolProps) {
             {s.rightLabel ? <span className="ml-1.5">{s.rightLabel}</span> : null}
           </p>
         </div>
-        <Suspense fallback={<Skeleton className="h-[26rem]" aria-label="Loading the editor" />}>
+        <Suspense
+          fallback={
+            <Skeleton className="h-[26rem]" role="status" aria-label="Loading the editor" />
+          }
+        >
           <DiffEditor
             original={left}
             modified={right}

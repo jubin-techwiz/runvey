@@ -16,11 +16,20 @@ export const ASK_FOOTER = "Answers come only from Runvey's help articles. Nothin
 
 type Row = { id: string; role: 'user' | 'assistant'; content: string; item: AskItem };
 
+// Links to help articles close the panel: it is modal, so the article would stay hidden under it.
+// The conversation is kept, so reopening the panel shows it again.
+function useClosePanel(): () => void {
+  const { setOpen } = useAiPanel();
+  return () => setOpen(false);
+}
+
 function Citation({ c }: { c: AskItem['citations'][number] }) {
+  const close = useClosePanel();
   return (
     <Link
       to={`/help/${c.articleId}` as never}
       {...(c.anchor ? { hash: c.anchor } : {})}
+      onClick={close}
       aria-label={`Source ${c.n}: ${c.title}`}
       className="text-primary no-underline"
     >
@@ -31,6 +40,7 @@ function Citation({ c }: { c: AskItem['citations'][number] }) {
 
 function Answer({ item }: { item: AskItem }) {
   const sourcesId = useId();
+  const close = useClosePanel();
   const byN = new Map(item.citations.map((c) => [c.n, c]));
   return (
     <div className="grid gap-2">
@@ -46,6 +56,7 @@ function Answer({ item }: { item: AskItem }) {
                   key={a.id}
                   to="/help/$articleId"
                   params={{ articleId: a.id }}
+                  onClick={close}
                   className="grid gap-0.5 rounded-md border px-3 py-2 hover:bg-surface-hover"
                 >
                   <span className="font-medium text-primary">{a.title}</span>
@@ -88,6 +99,7 @@ function Answer({ item }: { item: AskItem }) {
               key={c.n}
               to={`/help/${c.articleId}` as never}
               {...(c.anchor ? { hash: c.anchor } : {})}
+              onClick={close}
               className="flex gap-2 rounded-md px-1 py-0.5 hover:bg-surface-hover"
             >
               <span className="text-muted-text">[{c.n}]</span>

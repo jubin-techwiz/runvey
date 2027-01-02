@@ -21,7 +21,9 @@ export function useToolBody(tool: Tool, seed: unknown) {
   const [first, setFirst] = useState(true);
   const Component = toolComponent(tool);
   const body = (
-    <Suspense fallback={<Skeleton className="h-48" aria-label={`Loading ${tool.name}`} />}>
+    <Suspense
+      fallback={<Skeleton className="h-48" role="status" aria-label={`Loading ${tool.name}`} />}
+    >
       <Component key={round} name={tool.name} {...(first && seed !== undefined ? { seed } : {})} />
     </Suspense>
   );
