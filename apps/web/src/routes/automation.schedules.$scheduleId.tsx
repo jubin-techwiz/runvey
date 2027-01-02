@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { getCurrentWorkspace } from '@/api/client.ts';
 import { scheduleQuery, useCurrentWorkspaceId } from '@/api/queries.ts';
+import { usePageSubject } from '@/app-shell/ai-panel-state.tsx';
 import { ScheduleDetail } from '@/automation/schedules/ScheduleDetail.tsx';
 import { ScheduleFormPage } from '@/automation/schedules/SchedulePage.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
@@ -22,6 +23,7 @@ function ScheduleRoute() {
   const { data, isPending, isError, refetch } = useQuery(
     scheduleQuery(useCurrentWorkspaceId(), scheduleId),
   );
+  usePageSubject(data ? { kind: 'schedule', id: data.id, label: data.name } : null);
   if (isPending) return <PageSkeleton />;
   if (isError)
     return (

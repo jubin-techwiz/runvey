@@ -4,7 +4,8 @@ import { vi } from 'vitest';
 // Unlisted calls answer 404 with an error envelope, like the real API.
 
 export type FakeCall = { method: string; path: string; headers: Headers; body: unknown };
-type Reply = { status?: number; body?: unknown };
+// raw: a body sent as it is (an event stream), with its content type.
+type Reply = { status?: number; body?: unknown; raw?: BodyInit; contentType?: string };
 export type FakeHandler = (call: FakeCall) => Reply | Promise<Reply>;
 
 export const SIGNED_IN_USER = {
@@ -54,6 +55,8 @@ export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
   'POST /api/home/seen': () => ({ body: { ok: true } }),
   'GET /api/schedules': () => ({ body: { schedules: [] } }),
   'GET /api/alert-channels': () => ({ body: { channels: [], emailAvailable: false } }),
+  // A fresh instance: no AI provider yet.
+  'GET /api/ai/status': () => ({ body: { available: false, reason: 'not_configured' } }),
   // Any environment's check (see ENVIRONMENT_CHECK): nothing missing.
   'GET /api/environments/:id/check': () => ({ body: { gaps: [] } }),
 };
@@ -85,6 +88,11 @@ export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {
           status: 404,
           body: { error: { code: 'NOT_FOUND', message: `No API route ${method} ${url.pathname}` } },
         };
+    if (reply.raw !== undefined)
+      return new Response(reply.raw, {
+        status: reply.status ?? 200,
+        headers: { 'content-type': reply.contentType ?? 'text/event-stream' },
+      });
     return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
       status: reply.status ?? 200,
       headers: { 'content-type': 'application/json' },

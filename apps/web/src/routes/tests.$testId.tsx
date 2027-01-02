@@ -4,6 +4,7 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { ChevronRight, FileQuestion } from 'lucide-react';
 import { isApiError } from '@/api/client.ts';
 import { testQuery, useCurrentWorkspaceId } from '@/api/queries.ts';
+import { usePageSubject } from '@/app-shell/ai-panel-state.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
@@ -27,6 +28,9 @@ export const Route = createFileRoute('/tests/$testId')({
   component: TestPage,
 });
 
+// The ✦ panel's name for each kind of test.
+const SUBJECT_KIND = { 'test-case': 'test', workflow: 'workflow', suite: 'suite' } as const;
+
 function TestPage() {
   const { testId } = Route.useParams();
   const { kind, view } = Route.useSearch();
@@ -34,6 +38,9 @@ function TestPage() {
   const workspaceId = useCurrentWorkspaceId();
   const test = useQuery(testQuery(workspaceId, kind, testId));
   useDocumentTitle(test.data?.name ?? kindLabel(kind));
+  usePageSubject(
+    test.data ? { kind: SUBJECT_KIND[kind], id: test.data.id, label: test.data.name } : null,
+  );
 
   if (test.isPending) return <Skeleton className="mx-6 my-5 h-48" />;
   if (test.isError) {

@@ -15,6 +15,7 @@ import {
 import { useId, useState } from 'react';
 import { api } from '@/api/client.ts';
 import { testQuery, useCurrentWorkspace, useEnvironments } from '@/api/queries.ts';
+import { usePageSubject } from '@/app-shell/ai-panel-state.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
@@ -91,6 +92,7 @@ export function RunDetail({ run: stored }: { run: Run }) {
   const summary = stream.run ?? stored;
   const run: Run = { ...stored, ...summary };
   useDocumentTitle(`${run.refName} #${run.runNumber}`);
+  usePageSubject({ kind: 'run', id: run.id, label: `Run #${run.runNumber} · ${run.refName}` });
 
   const items = timelineOf(stored.steps, live ? stream : null);
   const [picked, setPicked] = useState<string | null>(null);
