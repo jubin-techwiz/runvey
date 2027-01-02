@@ -10,8 +10,8 @@ const tokens = (n: number) =>
 const dollars = (n: number) =>
   `$${n >= 0.01 || n === 0 ? Number(n.toFixed(2)) : Number(n.toFixed(4))}`;
 
-// "1M context · 128K out · Text, image · $5 in · $25 out per 1M tokens"; only what the
-// provider reports.
+// "1M context · 128K out · Text, image · Structured output · $5 in · $25 out per 1M tokens";
+// only what the provider reports.
 export function describeModel(m: AiModelInfo): string {
   const inputs = m.inputs.join(', ');
   const price =
@@ -26,6 +26,11 @@ export function describeModel(m: AiModelInfo): string {
     m.contextWindow ? `${tokens(m.contextWindow)} context` : null,
     m.maxOutput ? `${tokens(m.maxOutput)} out` : null,
     inputs ? inputs.charAt(0).toUpperCase() + inputs.slice(1) : null,
+    m.structuredOutput === true
+      ? 'Structured output'
+      : m.structuredOutput === false
+        ? 'No structured output'
+        : null,
     m.details,
     price,
   ].filter(Boolean);
@@ -47,17 +52,21 @@ export function ModelPicker({
   const name = useId();
   const filterId = useId();
   const [filter, setFilter] = useState('');
+  // Embedding, image and audio models can't answer; a model of unknown kind is offered.
+  const chat = useMemo(() => models.filter((m) => m.kind === null || m.kind === 'chat'), [models]);
+  const hidden = models.length - chat.length;
   const matching = useMemo(() => {
     const q = filter.trim().toLowerCase();
     return q
-      ? models.filter((m) => m.id.toLowerCase().includes(q) || m.name?.toLowerCase().includes(q))
-      : models;
-  }, [models, filter]);
+      ? chat.filter((m) => m.id.toLowerCase().includes(q) || m.name?.toLowerCase().includes(q))
+      : chat;
+  }, [chat, filter]);
 
-  if (models.length === 0)
+  if (chat.length === 0)
     return (
       <p className="text-sm text-muted-text">
-        {providerLabel} lists no models. Type the model's id in Model.
+        {providerLabel} lists no {models.length ? 'models that can chat' : 'models'}. Type the
+        model's id in Model.
       </p>
     );
   return (
@@ -101,6 +110,13 @@ export function ModelPicker({
           <p className="p-2 text-sm text-muted-text">No model matches "{filter.trim()}".</p>
         ) : null}
       </div>
+      {hidden > 0 ? (
+        <p className="text-xs text-muted-text">
+          {hidden === 1
+            ? "1 model that can't chat is hidden."
+            : `${hidden} models that can't chat are hidden.`}
+        </p>
+      ) : null}
       {matching.length > SHOWN ? (
         <p className="text-xs text-muted-text">
           Showing {SHOWN} of {matching.length}. Type to narrow the list.

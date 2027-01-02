@@ -109,6 +109,10 @@ describe('settings → AI', () => {
     expect(
       within(form).getByText('In Docker, use http://host.docker.internal:11434/v1'),
     ).toBeInTheDocument();
+    // Ollama cuts long prompts to its context setting.
+    expect(within(form).getByText(/OLLAMA_CONTEXT_LENGTH/)).toHaveTextContent(
+      'Ollama cuts prompts longer than its context length. Set OLLAMA_CONTEXT_LENGTH to 16384 or more on the Ollama server for AI actions.',
+    );
     await user.clear(within(form).getByLabelText('Name'));
     await user.type(within(form).getByLabelText('Name'), 'Local Ollama');
     await user.type(within(form).getByLabelText('Model'), 'qwen3:14b');
@@ -141,6 +145,8 @@ describe('settings → AI', () => {
                 price: { inputPerMTok: 5, outputPerMTok: 25 },
                 inputs: ['text', 'image'],
                 details: null,
+                kind: 'chat',
+                structuredOutput: true,
               },
               {
                 id: 'meta-llama/llama-4:free',
@@ -150,6 +156,19 @@ describe('settings → AI', () => {
                 price: 'free',
                 inputs: ['text'],
                 details: null,
+                kind: 'chat',
+                structuredOutput: false,
+              },
+              {
+                id: 'openai/text-embedding-3-small',
+                name: 'Text Embedding 3 Small',
+                contextWindow: 8192,
+                maxOutput: null,
+                price: { inputPerMTok: 0.02, outputPerMTok: 0 },
+                inputs: ['text'],
+                details: null,
+                kind: 'embedding',
+                structuredOutput: null,
               },
             ],
           },
@@ -167,13 +186,17 @@ describe('settings → AI', () => {
     await user.type(within(form).getByLabelText('API key'), key);
     await user.click(within(form).getByRole('button', { name: 'Load models' }));
     const picker = await within(form).findByRole('group', { name: 'Models from OpenRouter' });
+    // Only models that can chat are offered.
     expect(within(picker).getAllByRole('radio')).toHaveLength(2);
+    expect(within(picker).getByText("1 model that can't chat is hidden.")).toBeInTheDocument();
     expect(
       within(picker).getByText(
-        '1M context · 128K out · Text, image · $5 in · $25 out per 1M tokens',
+        '1M context · 128K out · Text, image · Structured output · $5 in · $25 out per 1M tokens',
       ),
     ).toBeInTheDocument();
-    expect(within(picker).getByText('128K context · Text · Free')).toBeInTheDocument();
+    expect(
+      within(picker).getByText('128K context · Text · No structured output · Free'),
+    ).toBeInTheDocument();
     await user.type(within(form).getByLabelText('Filter models'), 'llama');
     expect(within(picker).getAllByRole('radio')).toHaveLength(1);
     await user.click(within(picker).getByRole('radio', { name: /Llama 4/ }));

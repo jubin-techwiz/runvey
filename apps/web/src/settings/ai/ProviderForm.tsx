@@ -41,6 +41,8 @@ const PRESET_ORDER: AiPreset[] = [
   'custom',
 ];
 const DOCKER_HINT = 'In Docker, use http://host.docker.internal:11434/v1';
+const OLLAMA_CONTEXT =
+  'Ollama cuts prompts longer than its context length. Set OLLAMA_CONTEXT_LENGTH to 16384 or more on the Ollama server for AI actions.';
 const defaultModel = (p: AiPreset) => (p === 'anthropic' ? DEFAULT_ANTHROPIC_MODEL : '');
 
 type Field = 'label' | 'baseUrl' | 'apiKey' | 'model';
@@ -277,6 +279,7 @@ export function ProviderForm({
           />
         </FormField>
         <div className="grid gap-3 sm:col-span-2">
+          {preset === 'ollama' ? <p className="text-xs text-muted-text">{OLLAMA_CONTEXT}</p> : null}
           <div className="flex items-end gap-2">
             <div className="min-w-0 flex-1">
               <FormField label="Model" error={errors.model}>

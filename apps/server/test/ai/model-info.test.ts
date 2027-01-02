@@ -24,6 +24,8 @@ describe('model details from each provider', () => {
       price: { inputPerMTok: 5, outputPerMTok: 25 },
       inputs: ['text', 'image'],
       details: null,
+      kind: null,
+      structuredOutput: null,
     });
   });
 
@@ -41,6 +43,8 @@ describe('model details from each provider', () => {
       price: null,
       inputs: [],
       details: null,
+      kind: null,
+      structuredOutput: null,
     });
   });
 
@@ -55,6 +59,8 @@ describe('model details from each provider', () => {
       price: 'free',
       contextWindow: 40_960,
       details: '14.8B · Q4_K_M',
+      kind: null,
+      structuredOutput: null,
     });
   });
 
@@ -71,6 +77,8 @@ describe('model details from each provider', () => {
       price: null,
       contextWindow: 131_072,
       details: '116.8B · MXFP4 · Runs on ollama.com',
+      kind: null,
+      structuredOutput: null,
     });
   });
 
@@ -91,6 +99,54 @@ describe('model details from each provider', () => {
       price: 'paid',
       inputs: ['text', 'image'],
       details: null,
+      kind: 'chat',
+      structuredOutput: null,
     });
+  });
+
+  it('the kind of model and structured-output support, where the provider says', () => {
+    const openrouter = fromOpenAiModel({
+      id: 'openai/gpt-5.5',
+      architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+      supported_parameters: ['max_tokens', 'structured_outputs', 'response_format'],
+    });
+    expect(openrouter).toMatchObject({ kind: 'chat', structuredOutput: true });
+    const noSchema = fromOpenAiModel({
+      id: 'some/model',
+      architecture: { output_modalities: ['text'] },
+      supported_parameters: ['max_tokens', 'temperature'],
+    });
+    expect(noSchema).toMatchObject({ kind: 'chat', structuredOutput: false });
+    expect(
+      fromOpenAiModel({ id: 'img/model', architecture: { output_modalities: ['image'] } }),
+    ).toMatchObject({ kind: 'image' });
+    // A plain list gives the id alone: the kind comes from well-known names.
+    expect(fromOpenAiModel({ id: 'text-embedding-3-small' })).toMatchObject({
+      kind: 'embedding',
+      structuredOutput: null,
+    });
+    expect(fromOpenAiModel({ id: 'whisper-1' }).kind).toBe('audio');
+    expect(fromOpenAiModel({ id: 'gpt-image-1' }).kind).toBe('image');
+    expect(fromOpenAiModel({ id: 'gpt-x' }).kind).toBeNull();
+  });
+
+  it('Ollama: capabilities give the kind and image input', () => {
+    const base = fromOpenAiModel({ id: 'nomic-embed-text' });
+    expect(withOllamaDetails(base, {}, null, ['embedding']).kind).toBe('embedding');
+    const vision = withOllamaDetails(fromOpenAiModel({ id: 'gemma3' }), {}, null, [
+      'completion',
+      'vision',
+    ]);
+    expect(vision).toMatchObject({ kind: 'chat', inputs: ['text', 'image'] });
+  });
+
+  it('Anthropic: every model chats; structured output from its capabilities', () => {
+    expect(
+      fromAnthropicModel({
+        id: 'claude-opus-5-5',
+        capabilities: { structured_outputs: { supported: true } },
+      }),
+    ).toMatchObject({ kind: 'chat', structuredOutput: true });
+    expect(fromAnthropicModel({ id: 'claude-old' })).toMatchObject({ structuredOutput: null });
   });
 });

@@ -163,6 +163,10 @@ export const AiModelInfo = z
     inputs: z.array(z.enum(['text', 'image', 'audio', 'video', 'file'])),
     // Size and quantization for local models, like "14.8B · Q4_K_M".
     details: z.string().nullable(),
+    // What it makes: only a chat model can answer Runvey's AI. Null when the provider doesn't say.
+    kind: z.enum(['chat', 'embedding', 'image', 'audio', 'other']).nullable(),
+    // Whether it can be held to a JSON Schema; null when the provider doesn't say.
+    structuredOutput: z.boolean().nullable(),
   })
   .meta({ id: 'AiModelInfo' });
 export type AiModelInfo = z.infer<typeof AiModelInfo>;

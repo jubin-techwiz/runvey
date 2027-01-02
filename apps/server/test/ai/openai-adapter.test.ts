@@ -174,6 +174,8 @@ describe('OpenAI-compatible adapter', () => {
         price: 'free',
         inputs: [],
         details: '14.8B · Q4_K_M',
+        kind: null,
+        structuredOutput: null,
       },
     ]);
   });

@@ -150,6 +150,8 @@ export class FakeProvider implements AiProviderClient {
         price: 'free',
         inputs: ['text'],
         details: 'Scripted answers, no network',
+        kind: 'chat',
+        structuredOutput: true,
       },
     ];
   }

@@ -16,7 +16,7 @@ AI is off until an instance admin adds a provider. This page is for that admin.
 
 **Settings → AI → Add provider.** Pick a preset, check the base URL, type the key if the provider needs one, then:
 
-1. **Load models** lists the provider's models. Each model shows what the provider reports: its context window, output limit, what it takes in (text, images), and its price per million tokens, or Free. Filter the list and pick a model, or type any model id in **Model**. Loading models costs nothing.
+1. **Load models** lists the provider's models. Each model shows what the provider reports: its context window, output limit, what it takes in (text, images), whether it supports structured output (answers held to a JSON Schema), and its price per million tokens, or Free. Models that can't chat (embedding, image and audio models) are hidden. Filter the list and pick a model, or type any model id in **Model**. Loading models costs nothing.
 2. **Test connection** sends one short message and shows the reply time and tokens. A paid provider bills those few tokens.
 3. **Save provider.** The first provider becomes the default, which every workspace uses.
 
@@ -43,6 +43,8 @@ The default model for Anthropic is `claude-opus-5-5`. Pick a smaller model, such
 ### Ollama in Docker
 
 When Runvey runs in Docker and Ollama runs on the host, `localhost` inside the container is the container itself. Use `http://host.docker.internal:11434/v1` as the base URL. On Linux, start Runvey's container with `--add-host=host.docker.internal:host-gateway`.
+
+Ollama cuts a prompt longer than its context length without an error, and the answer then misses part of the test. Set `OLLAMA_CONTEXT_LENGTH` to 16384 or more on the Ollama server for AI actions.
 
 Provider traffic obeys the same outbound policy as test requests (see [ADR-0007](adr/0007-outbound-network-policy.md)). Private addresses are allowed by default; if you set `RUNVEY_BLOCK_PRIVATE_NETWORKS=true`, add the Ollama host to `RUNVEY_ALLOWED_PRIVATE_HOSTS`.
 
