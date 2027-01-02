@@ -494,3 +494,95 @@ describe('environment settings for each API, web apps and Duplicate', () => {
     expect(within(form).getByLabelText('Name')).not.toHaveAttribute('readonly');
   });
 });
+
+describe('where each API and web app points', () => {
+  const NO_URL_SOURCE = { ...ORDERS_SOURCE, id: 's9', name: 'Payments', detectedBaseUrl: null };
+  const QA = {
+    ...STAGING,
+    id: 'e-qa',
+    name: 'QA',
+    baseUrl: '',
+    apis: [
+      {
+        sourceId: 's1',
+        sourceName: 'Orders service',
+        baseUrl: 'https://orders.qa.example.com/v1',
+        defaultHeaders: {},
+        variables: [],
+      },
+    ],
+    webApps: [{ name: 'shop', url: 'https://qa.shop.example.com' }],
+  };
+  const grid = () =>
+    installFakeApi({
+      'GET /api/environments': () => ({ body: { environments: [QA, STAGING, LIVE] } }),
+      'GET /api/sources': () => ({ body: { sources: [ORDERS_SOURCE, NO_URL_SOURCE] } }),
+    });
+  const cellsOf = (el: HTMLElement) =>
+    within(el)
+      .getAllByRole('link')
+      .map((a) => a.textContent?.trim());
+
+  it('a row per API and web app, a column per environment', async () => {
+    grid();
+    await renderApp('/settings/environments');
+    const table = await screen.findByRole('table', { name: 'Where each API and web app points' });
+    const heads = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent);
+    expect(heads).toEqual(['API or web app', 'QA', 'Staging', 'LiveProduction']);
+    const rows = within(table)
+      .getAllByRole('rowheader')
+      .map((h) => h.textContent);
+    expect(rows).toEqual(['Orders serviceAPI', 'PaymentsAPI', 'shopWeb app']);
+    expect(cellsOf(table)).toEqual([
+      'orders.qa.example.com',
+      'Uses fallback',
+      'Uses fallback',
+      'Not set',
+      'Uses fallback',
+      'Uses fallback',
+      'qa.shop.example.com',
+      'Not set',
+      'Not set',
+    ]);
+  });
+
+  it('an API with no row and no fallback uses its own URL', async () => {
+    installFakeApi({
+      'GET /api/environments': () => ({ body: { environments: [{ ...STAGING, baseUrl: '' }] } }),
+      'GET /api/sources': () => ({ body: { sources: [ORDERS_SOURCE] } }),
+    });
+    await renderApp('/settings/environments');
+    const table = await screen.findByRole('table', { name: 'Where each API and web app points' });
+    expect(cellsOf(table)).toEqual(['Uses its own URL']);
+  });
+
+  it("each cell opens that environment's settings", async () => {
+    grid();
+    await renderApp('/settings/environments');
+    const table = await screen.findByRole('table', { name: 'Where each API and web app points' });
+    const cell = within(table).getByRole('link', { name: /Orders service in QA/ });
+    expect(cell).toHaveAttribute('href', expect.stringContaining('env=e-qa'));
+    expect(within(table).getByRole('link', { name: /shop in Staging: Not set/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('env=e1'),
+    );
+  });
+
+  it('narrow screens get the same cells as a list per API', async () => {
+    grid();
+    await renderApp('/settings/environments');
+    const table = await screen.findByRole('table', { name: 'Where each API and web app points' });
+    const list = screen.getByRole('list', { name: 'Environments by API' });
+    expect(cellsOf(list)).toEqual(cellsOf(table));
+    expect(within(list).getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('no grid without environments', async () => {
+    installFakeApi({});
+    await renderApp('/settings/environments');
+    expect(await screen.findByText('No environments yet')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Where each API and web app points' })).toBeNull();
+  });
+});

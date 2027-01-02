@@ -7,6 +7,7 @@ import { formErrorMessage } from '@/auth/form-errors.ts';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
 import { EnvironmentForm } from '@/environments/EnvironmentForm.tsx';
+import { EnvironmentGrid } from '@/environments/EnvironmentGrid.tsx';
 import { ProductionChip } from '@/environments/ProductionBadge.tsx';
 import { cn } from '@/lib/utils.ts';
 import { canManageWorkspace } from '@/settings/permissions.ts';
@@ -70,61 +71,66 @@ function EnvironmentsPage() {
     );
   else
     body = (
-      <div className="flex flex-wrap items-start gap-5">
-        <ul
-          aria-label="Environments"
-          className="flex w-full flex-col gap-0.5 rounded-lg border border-border p-1.5 sm:w-52 sm:shrink-0"
-        >
-          {list.map((e) => {
-            const current = !creating && e.id === selected?.id;
-            return (
-              <li key={e.id}>
-                <Link
-                  to="/settings/environments"
-                  search={{ env: e.id }}
-                  aria-current={current ? 'true' : undefined}
-                  className={cn(
-                    'flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-muted-text hover:bg-surface-hover hover:text-text',
-                    current && 'bg-surface-hover font-semibold text-text',
-                  )}
+      <div className="grid gap-6">
+        {list.length > 0 ? (
+          <EnvironmentGrid environments={list} sources={sources.data?.sources ?? []} />
+        ) : null}
+        <div className="flex flex-wrap items-start gap-5">
+          <ul
+            aria-label="Environments"
+            className="flex w-full flex-col gap-0.5 rounded-lg border border-border p-1.5 sm:w-52 sm:shrink-0"
+          >
+            {list.map((e) => {
+              const current = !creating && e.id === selected?.id;
+              return (
+                <li key={e.id}>
+                  <Link
+                    to="/settings/environments"
+                    search={{ env: e.id }}
+                    aria-current={current ? 'true' : undefined}
+                    className={cn(
+                      'flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-muted-text hover:bg-surface-hover hover:text-text',
+                      current && 'bg-surface-hover font-semibold text-text',
+                    )}
+                  >
+                    <span className="truncate">{e.name}</span>
+                    {e.protected ? (
+                      <ProductionChip />
+                    ) : (
+                      <span className="shrink-0 text-xs text-muted-text">{varCount(e)}</span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+            {creating ? (
+              <li>
+                <span
+                  aria-current="true"
+                  className="flex rounded-md bg-surface-hover px-2.5 py-1.5 text-sm font-semibold text-text"
                 >
-                  <span className="truncate">{e.name}</span>
-                  {e.protected ? (
-                    <ProductionChip />
-                  ) : (
-                    <span className="shrink-0 text-xs text-muted-text">{varCount(e)}</span>
-                  )}
-                </Link>
+                  New environment
+                </span>
               </li>
-            );
-          })}
-          {creating ? (
-            <li>
-              <span
-                aria-current="true"
-                className="flex rounded-md bg-surface-hover px-2.5 py-1.5 text-sm font-semibold text-text"
-              >
-                New environment
-              </span>
-            </li>
-          ) : null}
-        </ul>
-        <EnvironmentForm
-          key={creating ? NEW : `${workspace.id}:${selected?.id}`}
-          workspaceId={workspace.id}
-          environment={selected}
-          sources={sources.data?.sources ?? []}
-          canEdit={canEdit}
-          canManageUrls={canManageWorkspace(workspace)}
-          onSaved={(saved) => {
-            if (creating) open(saved.id);
-          }}
-          onDuplicated={(copy) => open(copy.id)}
-          onDeleted={() => open(undefined)}
-          onCancel={() => {
-            if (creating) open(undefined);
-          }}
-        />
+            ) : null}
+          </ul>
+          <EnvironmentForm
+            key={creating ? NEW : `${workspace.id}:${selected?.id}`}
+            workspaceId={workspace.id}
+            environment={selected}
+            sources={sources.data?.sources ?? []}
+            canEdit={canEdit}
+            canManageUrls={canManageWorkspace(workspace)}
+            onSaved={(saved) => {
+              if (creating) open(saved.id);
+            }}
+            onDuplicated={(copy) => open(copy.id)}
+            onDeleted={() => open(undefined)}
+            onCancel={() => {
+              if (creating) open(undefined);
+            }}
+          />
+        </div>
       </div>
     );
 
