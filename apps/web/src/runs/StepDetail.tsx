@@ -2,6 +2,8 @@ import type { Run, RunStep } from '@runvey/contracts';
 import { Link } from '@tanstack/react-router';
 import { ResponseViewer } from '@/apis/ResponseViewer.tsx';
 import { formatBytes, formatDuration } from '@/lib/format.ts';
+import { useOpenTool } from '@/tools/tool-dialog-state.tsx';
+import { Button } from '@/ui/button.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
 import { AssertionTable } from './AssertionTable.tsx';
 import { BrowserStepDetail } from './browser/BrowserStepDetail.tsx';
@@ -42,6 +44,7 @@ export function StepDetail({
     onRunAgain?: () => void;
   };
 }) {
+  const openTool = useOpenTool();
   const failed = step.assertions.filter((a) => !a.passed).length;
   const res = step.response;
   const contentType = res ? contentTypeOf(res.headers) : undefined;
@@ -144,7 +147,23 @@ export function StepDetail({
                 ) : res.body === '' ? (
                   <p className="text-sm text-muted-text">The response has no body.</p>
                 ) : (
-                  <ResponseViewer body={res.body} {...(contentType ? { contentType } : {})} />
+                  <>
+                    <div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          openTool('diff-studio', {
+                            left: res.body,
+                            leftLabel: `${label} · response`,
+                          })
+                        }
+                      >
+                        Compare…
+                      </Button>
+                    </div>
+                    <ResponseViewer body={res.body} {...(contentType ? { contentType } : {})} />
+                  </>
                 )}
               </>
             ) : (

@@ -18,7 +18,7 @@ export const TOOLS: readonly Tool[] = [
     id: 'diff-studio',
     name: 'Diff Studio',
     description: 'Compare text, code or JSON, and repair broken JSON.',
-    load: soon,
+    load: () => import('./diff/DiffTool.tsx'),
   },
   {
     id: 'cron-studio',

@@ -165,6 +165,9 @@ importers:
       cronstrue:
         specifier: 3.71.0
         version: 3.71.0
+      jsonrepair:
+        specifier: 3.15.0
+        version: 3.15.0
       lucide-react:
         specifier: 1.96.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -2798,6 +2801,10 @@ packages:
   jsonpath-plus@11.3.0:
     resolution: {integrity: sha512-l7zpg7itqXMNbyVXrPWvR0976Rx2cirJ1Stqt3Xf/2VYPlMMefgnAGJ7WQNMkvO5nxhTspZdlGE/p5SH3cW8mw==}
     engines: {node: '>=22.0.0'}
+    hasBin: true
+
+  jsonrepair@3.15.0:
+    resolution: {integrity: sha512-wy8OTjwsJwQRnQJkKnMJJ9vcytRdBPAgIF/Hy6+s1dAj42BHMKiyL8JzEieIl3JY7idt8eyHwBWTO8mh/+mtwA==}
     hasBin: true
 
   lefthook-android-arm64@2.3.3:
@@ -6028,6 +6035,8 @@ snapshots:
       '@jsep-plugin/assignment': 1.4.0(jsep@1.6.0)
       '@jsep-plugin/regex': 1.1.0(jsep@1.6.0)
       jsep: 1.6.0
+
+  jsonrepair@3.15.0: {}
 
   lefthook-android-arm64@2.3.3:
     optional: true
