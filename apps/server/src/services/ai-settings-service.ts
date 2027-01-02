@@ -177,6 +177,14 @@ export class AiSettingsService {
     return { month: start.toISOString().slice(0, 7), ...totals, cap: monthlyTokenCap };
   }
 
+  // ai_usage is kept 13 months, whatever happens to runs (spec M4b §5.7). Returns rows deleted.
+  pruneUsage(now = this.now()): Promise<number> {
+    const cutoff = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 13, now.getUTCDate()),
+    );
+    return this.usageRepo.deleteOlderThan(cutoff);
+  }
+
   private async overCap(workspaceId: string, cap: number | null): Promise<boolean> {
     if (cap === null) return false;
     const { total } = await this.usageRepo.monthTotals(workspaceId, monthStart(this.now()));

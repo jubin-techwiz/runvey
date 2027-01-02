@@ -11,6 +11,7 @@ import { recoverInterruptedSchedules, type Scheduler } from './execution/schedul
 import { createLogger } from './logger.ts';
 import { UserRepository } from './repositories/user-repository.ts';
 import { initEncryption } from './security/encryption.ts';
+import type { AiSettingsService } from './services/ai-settings-service.ts';
 
 const env = loadEnv(process.env);
 const logger = createLogger(env);
@@ -70,6 +71,16 @@ const fileSweep = setInterval(() => {
     .catch((err: unknown) => logger.warn({ err }, 'could not delete unused request files'));
 }, 60 * 60_000);
 fileSweep.unref();
+// AI usage rows past 13 months, once a day.
+const aiUsageSweep = setInterval(
+  () => {
+    (app.locals.aiSettings as AiSettingsService)
+      .pruneUsage()
+      .catch((err: unknown) => logger.warn({ err }, 'could not delete old AI usage'));
+  },
+  24 * 60 * 60_000,
+);
+aiUsageSweep.unref();
 const scheduler = app.locals.scheduler as Scheduler;
 if (env.RUNVEY_SCHEDULER === 'on') {
   await scheduler.start();

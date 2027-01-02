@@ -5,6 +5,7 @@ import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { AiActionService } from './ai/actions.ts';
+import { ChatService } from './ai/chat.ts';
 import { FakeProvider } from './ai/providers/fake.ts';
 import { AiRunner } from './ai/run-ai.ts';
 import { type AlertDeliveryOptions, ScheduleAlerts } from './alerts/alerting.ts';
@@ -360,8 +361,13 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     ...(aiFake ? { fake: aiFake } : {}),
   });
   api.use(aiInstanceRouter({ ai: aiSettings, directory }));
-  api.use(aiWorkspaceRouter({ ai: aiSettings }));
   const aiRunner = new AiRunner({ db: opts.db.db, keyring: opts.keyring, settings: aiSettings });
+  api.use(
+    aiWorkspaceRouter({
+      ai: aiSettings,
+      chat: new ChatService({ db: opts.db.db, runner: aiRunner }),
+    }),
+  );
   api.use(
     aiActionsRouter({
       actions: new AiActionService({

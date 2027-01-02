@@ -11,7 +11,7 @@ type Control =
   { refuse: true } | { badJson: true } | { timeout: true } | { cutAfter: number; text?: string };
 export type FakeReply = string | Record<string, unknown> | Control;
 
-const CONTROL_KEYS = ['refuse', 'badJson', 'timeout', 'cutAfter'];
+const CONTROL_KEYS = ['refuse', 'badJson', 'timeout', 'hang', 'cutAfter'];
 const isControl = (r: FakeReply): r is Control =>
   typeof r === 'object' && CONTROL_KEYS.some((k) => k in r);
 
@@ -54,6 +54,8 @@ export class FakeProvider implements AiProviderClient {
   private readonly scripts = new Map<AiFeature, FakeReply[]>();
   lastInput: AiCallInput | undefined;
   calls = 0;
+  // Set when a call was aborted by its signal (a hang reply waits for that).
+  aborted = false;
 
   // Queues one answer for the feature's next call.
   script(feature: AiFeature, reply: FakeReply): void {
@@ -64,6 +66,7 @@ export class FakeProvider implements AiProviderClient {
     this.scripts.clear();
     this.lastInput = undefined;
     this.calls = 0;
+    this.aborted = false;
   }
 
   private next(input: AiCallInput): FakeReply {
@@ -92,6 +95,17 @@ export class FakeProvider implements AiProviderClient {
         throw new AiCallError('ai_refused', 'The model declined this request.');
       if ('timeout' in reply)
         throw new AiCallError('ai_timeout', 'The AI provider did not answer in time.');
+      if ('hang' in reply) {
+        yield { delta: 'Thinking' };
+        await new Promise<never>((_ok, fail) => {
+          const stop = () => {
+            this.aborted = true;
+            fail(new DOMException('The call was aborted.', 'AbortError'));
+          };
+          if (input.signal?.aborted) stop();
+          input.signal?.addEventListener('abort', stop, { once: true });
+        });
+      }
       if ('badJson' in reply) {
         yield { done: this.usage(input, '{"summary": "cut off') };
         return;

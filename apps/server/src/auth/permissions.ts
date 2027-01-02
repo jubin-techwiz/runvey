@@ -142,6 +142,12 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'GET /ai/settings': 'manage',
   'PATCH /ai/settings': 'manage',
   'GET /ai/usage': 'manage',
+  // The assistant and its history: each person's own.
+  'POST /ai/chat': 'read',
+  'GET /ai/conversations': 'read',
+  'DELETE /ai/conversations': 'read',
+  'GET /ai/conversations/:id': 'read',
+  'DELETE /ai/conversations/:id': 'read',
   // Explaining and reviewing read; the others propose changes, so they need write.
   'POST /ai/actions/explain-failure': 'read',
   'POST /ai/actions/review-workflow': 'read',
