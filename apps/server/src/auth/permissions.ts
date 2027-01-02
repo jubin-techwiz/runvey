@@ -4,6 +4,7 @@ import { runInWorkspace } from '../context/request-context.ts';
 import { conflict, forbidden, unauthenticated } from '../errors.ts';
 import type { UserRow } from '../repositories/user-repository.ts';
 import type { WorkspaceDirectory, WorkspaceRow } from '../repositories/workspace-directory.ts';
+import { apiTokenOf, assertScope } from './api-tokens.ts';
 import { signedIn } from './middleware.ts';
 
 // What a route needs, from least to most:
@@ -118,6 +119,29 @@ export const ROUTE_LEVELS: Readonly<Record<string, Level>> = {
   'POST /api-drafts/preview-run': 'write',
   'POST /api-drafts/create': 'write',
   'GET /workspaces/:workspaceId/runs/:runId/events': 'read',
+  'GET /schedules': 'read',
+  'POST /schedules': 'write',
+  'GET /schedules/preview': 'read',
+  'GET /schedules/:id': 'read',
+  'PATCH /schedules/:id': 'write',
+  'DELETE /schedules/:id': 'write',
+  'POST /schedules/:id/run': 'write',
+  'GET /schedules/:id/events': 'read',
+  'GET /alert-channels': 'read',
+  'POST /alert-channels': 'write',
+  'PATCH /alert-channels/:id': 'write',
+  'DELETE /alert-channels/:id': 'write',
+  'POST /alert-channels/:id/test': 'write',
+  'GET /api-tokens': 'read',
+  'POST /api-tokens': 'manage',
+  'DELETE /api-tokens/:id': 'manage',
+  // The CI API (routes/ci.ts): an API token's scope, or a member's role, decides.
+  'GET /ci/targets': 'read',
+  'POST /ci/runs': 'write',
+  'GET /ci/runs/:id': 'read',
+  'GET /ci/runs/:id/junit': 'read',
+  'DELETE /ci/runs/:id': 'write',
+  'GET /ci/runvey-ci.sh': 'public',
   'GET /home': 'read',
   // Your own last visit, even as a viewer.
   'POST /home/seen': 'read',
@@ -251,6 +275,25 @@ export function authorize(deps: {
     if (!match && !isRegistered(method, req.path)) return next(); // no such route: the API 404 answers
     const level: Level = match?.level ?? 'instance';
     if (level === 'public') return next();
+
+    // An API token (tokenAuth accepts one only under /ci) acts as its workspace: read routes need
+    // the read scope, write routes the run scope, and nothing else is open to it.
+    const token = apiTokenOf(res);
+    if (token) {
+      if (level !== 'read' && level !== 'write') {
+        throw forbidden("An API token can't do this.");
+      }
+      assertScope(res, level === 'write' ? 'run' : 'read');
+      runInWorkspace(
+        {
+          workspaceId: token.workspaceId,
+          role: token.scope === 'run' ? 'editor' : 'viewer',
+          actor: { kind: 'token', tokenId: token.id, name: token.name },
+        },
+        next,
+      );
+      return;
+    }
 
     const auth = signedIn(res);
     if (!auth) throw unauthenticated();

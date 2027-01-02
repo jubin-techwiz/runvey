@@ -10,7 +10,9 @@ Every pull request and every push to `main` runs the **CI** workflow (`.github/w
 | Container image | Builds the image for `linux/amd64` and `linux/arm64` without pushing it, then loads the amd64 image and runs `scripts/smoke-image.sh` on it. |
 | CI OK | Passes only when every job above succeeded. |
 
-Two more workflows run alongside it:
+Three more workflows run alongside it:
+
+- **Nightly** (`nightly.yml`) runs at 03:17 UTC and on demand. It runs `pnpm e2e --project=nightly`: real-time checks that are too slow for pull requests, such as a schedule firing on its own clock and alerting once. Run it locally with the same command.
 
 - **CodeQL** (`codeql.yml`) scans the JavaScript and TypeScript code with the `security-extended` queries, on every pull request, on pushes to `main` and every Monday.
 - **Release Please** (`release-please.yml`) runs on pushes to `main`. It keeps a release pull request open that bumps the version and updates `CHANGELOG.md` from the Conventional Commit messages. Merging that pull request tags the release. All four `package.json` files share one version.

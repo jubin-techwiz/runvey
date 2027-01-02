@@ -8,6 +8,7 @@ import type {
   RunListQuery,
   RunStep,
   RunSummary,
+  RunTrigger,
   StartedRun,
   StartRunRequest,
   SuiteMember,
@@ -23,7 +24,12 @@ import type { Db } from '../db/client.ts';
 import { conflict, notFound, unavailable } from '../errors.ts';
 import type { RunLiveViews } from '../live/run-live-view.ts';
 import type { EnvironmentRow } from '../repositories/environment-repository.ts';
-import { RunRepository, type RunRow, type RunWithSteps } from '../repositories/run-repository.ts';
+import {
+  type NewRunValues,
+  RunRepository,
+  type RunRow,
+  type RunWithSteps,
+} from '../repositories/run-repository.ts';
 import {
   SuiteRepository,
   type SuiteRow,
@@ -39,6 +45,7 @@ import { PRODUCTION_CONFIRM } from '../services/try-service.ts';
 import { type ResumeAt, type ReusedFrom, runSequence, runTestCase } from './executor.ts';
 import type { RequestFileReader } from './multipart.ts';
 import { RequestRunner } from './request-runner.ts';
+import { retentionBudget, selectRunsToDrop } from './retention.ts';
 import { createRunBudget } from './run-budget.ts';
 import { createRunContext, type ResumeState } from './run-context.ts';
 import { type RunEnvironmentChoice, resolveRunEnvironment } from './run-environment.ts';
@@ -56,6 +63,19 @@ export const noRunEvents: RunEvents = { publish() {}, complete() {} };
 
 export const DELETED_MEMBER = 'This test was deleted.';
 export const ENVIRONMENT_GONE = 'The environment this run used was deleted before it started.';
+export const TARGET_GONE = 'The test this run was set up for was deleted.';
+export const UNATTENDED_ENVIRONMENT_GONE =
+  'The environment this run was set up for was deleted. Choose another one.';
+const MANUAL: RunTrigger = { type: 'manual', refId: null, name: null };
+
+// A run started by a schedule or a CI token, in the current workspace.
+export type UnattendedRun = {
+  target: { kind: TestKind; id: string };
+  environmentId: string | null;
+  trigger: { type: 'schedule' | 'ci'; refId: string | null; name: string | null };
+  // The person who pressed Run now, when someone did.
+  startedBy?: string | null;
+};
 export const RUN_BROKE = 'Runvey could not finish this run. The server log has the details.';
 const FAILURE_CHARS = 300;
 const ACTIVE = new Set(['queued', 'running']);
@@ -90,7 +110,7 @@ export function toRunSummary(row: RunRow): RunSummary {
     refName: row.refName,
     runNumber: row.runNumber,
     status: row.status,
-    trigger: row.trigger,
+    trigger: { type: row.trigger, refId: row.triggerRefId, name: row.triggerName },
     environment: row.environment ?? null,
     environmentSource: row.environmentSource,
     startedAt: iso(row.startedAt),
@@ -100,13 +120,14 @@ export function toRunSummary(row: RunRow): RunSummary {
     failure: row.failure ?? null,
     parentRunId: row.parentRunId,
     startedBy: row.startedBy ? { id: row.startedBy, name: row.startedByName ?? '' } : null,
+    alerts: row.alerts ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
 
 // Why a step didn't pass, in one line: its error, else its first failed assertion, else what
 // broke inside the workflow it ran.
-function reasonOf(step: RunStep): string {
+export function reasonOf(step: RunStep): string {
   const assertion = step.assertions.find((a) => !a.passed);
   const child = step.children.find(broke);
   return (
@@ -194,6 +215,8 @@ export class RunService {
   private readonly captures: NetworkCaptures | undefined;
   // Called when a run's job is over, for capture().
   private readonly finished = new Map<string, () => void>();
+  // Called once a top-level run's final status is written (the scheduler counts failures).
+  private readonly onFinished: ((run: RunRow) => void) | undefined;
 
   constructor(deps: {
     db: Db;
@@ -215,7 +238,10 @@ export class RunService {
     // Uploaded files that API steps send as multipart form data.
     files?: RequestFileReader;
     logger?: Logger;
+    // Called once a top-level run's final status is written. Errors are logged, never thrown.
+    onFinished?: (run: RunRow) => void;
   }) {
+    this.onFinished = deps.onFinished;
     this.runs = new RunRepository(deps.db);
     this.keyring = deps.keyring;
     this.testCases = new TestCaseRepository(deps.db);
@@ -323,6 +349,7 @@ export class RunService {
     if (!ended) return; // it finished meanwhile, and its own completion was already sent
     this.emit(ended, { type: 'run-complete', run: toRunSummary(ended) });
     this.events.complete(id);
+    this.notifyFinished(ended);
     // Its job never runs, so whoever waits for it (a capture run) is told here.
     const done = this.finished.get(ended.id);
     this.finished.delete(ended.id);
@@ -438,6 +465,27 @@ export class RunService {
     return { runs: rows.map(toRunSummary), total };
   }
 
+  // Keeps one origin's runs within its retention (retention.ts), deleting the rest with their
+  // member runs and screenshots, as delete() does.
+  async pruneOrigin(
+    type: 'schedule' | 'ci',
+    refId: string | null,
+    rules: { keepRuns: number; keepFailedDays: number },
+  ): Promise<number> {
+    const candidates = await this.runs.originRuns(type, refId);
+    const doomed = selectRunsToDrop(
+      candidates,
+      { ...rules, budget: retentionBudget(this.settings.historyLimit) },
+      new Date(),
+    );
+    const workspaceId = requireWorkspace('Runs').workspaceId;
+    for (const id of doomed) {
+      const deleted = await this.runs.deleteTree(id);
+      await this.screenshots?.deleteRuns?.(workspaceId, deleted);
+    }
+    return doomed.length;
+  }
+
   async delete(id: string): Promise<void> {
     const row = await this.runs.find(id);
     if (!row) throw notFound('No such run.');
@@ -476,6 +524,7 @@ export class RunService {
     userId: string | null,
     parentRunId: string | null,
     resumedFrom: RunRow['resumedFrom'] = null,
+    trigger: RunTrigger = MANUAL,
   ): Promise<RunRow> {
     const env = choice.env;
     return this.runs.create({
@@ -489,7 +538,93 @@ export class RunService {
       environmentSource: choice.source,
       parentRunId,
       startedBy: userId,
+      trigger: trigger.type,
+      triggerRefId: trigger.refId,
+      triggerName: trigger.name,
     });
+  }
+
+  // A run nobody chose an environment for at that moment: a schedule or a CI pipeline. It runs on
+  // the environment it names, else the target's own, else none; never the one picked in the
+  // header (Ruling R2). A target or environment that is gone gives an error run with the reason,
+  // so the schedule's history shows what happened.
+  // Answers the run as it was created (queued, or an error run), before its job can move it on.
+  async startUnattended(input: UnattendedRun): Promise<StartedRun & { created: RunSummary }> {
+    const trigger = {
+      type: input.trigger.type,
+      refId: input.trigger.refId,
+      name: input.trigger.name,
+    };
+    const startedBy = input.startedBy ?? null;
+    const target = await this.target(input.target.kind, input.target.id);
+    if (!target) {
+      return this.errorRun(input, trigger, startedBy, TARGET_GONE, {
+        refName: 'A deleted test',
+        environment: null,
+        environmentSource: 'none',
+      });
+    }
+    const envId =
+      input.environmentId ?? (target.kind === 'suite' ? null : target.row.environmentId);
+    const source = input.environmentId ? 'explicit' : envId ? 'item' : 'none';
+    const env = envId ? await this.environments.forUse(envId).catch(() => undefined) : undefined;
+    if (envId && !env) {
+      return this.errorRun(input, trigger, startedBy, UNATTENDED_ENVIRONMENT_GONE, {
+        refName: target.row.name,
+        environment: null,
+        environmentSource: source,
+      });
+    }
+    const choice: RunEnvironmentChoice = env ? { env, source } : { source };
+    const run = await this.createRun(target, choice, startedBy, null, null, trigger);
+    const created = toRunSummary(run);
+    const ctx = requireWorkspace('Runs');
+    this.queue.enqueue(run.id, (signal) =>
+      runInContext(ctx, () =>
+        this.execute(run, target, env?.id ?? null, { variables: {} }, signal, undefined),
+      ),
+    );
+    return { runId: run.id, created };
+  }
+
+  private async errorRun(
+    input: UnattendedRun,
+    trigger: RunTrigger,
+    startedBy: string | null,
+    message: string,
+    fields: Pick<NewRunValues, 'refName' | 'environment' | 'environmentSource'>,
+  ): Promise<StartedRun & { created: RunSummary }> {
+    const now = new Date();
+    const run = await this.runs.create({
+      ...fields,
+      kind: input.target.kind,
+      refId: input.target.id,
+      runNumber: await this.runs.nextRunNumber(input.target.id),
+      status: 'error',
+      startedBy,
+      startedAt: now,
+      finishedAt: now,
+      durationMs: 0,
+      failure: { stepIndex: -1, stepName: '', message },
+      trigger: trigger.type,
+      triggerRefId: trigger.refId,
+      triggerName: trigger.name,
+    });
+    const created = toRunSummary(run);
+    this.emit(run, { type: 'run-complete', run: created });
+    this.events.complete(run.id);
+    this.notifyFinished(run);
+    return { runId: run.id, created };
+  }
+
+  // Tells the owner of onFinished (the scheduler) that a run is over. Never throws.
+  private notifyFinished(run: RunRow): void {
+    if (!this.onFinished || run.parentRunId) return;
+    try {
+      this.onFinished(run);
+    } catch (err) {
+      this.logger?.error({ err, runId: run.id }, 'a finished-run listener failed');
+    }
   }
 
   // The job: everything after the run row exists. Never throws; a run that breaks ends `error`.
@@ -524,6 +659,8 @@ export class RunService {
       await this.closeBrowser(run.id);
       this.events.complete(run.id);
       this.live?.end(run.id);
+      const final = await this.runs.find(run.id).catch(() => undefined);
+      if (final && !ACTIVE.has(final.status)) this.notifyFinished(final);
       this.finished.get(run.id)?.();
       this.finished.delete(run.id);
       await this.runs
@@ -693,11 +830,14 @@ export class RunService {
         failure ??= { stepIndex: index, stepName: 'A deleted test', message: DELETED_MEMBER };
         continue;
       }
+      // Member runs carry the suite's trigger, so they read Scheduled or CI too.
       const child = await this.createRun(
         target,
         env ? { env, source: 'explicit' } : { source: 'explicit' },
         run.startedBy,
         run.id,
+        null,
+        { type: run.trigger, refId: run.triggerRefId, name: run.triggerName },
       );
       this.emit(run, { type: 'child-start', run: toRunSummary(child) });
       const done = await this.executeOne(child, target, env, inputs, signal);

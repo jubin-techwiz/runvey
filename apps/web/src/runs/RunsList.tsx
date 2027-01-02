@@ -1,4 +1,9 @@
-import { RunStatus as RunStatusSchema, type RunSummary, type TestKind } from '@runvey/contracts';
+import {
+  RunStatus as RunStatusSchema,
+  type RunSummary,
+  type RunTriggerType,
+  type TestKind,
+} from '@runvey/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Play } from 'lucide-react';
@@ -30,12 +35,14 @@ import { Input } from '@/ui/input.tsx';
 import { Kbd } from '@/ui/kbd.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
+import { RunOrigin } from './RunOrigin.tsx';
 import { RunStatus, statusLabel } from './status.tsx';
 
 export type RunsSearch = {
   kind?: TestKind | undefined;
   status?: string | undefined;
   environmentId?: string | undefined;
+  trigger?: RunTriggerType | undefined;
   q?: string | undefined;
   page?: number | undefined;
   sort?: 'when' | 'name' | 'status' | 'duration' | undefined;
@@ -49,6 +56,7 @@ export const runFilters = (s: RunsSearch): RunFilters => ({
   ...(s.kind ? { kind: s.kind } : {}),
   ...(s.status ? { status: s.status } : {}),
   ...(s.environmentId ? { environmentId: s.environmentId } : {}),
+  ...(s.trigger ? { trigger: s.trigger } : {}),
   ...(s.q ? { q: s.q } : {}),
   ...(s.sort ? { sort: s.sort } : {}),
   ...(s.order ? { order: s.order } : {}),
@@ -121,6 +129,7 @@ function Row({
           </div>
         </div>
       </td>
+      <td className="px-4 py-2 text-muted-text">{child ? null : <RunOrigin run={run} />}</td>
       <td className="px-4 py-2">
         {run.environment ? (
           <span className="flex flex-wrap items-center gap-1">
@@ -153,7 +162,7 @@ function SuiteRows({ run }: { run: RunSummary }) {
       {open ? (detail.data?.children ?? []).map((c) => <Row key={c.id} run={c} child />) : null}
       {open && detail.isPending ? (
         <tr>
-          <td colSpan={6} className="px-10 py-2 text-xs text-muted-text">
+          <td colSpan={7} className="px-10 py-2 text-xs text-muted-text">
             Loading its tests…
           </td>
         </tr>
@@ -178,7 +187,9 @@ export function RunsList({
   });
   const page = search.page ?? 1;
   const statuses = search.status ? search.status.split(',') : [];
-  const filtered = Boolean(search.kind || search.status || search.environmentId || search.q);
+  const filtered = Boolean(
+    search.kind || search.status || search.environmentId || search.trigger || search.q,
+  );
   const change = (patch: RunsSearch) => onSearch({ ...search, ...patch, page: undefined });
 
   const rows = useRef<HTMLTableSectionElement>(null);
@@ -316,6 +327,19 @@ export function RunsList({
               </option>
             ))}
           </NativeSelect>
+          <NativeSelect
+            aria-label="Origin"
+            className="w-36"
+            value={search.trigger ?? ''}
+            onChange={(e) =>
+              change({ trigger: (e.currentTarget.value as RunTriggerType) || undefined })
+            }
+          >
+            <option value="">All origins</option>
+            <option value="manual">Manual</option>
+            <option value="schedule">Scheduled</option>
+            <option value="ci">CI</option>
+          </NativeSelect>
           {filtered ? (
             <Button variant="ghost" onClick={() => onSearch({})}>
               Clear filters
@@ -331,6 +355,9 @@ export function RunsList({
                 <tr className="border-b border-border">
                   {sortHeader('status', 'Status')}
                   {sortHeader('name', 'Test')}
+                  <th scope="col" className="px-4 py-2 font-medium">
+                    Origin
+                  </th>
                   <th scope="col" className="px-4 py-2 font-medium">
                     Environment
                   </th>

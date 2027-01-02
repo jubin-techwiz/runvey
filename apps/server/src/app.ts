@@ -4,7 +4,10 @@ import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { type AlertDeliveryOptions, ScheduleAlerts } from './alerts/alerting.ts';
+import { type Mailer, noMailer, smtpMailer } from './alerts/mailer.ts';
 import { PreviewRunner } from './api-draft/preview-run.ts';
+import { tokenAuth } from './auth/api-tokens.ts';
 import { type AuditSink, logAuditSink } from './auth/audit.ts';
 import { LoginThrottle } from './auth/login-throttle.ts';
 import { authenticate, originCheck } from './auth/middleware.ts';
@@ -18,12 +21,20 @@ import { NetworkCaptures } from './browser/network-captures.ts';
 import { RunSessions } from './browser/run-sessions.ts';
 import type { ScreenshotSink } from './browser/screenshot-sink.ts';
 import { ScreenshotStore } from './browser/screenshot-store.ts';
-import { browserSettingsFrom, type Env, netPolicyFrom, runSettingsFrom } from './config/env.ts';
+import { CiService } from './ci/ci-service.ts';
+import {
+  browserSettingsFrom,
+  type Env,
+  netPolicyFrom,
+  runSettingsFrom,
+  smtpSettingsFrom,
+} from './config/env.ts';
 import type { DbHandle } from './db/client.ts';
 import { HttpError } from './errors.ts';
 import { RequestRunner } from './execution/request-runner.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
+import { type ScheduledRunFinished, Scheduler } from './execution/scheduler.ts';
 import { attachLiveSockets } from './live/live-socket.ts';
 import { RunLiveViews, runLiveSource } from './live/run-live-view.ts';
 import { createLogger } from './logger.ts';
@@ -33,9 +44,12 @@ import { type RecorderOptions, RecorderService } from './recorder/recorder-servi
 import { recordingLiveSource } from './recorder/recording-live-view.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
+import { alertChannelsRouter } from './routes/alert-channels.ts';
 import { apiDraftsRouter } from './routes/api-drafts.ts';
+import { apiTokensRouter } from './routes/api-tokens.ts';
 import { authRouter } from './routes/auth.ts';
 import { catalogRouter } from './routes/catalog.ts';
+import { ciRouter } from './routes/ci.ts';
 import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
 import { homeRouter } from './routes/home.ts';
@@ -45,6 +59,7 @@ import { readyRouter } from './routes/ready.ts';
 import { recordingsRouter } from './routes/recordings.ts';
 import { requestFilesRouter } from './routes/request-files.ts';
 import { type LiveEventOptions, runsRouter } from './routes/runs.ts';
+import { schedulesRouter } from './routes/schedules.ts';
 import { screenshotsRouter } from './routes/screenshots.ts';
 import { testsRouter } from './routes/tests.ts';
 import { tryRouter } from './routes/try.ts';
@@ -93,6 +108,16 @@ export type CreateAppOptions = {
   liveEvents?: LiveEventOptions & { keepMs?: number };
   // Where logs go; standard output when omitted. Tests pass a collector.
   logDestination?: DestinationStream;
+  // The scheduler's clock; tests pass a fake one.
+  clock?: () => Date;
+  // Where email alerts go; SMTP from the RUNVEY_SMTP_* settings when omitted (none without a host).
+  mailer?: Mailer;
+  // Shorter webhook timeouts and retry waits, for tests.
+  alertDelivery?: AlertDeliveryOptions;
+  // CI's retention, smaller in tests (CI_KEEP_RUNS otherwise).
+  ciRetention?: { keepRuns: number };
+  // Called after a scheduled run is recorded on its schedule (tests watch it).
+  onScheduledRunFinished?: ScheduledRunFinished;
 };
 
 function packageVersion(): string {
@@ -122,6 +147,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   const sessions = opts.sessions ?? sessionServiceFor(env, opts.db);
   const audit = opts.audit ?? logAuditSink(logger);
   const guard = createNetGuard(netPolicyFrom(env));
+  const smtp = smtpSettingsFrom(env);
+  const mailer = opts.mailer ?? (smtp ? smtpMailer(smtp) : noMailer);
   const browser = browserSettingsFrom(env);
   const browserPool =
     opts.browserPool ?? new BrowserPool({ guard, sandbox: browser.sandbox, logger });
@@ -167,6 +194,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   api.use(readyRouter({ db: opts.db, browsers: browserPool }));
   api.use(openApiRouter({ version }));
   api.use(authenticate(sessions));
+  // Bearer tokens, on /api/ci only; the scheduler's clock decides expiry (tests pass a fake one).
+  api.use(tokenAuth({ db: opts.db.db, ...(opts.clock ? { now: opts.clock } : {}) }));
   const directory = new WorkspaceDirectory(opts.db.db);
   api.use(
     authorize({
@@ -206,7 +235,15 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     opts.liveEvents?.keepMs !== undefined ? { keepMs: opts.liveEvents.keepMs } : {},
   );
   const environments = new EnvironmentService(opts.db.db, opts.keyring, audit);
+  const clock = opts.clock ?? (() => new Date());
+  // Bound below: the scheduler needs the run service, which reports finished runs to it.
+  let scheduler: Scheduler | undefined;
+  let ci: CiService | undefined;
   const runs = new RunService({
+    onFinished: (run) => {
+      scheduler?.runFinished(run);
+      ci?.runFinished(run);
+    },
     db: opts.db.db,
     keyring: opts.keyring,
     guard,
@@ -224,6 +261,37 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     files: requestFiles,
     logger,
   });
+  const alerts = new ScheduleAlerts({
+    db: opts.db.db,
+    keyring: opts.keyring,
+    netGuard: guard,
+    mailer,
+    publicUrl: env.RUNVEY_PUBLIC_URL,
+    now: clock,
+    logger,
+    ...(opts.alertDelivery ? { delivery: opts.alertDelivery } : {}),
+  });
+  scheduler = new Scheduler({
+    db: opts.db.db,
+    runs,
+    now: clock,
+    tickSeconds: env.RUNVEY_SCHEDULER_TICK_SECONDS,
+    missedAfterSeconds: env.RUNVEY_SCHEDULE_MISSED_AFTER_SECONDS,
+    logger,
+    onRunFinished: async (schedule, run, failuresBefore) => {
+      await alerts.runFinished(schedule, run, failuresBefore);
+      await opts.onScheduledRunFinished?.(schedule, run, failuresBefore);
+    },
+  });
+  ci = new CiService({
+    db: opts.db.db,
+    keyring: opts.keyring,
+    runs,
+    hub,
+    logger,
+    ...(opts.ciRetention ? { keepRuns: opts.ciRetention.keepRuns } : {}),
+  });
+  api.use(ciRouter({ ci, publicUrl: env.RUNVEY_PUBLIC_URL }));
   api.use(
     runsRouter({ runs, hub, directory, ...(opts.liveEvents ? { live: opts.liveEvents } : {}) }),
   );
@@ -260,10 +328,26 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
       }),
     }),
   );
+  api.use(schedulesRouter({ db: opts.db.db, keyring: opts.keyring, audit, scheduler, now: clock }));
+  api.use(
+    alertChannelsRouter({
+      db: opts.db.db,
+      keyring: opts.keyring,
+      audit,
+      netGuard: guard,
+      mailer,
+      now: clock,
+    }),
+  );
+  api.use(apiTokensRouter({ db: opts.db.db, audit, now: clock }));
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);
+  // Started by index.ts when RUNVEY_SCHEDULER is on; tests drive its tick themselves.
+  app.locals.scheduler = scheduler;
+  app.locals.alerts = alerts;
+  app.locals.runs = runs;
   // The API router, for the test that every route is in the permission table.
   app.locals.apiRouter = api;
   // Uploaded request files; index.ts sweeps the unreferenced ones.

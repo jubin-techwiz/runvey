@@ -92,11 +92,21 @@ The built-in health check always calls port 4000, so it reports unhealthy if you
 | `RUNVEY_ENCRYPTION_KEY_FILE` | unset | File holding the 64-hex-character key that encrypts stored secrets. Preferred: mount it read-only from a secret store, outside the data volume. |
 | `RUNVEY_ENCRYPTION_KEY` | unset | The same key as a variable, if you can't mount a file. |
 | `RUNVEY_ENCRYPTION_KEY_PREV` | empty | Comma-separated retired keys that can still decrypt, while you rotate. |
-| `RUNVEY_PUBLIC_URL` | unset | The address people open Runvey at, for example `https://runvey.example.com`. Requests from it are always accepted, even if your proxy rewrites the `Host` header. |
+| `RUNVEY_PUBLIC_URL` | unset | The address people open Runvey at, for example `https://runvey.example.com`. Requests from it are always accepted, even if your proxy rewrites the `Host` header. Alerts link to runs and schedules at this address; without it they carry no links. |
 | `RUNVEY_TRUST_PROXY` | `false` | Set when a reverse proxy sits in front of Runvey: `true`, the number of proxies, or their addresses (`10.0.0.0/8,loopback`). Runvey then reads the client address and HTTPS from `X-Forwarded-*` headers. Never set it without a proxy: clients could fake those headers. |
 | `RUNVEY_SECURE_COOKIES` | `auto` | `auto` marks the session cookie Secure on HTTPS requests. `true` always does, which is what you want behind a TLS proxy. `false` never does. |
 | `RUNVEY_SESSION_IDLE_MINUTES` | `720` | Sign out after this long without activity. |
 | `RUNVEY_SESSION_MAX_DAYS` | `7` | Sign out after this long, active or not. |
+| `RUNVEY_SCHEDULER` | `on` | `off` stops schedules from starting by themselves (Run now still works). Run one Runvey process per database: one that starts marks the runs still going as interrupted, another process's included. |
+| `RUNVEY_SCHEDULER_TICK_SECONDS` | `5` | How often the scheduler looks for due schedules (1–60). A run can start up to this long after its time. |
+| `RUNVEY_SCHEDULE_MISSED_AFTER_SECONDS` | `60` | A run due longer ago than this when Runvey looks counts as missed (10–3600), and the schedule's catch-up setting decides what happens. |
+| `RUNVEY_SMTP_HOST` | unset | SMTP server for email alerts. Without it and `RUNVEY_SMTP_FROM`, email channels can't be created. |
+| `RUNVEY_SMTP_PORT` | `587` | Its port. |
+| `RUNVEY_SMTP_SECURE` | port is 465 | `true` for TLS from the start (port 465); `false` upgrades with STARTTLS; with `RUNVEY_SMTP_USER` set, Runvey won't send unless the server offers it. |
+| `RUNVEY_SMTP_USER` | unset | The account to sign in with, if the server needs one. |
+| `RUNVEY_SMTP_PASSWORD_FILE` | unset | File holding its password. Preferred over `RUNVEY_SMTP_PASSWORD`. |
+| `RUNVEY_SMTP_PASSWORD` | unset | The same password as a variable. |
+| `RUNVEY_SMTP_FROM` | unset | The sender address of alert emails, for example `Runvey <runvey@example.com>`. |
 
 ## The browser sandbox
 

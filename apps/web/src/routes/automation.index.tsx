@@ -1,23 +1,32 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { Plus, Timer } from 'lucide-react';
-import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
-import { EmptyState } from '@/components/EmptyState.tsx';
-import { PageHeader } from '@/components/PageHeader.tsx';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { getCurrentWorkspace } from '@/api/client.ts';
+import { schedulesQuery } from '@/api/queries.ts';
+import {
+  AUTOMATION_TABS,
+  AutomationPage,
+  type AutomationTab,
+} from '@/automation/AutomationPage.tsx';
 
-export const Route = createFileRoute('/automation/')({ component: AutomationPage });
+type AutomationSearch = { tab?: Exclude<AutomationTab, 'schedules'> };
 
-function AutomationPage() {
+export const Route = createFileRoute('/automation/')({
+  validateSearch: (search: Record<string, unknown>): AutomationSearch =>
+    AUTOMATION_TABS.includes(search.tab as never) && search.tab !== 'schedules'
+      ? { tab: search.tab as Exclude<AutomationTab, 'schedules'> }
+      : {},
+  loader: ({ context }) => context.queryClient.prefetchQuery(schedulesQuery(getCurrentWorkspace())),
+  component: AutomationRoute,
+});
+
+function AutomationRoute() {
+  const { tab } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   return (
-    <>
-      <PageHeader
-        title="Automation"
-        actions={<ComingSoonAction label="New schedule" icon={Plus} />}
-      />
-      <EmptyState
-        icon={Timer}
-        title="Nothing automated yet"
-        body="Schedule runs, connect CI and send alerts when something fails."
-      />
-    </>
+    <AutomationPage
+      tab={tab ?? 'schedules'}
+      onTab={(next) =>
+        void navigate({ search: next === 'schedules' ? {} : { tab: next }, replace: true })
+      }
+    />
   );
 }

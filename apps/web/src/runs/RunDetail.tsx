@@ -53,6 +53,7 @@ import {
 import { NativeSelect } from '@/ui/native-select.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip.tsx';
 import { RunConfirmDialog } from './RunConfirmDialog.tsx';
+import { RunOrigin } from './RunOrigin.tsx';
 import { findItem, firstFailing, RunTimeline, timelineOf } from './RunTimeline.tsx';
 import { StepDetail } from './StepDetail.tsx';
 import { resumeRun, startRun } from './start-run.ts';
@@ -253,7 +254,7 @@ export function RunDetail({ run: stored }: { run: Run }) {
   };
   const facts = [
     recorded ? null : 'No environment',
-    `Manual${run.startedBy ? `, by ${run.startedBy.name}` : ''}`,
+    run.startedBy ? `by ${run.startedBy.name}` : null,
     run.startedAt ? formatDateTime(run.startedAt) : 'Not started',
     run.durationMs !== null ? formatDuration(run.durationMs) : null,
     run.kind === 'suite' ? null : countsText(run),
@@ -297,6 +298,9 @@ export function RunDetail({ run: stored }: { run: Run }) {
                     : null}
                 </span>
               ) : null}
+              <span>
+                · <RunOrigin run={run} />
+              </span>
               <span>· {facts.join(' · ')}</span>
             </p>
           </div>

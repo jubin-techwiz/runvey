@@ -19,3 +19,5 @@ Each record states a decision, why it was made and what it costs. Copy [template
 | [0013](0013-live-views-over-websocket.md) | Live views use one WebSocket endpoint that repeats the API's access checks every 15 s and streams a screencast only while someone watches | Accepted | 2026-12-30 |
 | [0014](0014-workflow-versions.md) | Every save that changes a workflow writes a numbered snapshot in the same transaction; restore writes an old one as a new version | Accepted | 2026-12-31 |
 | [0015](0015-resume-from-failed-step.md) | A failed workflow run keeps its extracted values encrypted; a re-run from the failed step matches it by id and is refused when it can't be trusted | Accepted | 2026-12-31 |
+| [0016](0016-scheduler.md) | Schedules fire from polling ticks that claim a due run by compare-and-set and plan the next run from now; unattended runs never use the header's environment | Accepted | 2026-12-31 |
+| [0017](0017-ci-api-tokens.md) | A CI API token is stored as a hash, opens only `/api/ci`, has a read or run scope, and is checked on every request | Accepted | 2026-12-31 |

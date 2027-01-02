@@ -47,10 +47,13 @@ export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
       trend: [],
       recent: [],
       slowestEndpoints: [],
-      checklist: { hasApi: false, hasTest: false, hasRun: false },
+      checklist: { hasApi: false, hasTest: false, hasRun: false, hasSchedule: false },
+      schedules: [],
     },
   }),
   'POST /api/home/seen': () => ({ body: { ok: true } }),
+  'GET /api/schedules': () => ({ body: { schedules: [] } }),
+  'GET /api/alert-channels': () => ({ body: { channels: [], emailAvailable: false } }),
 };
 
 export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {

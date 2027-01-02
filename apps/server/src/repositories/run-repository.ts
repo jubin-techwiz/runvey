@@ -1,4 +1,4 @@
-import type { RunListQuery } from '@runvey/contracts';
+import type { RunAlert, RunListQuery, RunStatus } from '@runvey/contracts';
 import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { currentContext } from '../context/request-context.ts';
 import { type Db, rowsOf } from '../db/client.ts';
@@ -8,10 +8,7 @@ import { WorkspaceRepository } from './workspace-repository.ts';
 
 type RunTableRow = typeof runs.$inferSelect;
 export type RunRow = RunTableRow & { startedByName: string | null };
-export type NewRunValues = Omit<
-  typeof runs.$inferInsert,
-  'id' | 'workspaceId' | 'createdAt' | 'trigger'
->;
+export type NewRunValues = Omit<typeof runs.$inferInsert, 'id' | 'workspaceId' | 'createdAt'>;
 export type RunPatch = Partial<
   Pick<
     RunTableRow,
@@ -89,6 +86,17 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
     return row ? this.find(id) : undefined;
   }
 
+  // Adds the alerts a run caused (a run pruned meanwhile is simply not found).
+  async appendAlerts(id: string, alerts: RunAlert[]): Promise<void> {
+    if (alerts.length === 0) return;
+    await this.db
+      .update(runs)
+      .set({
+        alerts: sql`coalesce(${runs.alerts}, '[]'::jsonb) || ${JSON.stringify(alerts)}::jsonb`,
+      })
+      .where(this.scope(eq(runs.id, id)));
+  }
+
   // Ends a run only while it is still queued or running: one that finished in the meantime
   // keeps its result (a cancel that arrives as the run passes changes nothing).
   async endIfActive(id: string, patch: RunPatch): Promise<RunRow | undefined> {
@@ -135,6 +143,8 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       query.kind ? eq(runs.kind, query.kind) : undefined,
       query.status?.length ? inArray(runs.status, query.status) : undefined,
       query.environmentId ? sql`${runs.environment}->>'id' = ${query.environmentId}` : undefined,
+      query.trigger ? eq(runs.trigger, query.trigger) : undefined,
+      query.triggerRefId ? eq(runs.triggerRefId, query.triggerRefId) : undefined,
     ];
     if (query.q) {
       const like = likeContains(query.q);
@@ -304,6 +314,87 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       )
       .returning({ n: runs.screenshotCount });
     return rows[0]?.n ?? null;
+  }
+
+  // One origin's top-level runs with their size (the run plus its member runs): a schedule's
+  // (by trigger_ref_id) or, with refId null, every CI run of the workspace.
+  async originRuns(
+    type: 'schedule' | 'ci',
+    refId: string | null,
+  ): Promise<
+    Array<{ id: string; status: RunStatus; createdAt: Date; finishedAt: Date | null; size: number }>
+  > {
+    const members = sql<number>`(select count(*)::int from ${runs} m where m.parent_run_id = ${runs.id})`;
+    const rows = await this.db
+      .select({
+        id: runs.id,
+        status: runs.status,
+        createdAt: runs.createdAt,
+        finishedAt: runs.finishedAt,
+        members,
+      })
+      .from(runs)
+      .where(
+        this.scope(
+          eq(runs.trigger, type),
+          isNull(runs.parentRunId),
+          refId === null ? undefined : eq(runs.triggerRefId, refId),
+        ),
+      )
+      .orderBy(desc(runs.createdAt), desc(runs.id));
+    return rows.map(({ members: n, ...r }) => ({ ...r, size: 1 + Number(n) }));
+  }
+
+  // How many top-level runs of this origin are waiting to start in the workspace.
+  async waitingCount(trigger: 'schedule' | 'ci'): Promise<number> {
+    const [row] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(runs)
+      .where(
+        this.scope(eq(runs.trigger, trigger), isNull(runs.parentRunId), eq(runs.status, 'queued')),
+      );
+    return row?.n ?? 0;
+  }
+
+  // Whether a schedule or CI token has a run waiting or going (its member runs aside).
+  async activeFor(triggerRefId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        this.scope(
+          eq(runs.triggerRefId, triggerRefId),
+          isNull(runs.parentRunId),
+          inArray(runs.status, ['queued', 'running']),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  // At start-up, in every workspace: the scheduled runs a stopped server left queued or running.
+  async activeScheduled(): Promise<
+    Array<{ workspaceId: string; scheduleId: string; runNumber: number; createdAt: Date }>
+  > {
+    if (currentContext()?.kind !== 'system') {
+      throw new Error('activeScheduled touches every workspace: call it inside asSystem().');
+    }
+    const rows = await this.db
+      .select({
+        workspaceId: runs.workspaceId,
+        scheduleId: runs.triggerRefId,
+        runNumber: runs.runNumber,
+        createdAt: runs.createdAt,
+      })
+      .from(runs)
+      .where(
+        and(
+          eq(runs.trigger, 'schedule'),
+          isNull(runs.parentRunId),
+          inArray(runs.status, ['queued', 'running']),
+        ),
+      );
+    return rows.flatMap((r) => (r.scheduleId ? [{ ...r, scheduleId: r.scheduleId }] : []));
   }
 
   // At start-up: runs left queued or running by a stopped server can never finish.

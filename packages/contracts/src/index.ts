@@ -1,4 +1,16 @@
 export {
+  AlertChannel,
+  AlertChannelList,
+  AlertChannelType,
+  AlertTestResult,
+  CreateAlertChannelRequest,
+  EMAIL_NEEDS_SMTP,
+  MAX_ALERT_CHANNELS,
+  MAX_ALERT_RECIPIENTS,
+  UpdateAlertChannelRequest,
+  WebhookFormat,
+} from './alerts.ts';
+export {
   ApiDraft,
   ApiDraftCall,
   ApiDraftHost,
@@ -15,6 +27,15 @@ export {
   PreviewRunRequest,
   PreviewRunResult,
 } from './api-drafts.ts';
+export {
+  ApiToken,
+  ApiTokenList,
+  ApiTokenScope,
+  CreateApiTokenRequest,
+  CreatedApiToken,
+  MAX_API_TOKENS,
+  TOKEN_SHOWN_ONCE,
+} from './api-tokens.ts';
 export {
   ApiChangeDetail,
   ApiDefinition,
@@ -94,6 +115,14 @@ export {
   NETWORK_BODY_BYTES,
 } from './browser.ts';
 export {
+  CiRun,
+  CiRunQuery,
+  CiTargets,
+  MAX_CI_WAIT_SECONDS,
+  MAX_WAITING_CI_RUNS,
+  StartCiRunRequest,
+} from './ci.ts';
+export {
   CreateEnvironmentRequest,
   Environment,
   EnvironmentList,
@@ -142,6 +171,7 @@ export {
   ResumeInfo,
   ResumeRunRequest,
   Run,
+  RunAlert,
   RunEnvironmentRef,
   RunEvent,
   RunKind,
@@ -151,10 +181,30 @@ export {
   RunStepRequest,
   RunStepResponse,
   RunSummary,
+  RunTrigger,
+  RunTriggerType,
   StartedRun,
   StartRunRequest,
   StepType,
 } from './runs.ts';
+export {
+  CreateScheduleRequest,
+  MAX_SCHEDULE_EVENTS,
+  MAX_SCHEDULES,
+  NotifyOn,
+  Schedule,
+  ScheduleAlertState,
+  ScheduleCatchUp,
+  ScheduleEvent,
+  ScheduleEventList,
+  ScheduleList,
+  ScheduleNotify,
+  ScheduleOverlap,
+  SchedulePreview,
+  SchedulePreviewQuery,
+  ScheduleRetention,
+  UpdateScheduleRequest,
+} from './schedules.ts';
 export {
   Assertion,
   AssertionResult,

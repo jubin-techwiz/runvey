@@ -1,13 +1,17 @@
 import { createDocument } from 'zod-openapi';
+import { alertsPaths } from './alerts-paths.ts';
 import { apiDraftsPaths } from './api-drafts-paths.ts';
+import { apiTokensPaths } from './api-tokens-paths.ts';
 import { apisPaths } from './apis-paths.ts';
 import { authPaths } from './auth-paths.ts';
+import { ciPaths } from './ci-paths.ts';
 import { environmentsPaths } from './environments-paths.ts';
 import { HealthResponse, ReadyResponse } from './health.ts';
 import { errorResponse } from './openapi-helpers.ts';
 import { recordingsPaths } from './recordings-paths.ts';
 import { requestFilesPaths } from './request-files-paths.ts';
 import { runsPaths } from './runs-paths.ts';
+import { schedulesPaths } from './schedules-paths.ts';
 import { testsPaths } from './tests-paths.ts';
 import { workspacesPaths } from './workspaces-paths.ts';
 
@@ -27,6 +31,10 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...runsPaths,
       ...recordingsPaths,
       ...apiDraftsPaths,
+      ...schedulesPaths,
+      ...alertsPaths,
+      ...apiTokensPaths,
+      ...ciPaths,
       '/api/health': {
         get: {
           summary: 'Liveness check',
@@ -53,6 +61,12 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
             },
           },
         },
+      },
+    },
+    components: {
+      securitySchemes: {
+        // An API token (rv_pat_…), accepted on /api/ci only.
+        bearer: { type: 'http', scheme: 'bearer' },
       },
     },
   });

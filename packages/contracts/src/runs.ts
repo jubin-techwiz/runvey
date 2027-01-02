@@ -129,6 +129,27 @@ export const RunEnvironmentRef = z
   .object({ id: z.string(), name: z.string(), protected: z.boolean() })
   .meta({ id: 'RunEnvironmentRef' });
 
+// What started a run: a person (manual), a schedule or a CI token, with its id and name then.
+export const RunTriggerType = z.enum(['manual', 'schedule', 'ci']).meta({ id: 'RunTriggerType' });
+export type RunTriggerType = z.infer<typeof RunTriggerType>;
+export const RunTrigger = z
+  .object({ type: RunTriggerType, refId: z.string().nullable(), name: z.string().nullable() })
+  .meta({ id: 'RunTrigger' });
+export type RunTrigger = z.infer<typeof RunTrigger>;
+
+// One alert a scheduled run sent, to one channel, and whether it arrived.
+export const RunAlert = z
+  .object({
+    channelId: z.string(),
+    channelName: z.string(),
+    kind: z.enum(['failed', 'recovered']),
+    ok: z.boolean(),
+    error: z.string().optional(),
+    at: z.iso.datetime(),
+  })
+  .meta({ id: 'RunAlert' });
+export type RunAlert = z.infer<typeof RunAlert>;
+
 export const RunSummary = z
   .object({
     id: z.string(),
@@ -137,7 +158,7 @@ export const RunSummary = z
     refName: z.string(),
     runNumber: z.number().int().positive(),
     status: RunStatus,
-    trigger: z.enum(['manual']),
+    trigger: RunTrigger,
     environment: RunEnvironmentRef.nullable(),
     environmentSource: z.enum(['explicit', 'item', 'selected', 'none']),
     startedAt: z.iso.datetime().nullable(),
@@ -154,6 +175,8 @@ export const RunSummary = z
       .nullable(),
     parentRunId: z.string().nullable(),
     startedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+    // The alerts this run caused; null when it caused none.
+    alerts: z.array(RunAlert).nullable(),
     createdAt: z.iso.datetime(),
   })
   .meta({ id: 'RunSummary' });
@@ -268,6 +291,9 @@ export const RunListQuery = z
     status: StatusList.optional(),
     environmentId: Id.optional(),
     refId: Id.optional(),
+    trigger: RunTriggerType.optional(),
+    // The schedule or CI token that started them.
+    triggerRefId: Id.optional(),
     q: z.string().trim().max(200).optional(),
     page: z.coerce.number().int().min(1).max(100_000).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -317,7 +343,25 @@ export const HomeSummary = z
     slowestEndpoints: z
       .array(z.object({ method: z.string(), path: z.string(), maxMs: z.number().int() }))
       .max(5),
-    checklist: z.object({ hasApi: z.boolean(), hasTest: z.boolean(), hasRun: z.boolean() }),
+    checklist: z.object({
+      hasApi: z.boolean(),
+      hasTest: z.boolean(),
+      hasRun: z.boolean(),
+      hasSchedule: z.boolean(),
+    }),
+    // Schedule health: failing ones first (most failures in a row), then the next to run. At most 5.
+    schedules: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          enabled: z.boolean(),
+          nextRunAt: z.iso.datetime().nullable(),
+          lastStatus: RunStatus.nullable(),
+          consecutiveFailures: z.number().int().nonnegative(),
+        }),
+      )
+      .max(5),
   })
   .meta({ id: 'HomeSummary' });
 export type HomeSummary = z.infer<typeof HomeSummary>;

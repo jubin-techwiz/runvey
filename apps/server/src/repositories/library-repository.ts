@@ -1,7 +1,14 @@
 import type { RunStatus, TestKind, TestListQuery } from '@runvey/contracts';
 import { type SQL, sql } from 'drizzle-orm';
 import { type Db, rowsOf } from '../db/client.ts';
-import { apiDefinitions, runs, suites, testCases, workflows } from '../db/schema/index.ts';
+import {
+  apiDefinitions,
+  runs,
+  schedules,
+  suites,
+  testCases,
+  workflows,
+} from '../db/schema/index.ts';
 import { likeContains } from '../util/text.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
@@ -151,7 +158,12 @@ export class LibraryRepository extends WorkspaceRepository<typeof testCases> {
   }
 
   // What the workspace has yet: Home's getting-started checklist.
-  async checklist(): Promise<{ hasApi: boolean; hasTest: boolean; hasRun: boolean }> {
+  async checklist(): Promise<{
+    hasApi: boolean;
+    hasTest: boolean;
+    hasRun: boolean;
+    hasSchedule: boolean;
+  }> {
     const ws = this.workspaceId();
     const any = (
       table:
@@ -159,14 +171,26 @@ export class LibraryRepository extends WorkspaceRepository<typeof testCases> {
         | typeof testCases
         | typeof workflows
         | typeof suites
-        | typeof runs,
+        | typeof runs
+        | typeof schedules,
     ) => sql`exists (select 1 from ${table} where workspace_id = ${ws})`;
-    const [row] = await rowsOf<{ has_api: boolean; has_test: boolean; has_run: boolean }>(
+    const [row] = await rowsOf<{
+      has_api: boolean;
+      has_test: boolean;
+      has_run: boolean;
+      has_schedule: boolean;
+    }>(
       this.db,
       sql`select ${any(apiDefinitions)} as has_api,
         (${any(testCases)} or ${any(workflows)} or ${any(suites)}) as has_test,
-        ${any(runs)} as has_run`,
+        ${any(runs)} as has_run,
+        ${any(schedules)} as has_schedule`,
     );
-    return { hasApi: !!row?.has_api, hasTest: !!row?.has_test, hasRun: !!row?.has_run };
+    return {
+      hasApi: !!row?.has_api,
+      hasTest: !!row?.has_test,
+      hasRun: !!row?.has_run,
+      hasSchedule: !!row?.has_schedule,
+    };
   }
 }

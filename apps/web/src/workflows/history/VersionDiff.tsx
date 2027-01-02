@@ -34,9 +34,12 @@ export default function VersionDiff({
       fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
       fontSize: 13,
       renderLineHighlight: 'none',
-      originalAriaLabel: originalLabel,
-      modifiedAriaLabel: modifiedLabel,
     });
+    // Monaco 0.58's diff editor sets originalAriaLabel and modifiedAriaLabel, then its own
+    // options watcher clears both to '' straight away, leaving screen readers two unnamed text
+    // boxes. Naming each side's editor after creation sticks.
+    instance.getOriginalEditor().updateOptions({ ariaLabel: originalLabel });
+    instance.getModifiedEditor().updateOptions({ ariaLabel: modifiedLabel });
     editor.current = instance;
     return () => {
       const model = instance.getModel();
