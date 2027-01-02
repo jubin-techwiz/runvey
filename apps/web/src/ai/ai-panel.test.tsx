@@ -60,7 +60,7 @@ describe('the ✦ panel', () => {
     await user.click(within(panel).getByRole('checkbox', { name: "Don't use this page" }));
     await user.type(within(panel).getByLabelText('Ask the AI'), 'Hello{Enter}');
     await waitFor(() => expect(within(panel).getByTestId('ai-live')).toHaveTextContent('Fine.'));
-    expect(chatCall(calls)?.body).toEqual({ message: 'Hello' });
+    expect(chatCall(calls)?.body).toEqual({ message: 'Hello', subject: null });
   });
 
   it('chat streams a reply', async () => {

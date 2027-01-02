@@ -513,7 +513,8 @@ export type AiSubject = z.infer<typeof AiSubject>;
 export const ChatRequest = z
   .object({
     conversationId: Id.optional(),
-    subject: AiSubject.optional(),
+    // null: no page, even in a conversation that started on one. Left out: the conversation's.
+    subject: AiSubject.nullable().optional(),
     message: z.string().trim().min(1, 'Type a message.').max(8000),
   })
   .meta({ id: 'ChatRequest' });

@@ -114,6 +114,24 @@ describe('AI chat', () => {
     expect(fake().lastInput?.effort).toBe('low');
   });
 
+  it('"Don\'t use this page" holds for the rest of the conversation', async () => {
+    await setUp();
+    const test = await owner
+      .post('/api/test-cases')
+      .set(WS, team)
+      .send({ name: 'Pets', request: { method: 'GET', url: 'https://example.com/pets' } })
+      .expect(201);
+    const subject = { kind: 'test', id: test.body.id };
+    const first = events((await chat({ message: 'What is this?', subject }).expect(200)).text);
+    expect(JSON.stringify(fake().lastInput)).toContain('<page>');
+    const conversationId = first.at(-1)?.data.conversationId;
+    await chat({ conversationId, subject: null, message: 'And in general?' }).expect(200);
+    expect(JSON.stringify(fake().lastInput)).not.toContain('<page>');
+    // Leaving the field out keeps the conversation's page.
+    await chat({ conversationId, message: 'Back to it.' }).expect(200);
+    expect(JSON.stringify(fake().lastInput)).toContain('<page>');
+  });
+
   it('a planted secret in the run never reaches the provider', async () => {
     await setUp();
     const web = await startWebApp();

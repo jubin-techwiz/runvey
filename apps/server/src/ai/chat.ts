@@ -80,11 +80,11 @@ export class ChatService {
         title: message.slice(0, TITLE_CHARS),
       });
     }
-    const subject =
-      req.subject ??
-      (conversation.subjectKind && conversation.subjectId
+    const stored =
+      conversation.subjectKind && conversation.subjectId
         ? { kind: conversation.subjectKind as never, id: conversation.subjectId }
-        : undefined);
+        : undefined;
+    const subject = req.subject === null ? undefined : (req.subject ?? stored);
     const page = subject
       ? prepared.redact(untrusted('page', await subjectSummary({ db: this.db }, subject)))
       : '';

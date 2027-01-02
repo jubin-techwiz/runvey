@@ -101,7 +101,8 @@ export function ChatView({
         signal: c.signal,
         body: JSON.stringify({
           ...(conversationId.current ? { conversationId: conversationId.current } : {}),
-          ...(subject ? { subject: { kind: subject.kind, id: subject.id } } : {}),
+          // null tells the server to leave out the page, even one the conversation started on.
+          subject: subject ? { kind: subject.kind, id: subject.id } : null,
           message,
         }),
       });
