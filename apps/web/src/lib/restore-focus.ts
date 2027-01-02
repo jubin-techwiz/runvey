@@ -8,9 +8,12 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
  * The layout effect runs before Radix moves focus into the overlay. Pass the result
  * to the overlay content's onCloseAutoFocus.
  */
-// An item in a dropdown menu disappears with the menu, so return to the menu's button.
+// An item in a dropdown menu disappears with the menu, so return to the menu's button. A panel
+// that closes as it opens another overlay (the Help sheet) names where focus goes instead.
 function focusOrigin(el: HTMLElement): HTMLElement {
-  const triggerId = el.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+  const triggerId =
+    el.closest('[role="menu"]')?.getAttribute('aria-labelledby') ??
+    el.closest('[data-focus-return]')?.getAttribute('data-focus-return');
   const trigger = triggerId ? document.getElementById(triggerId) : null;
   return trigger ?? el;
 }

@@ -57,6 +57,17 @@ export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
   'GET /api/alert-channels': () => ({ body: { channels: [], emailAvailable: false } }),
   // A fresh instance: no AI provider yet.
   'GET /api/ai/status': () => ({ body: { available: false, reason: 'not_configured' } }),
+  // Help ships with the server; tests that need articles add their own.
+  'GET /api/help': () => ({
+    body: {
+      collections: [],
+      types: ['tutorial', 'how-to', 'concept', 'troubleshooting', 'reference'],
+      articles: [],
+      screens: [],
+    },
+  }),
+  'GET /api/help/whats-new': () => ({ body: { releases: [] } }),
+  'GET /api/help/search': () => ({ body: { hits: [] } }),
   // Any environment's check (see ENVIRONMENT_CHECK): nothing missing.
   'GET /api/environments/:id/check': () => ({ body: { gaps: [] } }),
 };

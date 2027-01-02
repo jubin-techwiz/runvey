@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
-import { CircleHelp, Keyboard, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import { useSession } from '@/api/queries.ts';
 import { signOut } from '@/auth/session.tsx';
 import { useTheme } from '@/theme/ThemeProvider.tsx';
@@ -21,28 +21,6 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: 'dark', label: 'Dark', icon: Moon },
   { value: 'system', label: 'System', icon: Monitor },
 ];
-
-export function HelpMenu({ onShowShortcuts }: { onShowShortcuts: () => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="Help"
-        className="flex size-9 items-center justify-center rounded-md hover:bg-surface-hover"
-      >
-        <CircleHelp className="size-4" aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem asChild>
-          <Link to="/help">Help articles</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onShowShortcuts}>
-          <Keyboard className="size-4" aria-hidden="true" />
-          Keyboard shortcuts
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 // Two letters for the avatar: the first letters of the first two words of the name.
 function initials(name: string): string {

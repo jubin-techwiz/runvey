@@ -19,6 +19,8 @@ import { Route as ApisApiIdRouteImport } from './routes/apis.$apiId'
 import { Route as ApisImportRouteImport } from './routes/apis.import'
 import { Route as AutomationIndexRouteImport } from './routes/automation.index'
 import { Route as HelpIndexRouteImport } from './routes/help.index'
+import { Route as HelpArticleIdRouteImport } from './routes/help.$articleId'
+import { Route as HelpAskRouteImport } from './routes/help.ask'
 import { Route as RunsIndexRouteImport } from './routes/runs.index'
 import { Route as RunsRunIdRouteImport } from './routes/runs.$runId'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
@@ -34,6 +36,7 @@ import { Route as TestsRecordRouteImport } from './routes/tests.record'
 import { Route as ToolsToolIdRouteImport } from './routes/tools.$toolId'
 import { Route as AutomationSchedulesScheduleIdRouteImport } from './routes/automation.schedules.$scheduleId'
 import { Route as AutomationSchedulesNewRouteImport } from './routes/automation.schedules.new'
+import { Route as HelpCKeyRouteImport } from './routes/help.c.$key'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -83,6 +86,16 @@ const AutomationIndexRoute = AutomationIndexRouteImport.update({
 const HelpIndexRoute = HelpIndexRouteImport.update({
   id: '/help/',
   path: '/help/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpArticleIdRoute = HelpArticleIdRouteImport.update({
+  id: '/help/$articleId',
+  path: '/help/$articleId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpAskRoute = HelpAskRouteImport.update({
+  id: '/help/ask',
+  path: '/help/ask',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RunsIndexRoute = RunsIndexRouteImport.update({
@@ -161,6 +174,11 @@ const AutomationSchedulesNewRoute = AutomationSchedulesNewRouteImport.update({
   path: '/automation/schedules/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HelpCKeyRoute = HelpCKeyRouteImport.update({
+  id: '/help/c/$key',
+  path: '/help/c/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -170,6 +188,8 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/apis/$apiId': typeof ApisApiIdRoute
   '/apis/import': typeof ApisImportRoute
+  '/help/$articleId': typeof HelpArticleIdRoute
+  '/help/ask': typeof HelpAskRoute
   '/runs/$runId': typeof RunsRunIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -188,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/tests/': typeof TestsIndexRoute
   '/automation/schedules/$scheduleId': typeof AutomationSchedulesScheduleIdRoute
   '/automation/schedules/new': typeof AutomationSchedulesNewRoute
+  '/help/c/$key': typeof HelpCKeyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -196,6 +217,8 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/apis/$apiId': typeof ApisApiIdRoute
   '/apis/import': typeof ApisImportRoute
+  '/help/$articleId': typeof HelpArticleIdRoute
+  '/help/ask': typeof HelpAskRoute
   '/runs/$runId': typeof RunsRunIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -214,6 +237,7 @@ export interface FileRoutesByTo {
   '/tests': typeof TestsIndexRoute
   '/automation/schedules/$scheduleId': typeof AutomationSchedulesScheduleIdRoute
   '/automation/schedules/new': typeof AutomationSchedulesNewRoute
+  '/help/c/$key': typeof HelpCKeyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -224,6 +248,8 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/apis/$apiId': typeof ApisApiIdRoute
   '/apis/import': typeof ApisImportRoute
+  '/help/$articleId': typeof HelpArticleIdRoute
+  '/help/ask': typeof HelpAskRoute
   '/runs/$runId': typeof RunsRunIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -242,6 +268,7 @@ export interface FileRoutesById {
   '/tests/': typeof TestsIndexRoute
   '/automation/schedules/$scheduleId': typeof AutomationSchedulesScheduleIdRoute
   '/automation/schedules/new': typeof AutomationSchedulesNewRoute
+  '/help/c/$key': typeof HelpCKeyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -253,6 +280,8 @@ export interface FileRouteTypes {
     | '/setup'
     | '/apis/$apiId'
     | '/apis/import'
+    | '/help/$articleId'
+    | '/help/ask'
     | '/runs/$runId'
     | '/settings/about'
     | '/settings/ai'
@@ -271,6 +300,7 @@ export interface FileRouteTypes {
     | '/tests/'
     | '/automation/schedules/$scheduleId'
     | '/automation/schedules/new'
+    | '/help/c/$key'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -279,6 +309,8 @@ export interface FileRouteTypes {
     | '/setup'
     | '/apis/$apiId'
     | '/apis/import'
+    | '/help/$articleId'
+    | '/help/ask'
     | '/runs/$runId'
     | '/settings/about'
     | '/settings/ai'
@@ -297,6 +329,7 @@ export interface FileRouteTypes {
     | '/tests'
     | '/automation/schedules/$scheduleId'
     | '/automation/schedules/new'
+    | '/help/c/$key'
   id:
     | '__root__'
     | '/'
@@ -306,6 +339,8 @@ export interface FileRouteTypes {
     | '/setup'
     | '/apis/$apiId'
     | '/apis/import'
+    | '/help/$articleId'
+    | '/help/ask'
     | '/runs/$runId'
     | '/settings/about'
     | '/settings/ai'
@@ -324,6 +359,7 @@ export interface FileRouteTypes {
     | '/tests/'
     | '/automation/schedules/$scheduleId'
     | '/automation/schedules/new'
+    | '/help/c/$key'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -334,6 +370,8 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   ApisApiIdRoute: typeof ApisApiIdRoute
   ApisImportRoute: typeof ApisImportRoute
+  HelpArticleIdRoute: typeof HelpArticleIdRoute
+  HelpAskRoute: typeof HelpAskRoute
   RunsRunIdRoute: typeof RunsRunIdRoute
   TestsTestIdRoute: typeof TestsTestIdRoute
   TestsRecordRoute: typeof TestsRecordRoute
@@ -345,6 +383,7 @@ export interface RootRouteChildren {
   TestsIndexRoute: typeof TestsIndexRoute
   AutomationSchedulesScheduleIdRoute: typeof AutomationSchedulesScheduleIdRoute
   AutomationSchedulesNewRoute: typeof AutomationSchedulesNewRoute
+  HelpCKeyRoute: typeof HelpCKeyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -417,6 +456,20 @@ declare module '@tanstack/react-router' {
       path: '/help'
       fullPath: '/help/'
       preLoaderRoute: typeof HelpIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help/$articleId': {
+      id: '/help/$articleId'
+      path: '/help/$articleId'
+      fullPath: '/help/$articleId'
+      preLoaderRoute: typeof HelpArticleIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help/ask': {
+      id: '/help/ask'
+      path: '/help/ask'
+      fullPath: '/help/ask'
+      preLoaderRoute: typeof HelpAskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/runs/': {
@@ -524,6 +577,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AutomationSchedulesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/help/c/$key': {
+      id: '/help/c/$key'
+      path: '/help/c/$key'
+      fullPath: '/help/c/$key'
+      preLoaderRoute: typeof HelpCKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -559,6 +619,8 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   ApisApiIdRoute: ApisApiIdRoute,
   ApisImportRoute: ApisImportRoute,
+  HelpArticleIdRoute: HelpArticleIdRoute,
+  HelpAskRoute: HelpAskRoute,
   RunsRunIdRoute: RunsRunIdRoute,
   TestsTestIdRoute: TestsTestIdRoute,
   TestsRecordRoute: TestsRecordRoute,
@@ -570,6 +632,7 @@ const rootRouteChildren: RootRouteChildren = {
   TestsIndexRoute: TestsIndexRoute,
   AutomationSchedulesScheduleIdRoute: AutomationSchedulesScheduleIdRoute,
   AutomationSchedulesNewRoute: AutomationSchedulesNewRoute,
+  HelpCKeyRoute: HelpCKeyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

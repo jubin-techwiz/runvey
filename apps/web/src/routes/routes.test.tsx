@@ -47,12 +47,6 @@ const PAGES = [
     empty: 'Run a suite every morning',
     body: 'A schedule runs a test, workflow or suite on a timetable, on the environment you choose, and tells your team when it starts failing.',
   },
-  {
-    path: '/help',
-    title: 'Help',
-    empty: 'Help articles are on their way',
-    body: 'Press ? any time to see keyboard shortcuts.',
-  },
 ] as const;
 
 const main = () => screen.getByRole('main');

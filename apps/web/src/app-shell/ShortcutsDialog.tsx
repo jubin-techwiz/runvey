@@ -1,4 +1,3 @@
-import { useHotkey } from '@/lib/hotkeys.ts';
 import { modKeyLabel } from '@/lib/platform.ts';
 import { useRestoreFocus } from '@/lib/restore-focus.ts';
 import {
@@ -19,7 +18,7 @@ function rows(): Row[] {
     ...ALL_NAV.map((item) => ({ label: `Go to ${item.label}`, keys: item.shortcut.split(' ') })),
     { label: 'Search pages, tools and actions', keys: [mod, 'K'] },
     { label: 'Open or close the AI assistant', keys: [mod, 'J'] },
-    { label: 'Show keyboard shortcuts', keys: ['?'] },
+    { label: 'Open help', keys: ['?'] },
   ];
 }
 
@@ -30,7 +29,6 @@ export function ShortcutsDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
 }) {
-  useHotkey('shift+/', () => onOpenChange(true));
   const restoreFocus = useRestoreFocus(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

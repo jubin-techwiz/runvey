@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import { CommandPalette, SearchButton } from '@/command/CommandPalette.tsx';
+import { HelpSheet } from '@/help/HelpSheet.tsx';
 import { useHotkey } from '@/lib/hotkeys.ts';
 import { AiPanel } from './AiPanel.tsx';
 import { ALL_NAV, type NavItem } from './nav-items.ts';
@@ -27,7 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SkipLink />
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar search={<SearchButton />} onShowShortcuts={() => setShortcutsOpen(true)} />
+        <TopBar search={<SearchButton />} />
         <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto focus:outline-none">
           {children}
         </main>
@@ -36,6 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <NavShortcut key={item.id} item={item} />
       ))}
       <AiPanel />
+      <HelpSheet onShowShortcuts={() => setShortcutsOpen(true)} />
       <CommandPalette />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </div>
