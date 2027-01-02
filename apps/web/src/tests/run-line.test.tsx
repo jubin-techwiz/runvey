@@ -137,3 +137,78 @@ describe('run line', () => {
     );
   });
 });
+
+describe('what the environment lacks, next to Run', () => {
+  const checks = (api: { calls: { method: string; path: string }[] }) =>
+    api.calls.filter((c) => /^\/api\/environments\/[^/]+\/check/.test(c.path)).map((c) => c.path);
+  const gap = { kind: 'api', apiName: 'Pets API', uses: 2 };
+
+  it("checks the workflow's own environment and links to it", async () => {
+    const api = server('e1', {
+      'GET /api/workflows/w1': () => ({ body: workflow('e2') }),
+      'GET /api/environments/e2/check': () => ({ body: { gaps: [gap] } }),
+    });
+    await renderApp('/tests/w1?kind=workflow');
+    expect(
+      await within(main()).findByText('Live has no URL for Pets API, so 2 requests will fail.'),
+    ).toBeInTheDocument();
+    expect(within(main()).getByRole('link', { name: 'Add it' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('env=e2'),
+    );
+    expect(checks(api)).toContain('/api/environments/e2/check?kind=workflow&id=w1');
+    // A warning, never a block.
+    expect(await runButton()).toBeEnabled();
+  });
+
+  it("checks the header's environment when the test has none", async () => {
+    const api = server('e1', { 'GET /api/test-cases/t1': () => ({ body: testCase(null) }) });
+    await renderApp('/tests/t1?kind=test-case');
+    await waitFor(() =>
+      expect(checks(api)).toContain('/api/environments/e1/check?kind=test-case&id=t1'),
+    );
+    expect(within(main()).queryByText(/has no URL for/)).toBeNull();
+  });
+
+  it('with no environment it asks for one', async () => {
+    const api = server(null, {
+      'GET /api/test-cases/t1': () => ({ body: testCase(null) }),
+      'GET /api/environments/none/check': () => ({ body: { gaps: [gap] } }),
+    });
+    await renderApp('/tests/t1?kind=test-case');
+    expect(
+      await within(main()).findByText('Pick an environment, or give Pets API a base URL.'),
+    ).toBeInTheDocument();
+    expect(checks(api)).toContain('/api/environments/none/check?kind=test-case&id=t1');
+  });
+
+  it('names every kind of gap', async () => {
+    server('e1', {
+      'GET /api/workflows/w1': () => ({ body: workflow(null) }),
+      'GET /api/environments/e1/check': () => ({
+        body: {
+          gaps: [
+            { kind: 'api', apiName: 'Orders API', uses: 1 },
+            { kind: 'shared-fallback', apiNames: ['Orders API', 'Pets API'], uses: 3 },
+            { kind: 'name', name: 'admin', uses: 1 },
+            { kind: 'hidden-web-app', name: 'shop', by: 'Checkout' },
+          ],
+        },
+      }),
+    });
+    await renderApp('/tests/w1?kind=workflow');
+    const m = main();
+    expect(
+      await within(m).findByText('Staging has no URL for Orders API, so 1 request will fail.'),
+    ).toBeInTheDocument();
+    expect(
+      within(m).getByText(
+        "Orders API and Pets API both use Staging's fallback URL. Give each its own URL.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(m).getByText('Nothing in Staging defines {{admin}}.')).toBeInTheDocument();
+    expect(
+      within(m).getByText("This workflow's variable shop hides Staging's web app shop."),
+    ).toBeInTheDocument();
+  });
+});

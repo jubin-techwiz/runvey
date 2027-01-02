@@ -48,6 +48,8 @@ export const STAGING = {
   allowInsecureTls: false,
   trustedHosts: [],
   protected: false,
+  apis: [],
+  webApps: [],
   createdAt: '2026-12-27T00:00:00.000Z',
   updatedAt: '2026-12-27T00:00:00.000Z',
 } as const;

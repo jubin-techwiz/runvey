@@ -23,7 +23,6 @@ import { asSystem, requireWorkspace, runInContext } from '../context/request-con
 import type { Db } from '../db/client.ts';
 import { conflict, notFound, unavailable } from '../errors.ts';
 import type { RunLiveViews } from '../live/run-live-view.ts';
-import type { EnvironmentRow } from '../repositories/environment-repository.ts';
 import {
   type NewRunValues,
   RunRepository,
@@ -40,7 +39,7 @@ import {
 } from '../repositories/test-repositories.ts';
 import type { Keyring } from '../security/encryption.ts';
 import type { NetGuard } from '../security/net-guard.ts';
-import type { EnvironmentService } from '../services/environment-service.ts';
+import type { EnvironmentService, RunEnvironment } from '../services/environment-service.ts';
 import { PRODUCTION_CONFIRM } from '../services/try-service.ts';
 import { type ResumeAt, type ReusedFrom, runSequence, runTestCase } from './executor.ts';
 import type { RequestFileReader } from './multipart.ts';
@@ -192,7 +191,7 @@ export const RESUME_REFUSED = {
 } as const;
 
 type ResumePlan =
-  { reason: string } | { workflow: WorkflowRow; index: number; env: EnvironmentRow | undefined };
+  { reason: string } | { workflow: WorkflowRow; index: number; env: RunEnvironment | undefined };
 
 // Starts runs (a queued row first, so the caller can follow it at once), executes them in the
 // background through the queue, stores each step masked as it completes, and cancels them.
@@ -452,7 +451,7 @@ export class RunService {
       return { reason: RESUME_REFUSED.stepsChanged(index + 1) };
     if (before.some((s) => s.type === 'browser'))
       return { reason: RESUME_REFUSED.afterBrowser(index + 1) };
-    let env: EnvironmentRow | undefined;
+    let env: RunEnvironment | undefined;
     if (run.environment) {
       env = await this.environments.forUse(run.environment.id).catch(() => undefined);
       if (!env) return { reason: RESUME_REFUSED.environmentGone };
@@ -691,7 +690,7 @@ export class RunService {
   private async executeOne(
     run: RunRow,
     target: SingleTarget,
-    env: EnvironmentRow | undefined,
+    env: RunEnvironment | undefined,
     inputs: RunInputs,
     signal: AbortSignal,
   ): Promise<RunRow | undefined> {
@@ -715,7 +714,7 @@ export class RunService {
   private async executeSteps(
     run: RunRow,
     target: SingleTarget,
-    env: EnvironmentRow | undefined,
+    env: RunEnvironment | undefined,
     inputs: RunInputs,
     signal: AbortSignal,
   ): Promise<RunRow | undefined> {
@@ -811,7 +810,7 @@ export class RunService {
   private async executeSuite(
     run: RunRow,
     suite: SuiteRow,
-    env: EnvironmentRow | undefined,
+    env: RunEnvironment | undefined,
     inputs: RunInputs,
     signal: AbortSignal,
   ): Promise<void> {

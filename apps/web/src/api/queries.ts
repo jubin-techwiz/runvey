@@ -5,6 +5,7 @@ import {
   type ApiQuery,
   ApiTokenList,
   AuthState,
+  EnvironmentCheck,
   EnvironmentList,
   HomeSummary,
   MemberCandidateList,
@@ -93,6 +94,26 @@ export const selectedEnvironmentQuery = (workspaceId: string | null) =>
     queryKey: ['preferences', 'environment', workspaceId],
     queryFn: ({ signal }) =>
       api('GET', '/preferences/environment', { schema: SelectedEnvironment, workspaceId, signal }),
+  });
+
+// What an environment (null: none) lacks for a test. version (the test's updatedAt) refetches after
+// a save, since the server checks the saved test.
+export const environmentCheckQuery = (
+  workspaceId: string | null,
+  environmentId: string | null,
+  target: { kind: TestKind; id: string },
+  version = '',
+) =>
+  queryOptions({
+    queryKey: ['environment-check', workspaceId, environmentId, target.kind, target.id, version],
+    queryFn: ({ signal }) =>
+      api('GET', `/environments/${encodeURIComponent(environmentId ?? 'none')}/check`, {
+        schema: EnvironmentCheck,
+        query: { kind: target.kind, id: target.id },
+        workspaceId,
+        signal,
+      }),
+    enabled: workspaceId !== null && target.id !== '',
   });
 
 export const sourcesQuery = (workspaceId: string | null) =>

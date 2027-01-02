@@ -67,6 +67,29 @@ describe('credential hosts', () => {
     ]);
   });
 
+  it("an environment's hosts include each API's URL and each web app", () => {
+    const hosts = credentialHostsFor({
+      environment: {
+        baseUrl: 'https://api.qa.example.com',
+        serviceUrls: ['https://pets.qa.example.com', '', 'https://shop.qa.example.com/app'],
+        trustedHosts: [],
+      },
+      vars: {},
+    });
+    expect(hosts).toEqual([
+      'https://api.qa.example.com',
+      'https://pets.qa.example.com',
+      'https://shop.qa.example.com/app',
+    ]);
+  });
+
+  it("an API's settings are their own record: only their URL", () => {
+    expect(
+      credentialHostsFor({ apiRow: { baseUrl: 'https://{{h}}.example.com' }, vars: { h: 'pets' } }),
+    ).toEqual(['https://pets.example.com']);
+    expect(credentialHostsFor({ apiRow: { baseUrl: '' }, vars: {} })).toEqual([]);
+  });
+
   it('an unconfirmed base URL from an imported spec is not trusted', () => {
     expect(
       credentialHostsFor({

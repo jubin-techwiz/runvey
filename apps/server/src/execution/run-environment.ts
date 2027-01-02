@@ -1,9 +1,8 @@
 import { conflict, HttpError, unavailable } from '../errors.ts';
-import type { EnvironmentRow } from '../repositories/environment-repository.ts';
-import type { EnvironmentService } from '../services/environment-service.ts';
+import type { EnvironmentService, RunEnvironment } from '../services/environment-service.ts';
 
 export type EnvironmentSource = 'explicit' | 'item' | 'selected' | 'none';
-export type RunEnvironmentChoice = { env?: EnvironmentRow; source: EnvironmentSource };
+export type RunEnvironmentChoice = { env?: RunEnvironment; source: EnvironmentSource };
 
 export const DELETED_OVERRIDE =
   "This test's environment was deleted. Choose another in its settings.";
@@ -16,7 +15,7 @@ export const ENVIRONMENT_UNAVAILABLE =
 async function lookUp(
   environments: EnvironmentService,
   id: string,
-): Promise<EnvironmentRow | undefined> {
+): Promise<RunEnvironment | undefined> {
   try {
     return await environments.forUse(id);
   } catch (err) {

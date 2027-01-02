@@ -34,7 +34,10 @@ Runvey uses these words, and only these, in its interface and documentation.
 | **Alert channel** | Where a schedule sends alerts: a Slack or Microsoft Teams channel, a webhook, or email to a list of people. A webhook's address is stored encrypted and shown by its host only. |
 | **API token** | A secret that lets a CI pipeline start runs in a workspace and read their results, and nothing else. It is shown once; Runvey keeps only a fingerprint. |
 | **CI run** | A run started by a CI pipeline with an API token. It appears in Runs as `CI · <token name>`. |
-| **Environment** | A named set of base URLs, headers, variables and secrets that a run uses. |
+| **Environment** | A deployment tier, such as Local, QA, Staging or Production: where each API and web app is in that tier, with the headers, variables and secrets a run uses there. |
+| **Fallback base URL** | An environment's address for every API that has no URL of its own in that environment. An API's URL in the environment comes first, then the fallback, then the API's own URL. |
+| **Web app** | A site a browser step opens, named in an environment (`shop` at `https://qa.shop.example`). Steps write `{{shop}}/cart`, so the same workflow runs on every environment that names the web app. Its address is one of the environment's hosts, so the environment's passwords can be typed there. |
+| **Environment check** | What an environment lacks for a test, workflow or suite, shown before it runs: an API with no URL, APIs sharing the fallback URL, `{{names}}` nothing defines, and variables that hide a web app. It warns and never stops a run. |
 | **Workspace** | A private or shared space that holds tests, runs, APIs, environments and settings, with its own members and roles. |
 | **API** | A description of a service you test, imported from an OpenAPI, Swagger or Postman definition. It lists the service's endpoints. |
 | **Endpoint** | One operation of an API: a method and a path, such as `GET /pets/{petId}`, with its parameters, request body and responses. |

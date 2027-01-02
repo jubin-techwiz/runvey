@@ -54,7 +54,12 @@ export const DEFAULT_HANDLERS: Record<string, FakeHandler> = {
   'POST /api/home/seen': () => ({ body: { ok: true } }),
   'GET /api/schedules': () => ({ body: { schedules: [] } }),
   'GET /api/alert-channels': () => ({ body: { channels: [], emailAvailable: false } }),
+  // Any environment's check (see ENVIRONMENT_CHECK): nothing missing.
+  'GET /api/environments/:id/check': () => ({ body: { gaps: [] } }),
 };
+
+// The one route matched by pattern: tests override it with this key, or with an exact path.
+const ENVIRONMENT_CHECK = /^\/api\/environments\/[^/]+\/check$/;
 
 export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {
   const handlers = { ...DEFAULT_HANDLERS, ...overrides };
@@ -69,7 +74,11 @@ export function installFakeApi(overrides: Record<string, FakeHandler> = {}) {
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
     const call = { method, path: url.pathname + url.search, headers, body };
     calls.push(call);
-    const handler = handlers[`${method} ${url.pathname}`];
+    const handler =
+      handlers[`${method} ${url.pathname}`] ??
+      (method === 'GET' && ENVIRONMENT_CHECK.test(url.pathname)
+        ? handlers['GET /api/environments/:id/check']
+        : undefined);
     const reply = handler
       ? await handler(call)
       : {

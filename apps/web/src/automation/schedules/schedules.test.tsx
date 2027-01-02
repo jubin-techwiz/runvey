@@ -331,3 +331,31 @@ describe('new schedule', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/automation'));
   });
 });
+
+describe('new schedule and what its environment lacks', () => {
+  it('checks the chosen environment, or none for a suite with no environment', async () => {
+    const api = server([], {
+      'GET /api/environments/e2/check': () => ({
+        body: { gaps: [{ kind: 'api', apiName: 'Orders API', uses: 3 }] },
+      }),
+      'GET /api/environments/none/check': () => ({
+        body: { gaps: [{ kind: 'api', apiName: 'Orders API', uses: 3 }] },
+      }),
+    });
+    await renderApp('/automation/schedules/new');
+    const u = userEvent.setup();
+    const m = main();
+    await within(m).findByRole('option', { name: 'Checkout smoke' });
+    await u.selectOptions(await within(m).findByRole('combobox', { name: 'Suite' }), 'su1');
+    expect(
+      await within(m).findByText('Pick an environment, or give Orders API a base URL.'),
+    ).toBeInTheDocument();
+    await u.selectOptions(within(m).getByRole('combobox', { name: 'Environment' }), LIVE.id);
+    expect(
+      await within(m).findByText('Live has no URL for Orders API, so 3 requests will fail.'),
+    ).toBeInTheDocument();
+    const paths = api.calls.map((c) => c.path);
+    expect(paths).toContain('/api/environments/none/check?kind=suite&id=su1');
+    expect(paths).toContain('/api/environments/e2/check?kind=suite&id=su1');
+  });
+});

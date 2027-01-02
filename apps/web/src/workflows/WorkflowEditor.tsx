@@ -361,6 +361,7 @@ export function WorkflowEditor({
                 source: settings.environmentId ? 'item' : environment ? 'selected' : 'none',
                 kind: 'workflow',
                 onSettings: () => setTab('settings'),
+                target: { id: saved.id, version: saved.updatedAt },
               },
             })}
       />

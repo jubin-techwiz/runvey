@@ -3,6 +3,8 @@ import { OkResponse } from './auth.ts';
 import {
   CreateEnvironmentRequest,
   Environment,
+  EnvironmentCheck,
+  EnvironmentCheckQuery,
   EnvironmentList,
   SelectedEnvironment,
   UpdateEnvironmentRequest,
@@ -49,6 +51,26 @@ export const environmentsPaths: Paths = {
       summary: 'Delete an environment',
       requestParams: { path: id },
       responses: { '200': json(OkResponse, 'Deleted'), default: errorResponse },
+    },
+  },
+  '/api/environments/{id}/check': {
+    get: {
+      tags,
+      summary: 'What an environment lacks for a test',
+      description:
+        'Walks a test case, workflow (nested workflows once each) or suite and lists the gaps: APIs with no URL, APIs sharing the fallback URL, undefined {{names}} in URLs, and names that hide a web app. Use "none" as the id for no environment: then only APIs with no URL apply. A warning; it never blocks a run.',
+      requestParams: { path: id, query: EnvironmentCheckQuery },
+      responses: { '200': json(EnvironmentCheck, 'The gaps'), default: errorResponse },
+    },
+  },
+  '/api/environments/{id}/duplicate': {
+    post: {
+      tags,
+      summary: 'Duplicate an environment',
+      description:
+        'A new environment named "<name> copy" with the same URLs, API settings and web apps. Secret values are left empty (needsValue) and production protection is off.',
+      requestParams: { path: id },
+      responses: { '201': json(Environment, 'The copy'), default: errorResponse },
     },
   },
   '/api/preferences/environment': {

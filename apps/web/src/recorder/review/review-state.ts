@@ -1,9 +1,13 @@
 import {
   type BrowserAction,
+  type BrowserExtract,
   type CreateWorkflowRequest,
   type Environment,
+  matchWebApp,
   type RecordingReview,
+  toWebAppValue,
   VariableName,
+  type WebApp,
 } from '@runvey/contracts';
 import {
   type BrowserDraft,
@@ -111,10 +115,11 @@ export function secretsToSave(s: ReviewState, env: Pick<Environment, 'variables'
 }
 
 // Whether a browser step's secrets may be typed on the recording's site: its host is the
-// environment's base URL host or one of its trusted hosts. The server decides; this only warns.
+// environment's base URL host, one of its trusted hosts or a web app's. The server decides; this
+// only warns.
 export function hostCovered(
   startUrl: string,
-  env: Pick<Environment, 'baseUrl' | 'trustedHosts'>,
+  env: Pick<Environment, 'baseUrl' | 'trustedHosts' | 'webApps'>,
 ): boolean {
   let site: URL;
   try {
@@ -135,7 +140,133 @@ export function hostCovered(
     if (host.startsWith('*.')) return site.hostname.endsWith(host.slice(1));
     return host === site.hostname;
   };
-  return [env.baseUrl, ...env.trustedHosts].some(matches);
+  return [env.baseUrl, ...env.trustedHosts, ...env.webApps.map((w) => w.url)].some(matches);
+}
+
+// The web app the recording's start URL belongs to in the environment, or null.
+export function startWebApp(
+  startUrl: string,
+  env: Pick<Environment, 'webApps'> | null,
+): WebApp | null {
+  if (!env) return null;
+  const m = matchWebApp(startUrl, env.webApps);
+  return m ? (env.webApps.find((w) => w.name === m.name) ?? null) : null;
+}
+
+// Every recorded URL under the web app written with its name ({{shop}}/cart): Go to URLs and
+// each "URL contains" of a wait, a popup or a response extract. Other values are left alone.
+export function withWebApp<T extends { actions: BrowserAction[]; extracts: BrowserExtract[] }>(
+  browser: T,
+  app: WebApp | null,
+): T {
+  if (!app) return browser;
+  const name = (v: string) => toWebAppValue(v, [app]);
+  return {
+    ...browser,
+    actions: browser.actions.map((a) =>
+      a.type === 'navigate'
+        ? { ...a, url: name(a.url) }
+        : 'urlContains' in a && typeof a.urlContains === 'string'
+          ? ({ ...a, urlContains: name(a.urlContains) } as BrowserAction)
+          : a,
+    ),
+    extracts: browser.extracts.map((e) =>
+      e.source === 'response' ? { ...e, urlContains: name(e.urlContains) } : e,
+    ),
+  };
+}
+
+const URL_WHERE: Partial<Record<BrowserAction['type'], string>> = {
+  navigate: 'Go to',
+  waitForResponse: 'Wait for response',
+  waitForPopup: 'Wait for popup',
+  switchToPopup: 'Switch to popup',
+  closePopup: 'Close popup',
+};
+
+// The full addresses the workflow will hold, where each is and how it's saved under the web app
+// (null: as recorded). Relative values such as /api/session never name a web app, so they're left out.
+export type RecordedUrl = { key: string; where: string; recorded: string; saved: string | null };
+
+export function recordedUrls(s: ReviewState, app: WebApp | null): RecordedUrl[] {
+  const step = buildWorkflow(s, null).steps[0];
+  if (step?.type !== 'browser') return [];
+  const found: { key: string; where: string; value: string }[] = [];
+  let first = true;
+  for (const [i, a] of step.browser.actions.entries()) {
+    const where = URL_WHERE[a.type];
+    const value =
+      a.type === 'navigate'
+        ? a.url
+        : 'urlContains' in a
+          ? (a.urlContains as string | undefined)
+          : undefined;
+    if (!where || value === undefined) continue;
+    found.push({
+      key: `a${i}`,
+      where: a.type === 'navigate' && first ? 'Start URL' : where,
+      value,
+    });
+    if (a.type === 'navigate') first = false;
+  }
+  for (const [i, e] of step.browser.extracts.entries())
+    if (e.source === 'response')
+      found.push({ key: `e${i}`, where: 'Extract from response', value: e.urlContains });
+  return found
+    .filter((f) => /^https?:\/\//i.test(f.value))
+    .map((f) => {
+      const saved = app ? toWebAppValue(f.value, [app]) : f.value;
+      return { ...f, recorded: f.value, saved: saved === f.value ? null : saved };
+    });
+}
+
+const TIER_LABELS = new Set([
+  'www',
+  'app',
+  'qa',
+  'dev',
+  'test',
+  'staging',
+  'stage',
+  'uat',
+  'local',
+  'prod',
+  'preprod',
+  'sandbox',
+]);
+
+// A web app name from the address: the first host label that isn't a tier or www
+// (qa.shop.example gives shop), as a variable name.
+export function suggestWebAppName(url: string): string {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return 'app';
+  }
+  const labels = host.split('.');
+  const label =
+    labels.slice(0, -1).find((l) => !TIER_LABELS.has(l) && /^[a-z]/.test(l)) ?? labels[0] ?? '';
+  const name = label
+    .replace(/-+([a-z0-9])/g, (_, c: string) => c.toUpperCase())
+    .replace(/[^A-Za-z0-9_]/g, '');
+  return /^[A-Za-z_]/.test(name) ? name : 'app';
+}
+
+// Why a new web app can't have this name in the environment, or null.
+export function webAppNameProblem(
+  name: string,
+  env: Pick<Environment, 'name' | 'variables' | 'apis' | 'webApps'>,
+): string | null {
+  const problem = variableProblem(name);
+  if (problem) return problem;
+  const lower = name.toLowerCase();
+  const variables = [...env.variables, ...env.apis.flatMap((a) => a.variables)];
+  if (variables.some((v) => v.name.toLowerCase() === lower))
+    return `A variable and a web app can't both be called ${name}.`;
+  if (env.webApps.some((w) => w.name.toLowerCase() === lower))
+    return `${env.name} already has a web app called ${name}.`;
+  return null;
 }
 
 // A secret whose value is already {{name}} in the step: its value never reached the web app, so
@@ -257,7 +388,13 @@ export function reviewReducer(s: ReviewState, a: ReviewAction): ReviewState {
 // The workflow to create. Kept assertions go after the action they were proposed for (or at the
 // end, as they were when it was removed); kept extracts join the step's own. A secret variable
 // is not saved in the workflow: an empty workflow variable would hide the environment's secret.
-export function buildWorkflow(s: ReviewState, environmentId: string | null): CreateWorkflowRequest {
+//
+// With the web app the start URL belongs to, every recorded URL under it is saved by its name.
+export function buildWorkflow(
+  s: ReviewState,
+  environmentId: string | null,
+  app: WebApp | null = null,
+): CreateWorkflowRequest {
   const baked = bakedDraft(s);
   const actions: BrowserAction[] = baked.actions.map((a) => a.action);
   const keyIndex = (key: string | undefined) => baked.actions.findIndex((a) => a.key === key);
@@ -270,7 +407,7 @@ export function buildWorkflow(s: ReviewState, environmentId: string | null): Cre
   // From the last position back, so earlier insertions don't move later ones.
   for (const { x, at } of placed.filter((p) => p.at >= 0).sort((p, q) => q.at - p.at))
     actions.splice(at + 1, 0, x.action);
-  const browser = browserFromDraft({
+  const recorded = browserFromDraft({
     ...baked,
     actions: [...actions, ...atEnd].map((action, i) => ({ key: String(i), action })),
     extracts: [
@@ -280,6 +417,7 @@ export function buildWorkflow(s: ReviewState, environmentId: string | null): Cre
         .map((e) => ({ key: e.id, extract: e.extract })),
     ],
   });
+  const browser = withWebApp(recorded, app);
   const variables = s.review.variables.flatMap((v) => {
     const choice = s.variables[v.id];
     if (!choice?.kept || v.secret || v.value === null) return [];

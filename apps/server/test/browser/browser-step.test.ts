@@ -175,6 +175,58 @@ describe('browser steps', () => {
     expect(JSON.stringify(run)).not.toContain(PASSWORD);
   });
 
+  const withWebApp = async () =>
+    (
+      await owner
+        .post('/api/environments')
+        .send({
+          name: `Env ${crypto.randomUUID().slice(0, 6)}`,
+          variables: [{ name: 'password', value: PASSWORD, secret: true }],
+          webApps: [{ name: 'shop', url: web.url }],
+        })
+        .expect(201)
+    ).body.id as string;
+
+  it('navigate to {{shop}} opens the web app', async () => {
+    await setUp();
+    const environmentId = await withWebApp();
+    const id = await workflow([
+      browserStep({ actions: [{ type: 'navigate', url: '{{shop}}/login' }] }),
+    ]);
+    const run = await finished(await start(id, { environmentId }));
+    expect(run.steps[0].status).toBe('passed');
+    expect(run.steps[0].browser.finalUrl).toBe(`${web.url}/login`);
+  });
+
+  it('an environment secret types only on its web apps', async () => {
+    await setUp();
+    const environmentId = await withWebApp();
+    const typeAndRead = (url: string, variable: string) =>
+      browserStep(
+        {
+          actions: [
+            { type: 'navigate', url },
+            { type: 'fill', selector: '#password', value: '{{password}}' },
+          ],
+          extracts: [{ variable, source: 'dom', selector: '#password', from: 'value' }],
+        },
+        { continueOnFailure: true },
+      );
+    const id = await workflow([
+      typeAndRead('{{shop}}/login', 'here'),
+      typeAndRead(`${other}/login`, 'elsewhere'),
+    ]);
+    const run = await finished(await start(id, { environmentId }));
+    const [here, elsewhere] = run.steps;
+    expect(here.status).toBe('passed');
+    expect(here.extracted.here).toBe('[REDACTED]');
+    expect(elsewhere.status).toBe('failed');
+    expect(elsewhere.error).toContain(
+      `Action #2 (fill) failed: {{password}} wasn't typed: ${new URL(other).host} isn't one of `,
+    );
+    expect(JSON.stringify(run)).not.toContain(PASSWORD);
+  });
+
   it('browser results never store a secret', async () => {
     await setUp();
     const environmentId = await environment();

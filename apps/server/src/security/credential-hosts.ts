@@ -61,7 +61,15 @@ export function isHostAllowed(url: string, patterns: readonly string[]): boolean
 }
 
 export type CredentialScope = {
-  environment?: { baseUrl?: string | null; trustedHosts?: readonly string[] };
+  // serviceUrls: each API's URL and each web app's URL in the environment. The environment's own
+  // credentials may go to any of its services.
+  environment?: {
+    baseUrl?: string | null;
+    serviceUrls?: readonly string[];
+    trustedHosts?: readonly string[];
+  };
+  // An environment's settings for one API: their credentials go only to that API's URL there.
+  apiRow?: { baseUrl: string };
   source?: {
     serviceBaseUrl?: string | null;
     serviceBaseUrlConfirmed?: boolean;
@@ -79,10 +87,12 @@ export type CredentialScope = {
 // A source base URL seeded from an imported definition is not trusted until a user confirms it,
 // because servers[0].url in an imported file is text anyone could have written.
 export function credentialHostsFor(scope: CredentialScope): string[] | undefined {
-  const { environment, source, vars } = scope;
-  if (!environment && !source) return undefined;
+  const { environment, source, apiRow, vars } = scope;
+  if (!environment && !source && !apiRow) return undefined;
   return [
     environment?.baseUrl,
+    ...(environment?.serviceUrls ?? []),
+    apiRow?.baseUrl,
     source && source.serviceBaseUrlConfirmed !== false ? source.serviceBaseUrl : undefined,
     source?.detectedBaseUrl,
     ...(environment?.trustedHosts ?? []),
@@ -90,6 +100,29 @@ export function credentialHostsFor(scope: CredentialScope): string[] | undefined
     .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
     .map((v) => interpolateString(v, vars).trim())
     .filter((v) => v !== '' && parsePattern(v) !== null);
+}
+
+// The hosts an environment's own credentials may go to: its fallback base URL, each API's URL and
+// each web app's URL in it, and its trusted hosts. Requests and browser steps both use this.
+export function environmentCredentialHosts(
+  env: {
+    baseUrl?: string | null;
+    trustedHosts?: readonly string[];
+    apis: ReadonlyArray<{ baseUrl: string }>;
+    webApps: ReadonlyArray<{ url: string }>;
+  },
+  vars: Record<string, unknown>,
+): string[] {
+  return (
+    credentialHostsFor({
+      environment: {
+        baseUrl: env.baseUrl ?? null,
+        serviceUrls: [...env.apis.map((a) => a.baseUrl), ...env.webApps.map((w) => w.url)],
+        trustedHosts: env.trustedHosts ?? [],
+      },
+      vars,
+    }) ?? []
+  );
 }
 
 export type GuardedDefaults = {

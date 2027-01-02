@@ -4,9 +4,12 @@ import {
   type BrowserActionTarget,
   type BrowserActionType,
   BrowserWaitUntil,
+  matchWebApp,
 } from '@runvey/contracts';
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Info, Plus, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
 import { FormField } from '@/components/FormField.tsx';
+import { useCurrentEnvironment } from '@/environments/use-environment.ts';
 import { cn } from '@/lib/utils.ts';
 import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
@@ -121,6 +124,39 @@ function Fallbacks({
   );
 }
 
+// A full address on a web app of the current environment: offer its name, so the step runs on
+// every environment that has the web app.
+function WebAppHint({ url, onUse }: { url: string; onUse: (url: string) => void }) {
+  const env = useCurrentEnvironment();
+  const [changed, setChanged] = useState(false);
+  const m = env ? matchWebApp(url, env.webApps) : null;
+  if (!env || !m)
+    return changed ? (
+      <p role="status" className="text-xs text-muted-text">
+        Changed. Save the workflow to keep it.
+      </p>
+    ) : null;
+  const ref = `{{${m.name}}}`;
+  return (
+    <div className="flex gap-2 rounded-md border border-primary/60 px-3 py-2 text-sm">
+      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-text" />
+      <div className="grid justify-items-start gap-2">
+        <p>{`This is ${m.name} in ${env.name}. Use ${ref} so it runs on every environment.`}</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            onUse(`${ref}${m.rest}`);
+            setChanged(true);
+          }}
+        >
+          {`Use ${ref}`}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function ActionFields({
   action: a,
   onChange,
@@ -137,13 +173,16 @@ function ActionFields({
   return (
     <>
       {a.type === 'navigate' ? (
-        <FormField label="URL" hint="Variables such as {{baseUrl}} are filled in when it runs.">
-          <Input
-            className="font-mono"
-            value={a.url}
-            onChange={(e) => onChange({ ...a, url: e.currentTarget.value })}
-          />
-        </FormField>
+        <>
+          <FormField label="URL" hint="Variables such as {{baseUrl}} are filled in when it runs.">
+            <Input
+              className="font-mono"
+              value={a.url}
+              onChange={(e) => onChange({ ...a, url: e.currentTarget.value })}
+            />
+          </FormField>
+          {readOnly ? null : <WebAppHint url={a.url} onUse={(url) => onChange({ ...a, url })} />}
+        </>
       ) : null}
       {isLocated(a.type) ? (
         <FormField label="Selector">

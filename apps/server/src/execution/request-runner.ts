@@ -2,16 +2,20 @@ import type { RequestSpec, RunStepRequest, RunStepResponse } from '@runvey/contr
 import type { Db } from '../db/client.ts';
 import { HttpError } from '../errors.ts';
 import { DefinitionRepository } from '../repositories/definition-repository.ts';
-import type { EnvironmentRow } from '../repositories/environment-repository.ts';
 import { SecretCodec } from '../repositories/secret-codec.ts';
 import { SourceRepository, type SourceRow } from '../repositories/source-repository.ts';
-import { credentialHostsFor, guardDefaultCredentials } from '../security/credential-hosts.ts';
+import {
+  credentialHostsFor,
+  environmentCredentialHosts,
+  guardDefaultCredentials,
+} from '../security/credential-hosts.ts';
 import type { Keyring } from '../security/encryption.ts';
 import { formatBytes, type GuardedResponse, guardedRequest } from '../security/guarded-http.ts';
 import { KnownSecrets } from '../security/known-secrets.ts';
 import type { NetGuard } from '../security/net-guard.ts';
 import { isBenignHeaderName, isSecretVariable } from '../security/secret-fields.ts';
 import { applySecretMarkers, protectSecretVariables } from '../security/secret-interpolation.ts';
+import type { RunEnvironment } from '../services/environment-service.ts';
 import {
   findUnresolved,
   interpolate,
@@ -24,6 +28,25 @@ import { buildMultipart, type RequestFileReader } from './multipart.ts';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 const NO_BASE = 'Choose an environment with a base URL, or enter a full URL.';
+const NO_BASE_FOR = (api: string, env: string) =>
+  `${env} has no URL for ${api}. Add one in Settings → Environments → ${env}.`;
+const NO_ENV_FOR = (api: string) => `Pick an environment, or give ${api} a base URL.`;
+
+export type BaseUrlFrom = 'api-row' | 'fallback' | 'api' | 'none';
+
+// Where a request for an API goes, first match wins: the environment's URL for that API, the
+// environment's fallback base URL, the API's own URL. Without rows this is what it always was.
+export function resolveBaseUrl(
+  env: RunEnvironment | undefined,
+  source: Pick<SourceRow, 'id' | 'serviceBaseUrl' | 'detectedBaseUrl'> | undefined,
+): { base: string; from: BaseUrlFrom } {
+  const row = source && env?.apis.find((a) => a.sourceId === source.id);
+  if (row?.baseUrl) return { base: row.baseUrl, from: 'api-row' };
+  if (env?.baseUrl) return { base: env.baseUrl, from: 'fallback' };
+  const own = source?.serviceBaseUrl || source?.detectedBaseUrl;
+  if (own) return { base: own, from: 'api' };
+  return { base: '', from: 'none' };
+}
 const TEXTUAL =
   /^(text\/|application\/(json|xml|javascript|ecmascript|x-www-form-urlencoded|ya?ml|x-yaml|graphql|x-ndjson)|application\/[\w.+-]+\+(json|xml))/i;
 // {name} in a path. Variables were filled in already, so {{…}} is gone by now.
@@ -103,7 +126,7 @@ export type SendInput = {
   // The catalog endpoint: its source's variables, headers and base URL apply. One that no longer
   // exists is skipped (the request still goes out).
   apiId?: string | null | undefined;
-  env: EnvironmentRow | undefined;
+  env: RunEnvironment | undefined;
   // Workflow, run-time and extracted values, on top of the source's and environment's. They are
   // plain values (a name here stops being secret) unless named in secretVars.
   extraVars?: Record<string, string> | undefined;
@@ -162,7 +185,10 @@ export class RequestRunner {
       known,
     });
 
-    // Values: the source's, then the environment's, then the extra layers on top.
+    // This environment's settings for the request's API, if it has any.
+    const row = source ? env?.apis.find((a) => a.sourceId === source.id) : undefined;
+    // Values: the source's, then the environment's (its web apps among them), then its settings
+    // for this API, then the extra layers on top.
     const extra = Object.entries(input.extraVars ?? {}).map(([name, value]) => ({
       v: { name, value, secret: input.secretVars?.has(name) ?? false },
       from: 'run' as const,
@@ -170,13 +196,18 @@ export class RequestRunner {
     const layers = [
       ...(source?.sourceVariables ?? []).map((v) => ({ v, from: 'source' as const })),
       ...(env?.variables ?? []).map((v) => ({ v, from: 'environment' as const })),
+      ...(env?.webApps ?? []).map((w) => ({
+        v: { name: w.name, value: w.url, secret: false },
+        from: 'environment' as const,
+      })),
+      ...(row?.variables ?? []).map((v) => ({ v, from: 'row' as const })),
       ...extra,
     ];
     const ctx: Record<string, string> = {};
     const sourceCtx: Record<string, string> = {};
     const secretNames = new Set<string>();
     // Which record a variable's value came from, so its secret goes only to that record's hosts.
-    const origin = new Map<string, 'source' | 'environment' | 'run'>();
+    const origin = new Map<string, 'source' | 'environment' | 'row' | 'run'>();
     for (const { v, from } of layers) {
       ctx[v.name] = v.value;
       if (from === 'source') sourceCtx[v.name] = v.value;
@@ -188,23 +219,34 @@ export class RequestRunner {
     const { ctx: safeCtx, markers } = protectSecretVariables(ctx, (name) => secretNames.has(name));
 
     const rawUrl = interpolateString(spec.url, safeCtx).trim();
+    const { base } = resolveBaseUrl(env, source);
     let url: string;
     if (/^[a-z][a-z0-9+.-]*:/i.test(rawUrl)) url = rawUrl;
     else {
-      const base = env?.baseUrl || source?.serviceBaseUrl || source?.detectedBaseUrl || '';
-      if (!base) return fail(new HttpError(400, 'VALIDATION_FAILED', NO_BASE));
+      if (!base) {
+        const why = !source
+          ? NO_BASE
+          : env
+            ? NO_BASE_FOR(source.name, env.name)
+            : NO_ENV_FOR(source.name);
+        return fail(new HttpError(400, 'VALIDATION_FAILED', why));
+      }
       url = joinUrl(interpolateString(base, safeCtx), rawUrl);
     }
     url = withQuery(url, interpolate(spec.query, safeCtx));
 
-    const rawDefaults = mergeHeaders(source?.sourceDefaultHeaders, env?.defaultHeaders);
+    const rawDefaults = mergeHeaders(
+      source?.sourceDefaultHeaders,
+      env?.defaultHeaders,
+      row?.defaultHeaders,
+    );
     // Each record's credentials go only to that record's hosts. Otherwise anyone who can create an
     // environment could point it at their own server and receive an imported API's token.
-    const environmentHosts = env
-      ? credentialHostsFor({
-          environment: { baseUrl: env.baseUrl, trustedHosts: env.trustedHosts },
-          vars: ctx,
-        })
+    const environmentHosts = env ? environmentCredentialHosts(env, ctx) : undefined;
+    // The settings for this API are a record of their own: their credentials go to that API's URL
+    // in this environment (or, when they have none, wherever its requests go) and nowhere else.
+    const rowHosts = row
+      ? credentialHostsFor({ apiRow: { baseUrl: row.baseUrl || base }, vars: ctx })
       : undefined;
     const sourceHosts = source
       ? credentialHostsFor({
@@ -226,12 +268,18 @@ export class RequestRunner {
       interpolate(env?.defaultHeaders, safeCtx),
       environmentHosts,
     );
+    const guardedRow = guardDefaultCredentials(
+      url,
+      interpolate(row?.defaultHeaders, safeCtx),
+      rowHosts,
+    );
     const outcome = applySecretMarkers(
       {
         url,
         headers: mergeHeaders(
           guardedSource.defaults,
           guardedEnv.defaults,
+          guardedRow.defaults,
           interpolate(spec.headers, safeCtx),
         ),
         body: spec.body === undefined ? undefined : interpolateString(spec.body, safeCtx),
@@ -246,7 +294,10 @@ export class RequestRunner {
       },
       markers,
       {
-        credentialHosts: (name) => (origin.get(name) === 'source' ? sourceHosts : environmentHosts),
+        credentialHosts: (name) => {
+          const from = origin.get(name);
+          return from === 'source' ? sourceHosts : from === 'row' ? rowHosts : environmentHosts;
+        },
       },
     );
     const sent = outcome.request;
@@ -320,6 +371,7 @@ export class RequestRunner {
       ),
       ...guardedSource.warnings,
       ...guardedEnv.warnings,
+      ...guardedRow.warnings,
       ...outcome.warnings,
       ...path.warnings,
     ];

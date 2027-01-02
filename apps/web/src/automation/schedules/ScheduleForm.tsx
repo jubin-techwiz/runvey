@@ -18,6 +18,7 @@ import {
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
 import { toast } from '@/components/Toaster.tsx';
+import { EnvironmentCheckFor, useRunEnvironment } from '@/environments/EnvironmentGaps.tsx';
 import { cn } from '@/lib/utils.ts';
 import { isProductionConfirm } from '@/runs/start-run.ts';
 import {
@@ -125,6 +126,8 @@ export function ScheduleForm({
   const targets = useQuery(testsQuery(workspaceId, { kind, pageSize: 100 })).data?.tests ?? [];
   const target = targets.find((t) => t.id === targetId);
   const env = environments.find((e) => e.id === environmentId) ?? null;
+  // '' for a test means its own environment; undefined while that loads.
+  const runsOn = useRunEnvironment({ kind, id: targetId }, environmentId, environments);
   const numbers = {
     afterFailures: intIn(afterFailures, 1, 10),
     keepRuns: intIn(keepRuns, 1, 500),
@@ -250,6 +253,9 @@ export function ScheduleForm({
             <p className="text-xs font-medium text-danger">
               {env.name} is protected. You'll be asked to confirm when you save.
             </p>
+          ) : null}
+          {targetId !== '' && runsOn !== undefined ? (
+            <EnvironmentCheckFor environment={runsOn} target={{ kind, id: targetId }} />
           ) : null}
         </div>
 

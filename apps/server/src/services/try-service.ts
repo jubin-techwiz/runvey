@@ -4,10 +4,9 @@ import { conflict, notFound } from '../errors.ts';
 import type { RequestFileReader } from '../execution/multipart.ts';
 import { RequestRunner } from '../execution/request-runner.ts';
 import { DefinitionRepository } from '../repositories/definition-repository.ts';
-import type { EnvironmentRow } from '../repositories/environment-repository.ts';
 import type { Keyring } from '../security/encryption.ts';
 import type { NetGuard } from '../security/net-guard.ts';
-import type { EnvironmentService } from './environment-service.ts';
+import type { EnvironmentService, RunEnvironment } from './environment-service.ts';
 
 export { PRODUCTION_CONFIRM };
 
@@ -35,7 +34,7 @@ export class TryService {
       input.environmentId === undefined
         ? await this.environments.selected(userId)
         : input.environmentId;
-    const env: EnvironmentRow | undefined = environmentId
+    const env: RunEnvironment | undefined = environmentId
       ? await this.environments.forUse(environmentId)
       : undefined;
     if (env?.protected && !input.confirmProduction) throw conflict(PRODUCTION_CONFIRM);

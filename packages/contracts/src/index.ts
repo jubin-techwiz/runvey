@@ -125,6 +125,11 @@ export {
 export {
   CreateEnvironmentRequest,
   Environment,
+  EnvironmentApi,
+  EnvironmentApiInput,
+  EnvironmentCheck,
+  EnvironmentCheckQuery,
+  EnvironmentGap,
   EnvironmentList,
   HeaderName,
   HeaderValue,
@@ -133,6 +138,8 @@ export {
   UpdateEnvironmentRequest,
   Variable,
   VariableName,
+  WebApp,
+  WebAppInput,
 } from './environments.ts';
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
 export { HealthResponse, ReadyResponse } from './health.ts';
@@ -240,6 +247,7 @@ export {
   WorkflowVersionSummary,
   WorkflowVersions,
 } from './tests.ts';
+export { matchWebApp, toWebAppValue } from './web-apps.ts';
 export {
   AddMemberRequest,
   CreateInvitationRequest,

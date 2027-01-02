@@ -1,6 +1,6 @@
-import { asc, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
-import { environments } from '../db/schema/index.ts';
+import { environmentApiSettings, environments } from '../db/schema/index.ts';
 import type { SecretCodec } from './secret-codec.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
@@ -24,6 +24,10 @@ export class EnvironmentRepository extends WorkspaceRepository<typeof environmen
   constructor(db: Db, codec: SecretCodec) {
     super(db, environments);
     this.codec = codec;
+  }
+
+  on(tx: Db): EnvironmentRepository {
+    return new EnvironmentRepository(tx, this.codec);
   }
 
   private decode(row: EnvironmentRow): EnvironmentRow {
@@ -82,5 +86,68 @@ export class EnvironmentRepository extends WorkspaceRepository<typeof environmen
         : undefined,
     );
     return row ? this.decode(row) : undefined;
+  }
+}
+
+export type EnvironmentApiRow = typeof environmentApiSettings.$inferSelect;
+export type EnvironmentApiValues = Pick<
+  EnvironmentApiRow,
+  'sourceId' | 'baseUrl' | 'variables' | 'defaultHeaders'
+>;
+
+const apiAad = (id: string) => ({
+  variables: `environment-api:${id}:variables`,
+  headers: `environment-api:${id}:headers`,
+});
+
+// Each environment's settings for each imported API. Encrypted like environments; an
+// environment's rows are always replaced as a set.
+export class EnvironmentApiRepository extends WorkspaceRepository<typeof environmentApiSettings> {
+  private readonly codec: SecretCodec;
+
+  constructor(db: Db, codec: SecretCodec) {
+    super(db, environmentApiSettings);
+    this.codec = codec;
+  }
+
+  on(tx: Db): EnvironmentApiRepository {
+    return new EnvironmentApiRepository(tx, this.codec);
+  }
+
+  private decode(row: EnvironmentApiRow): EnvironmentApiRow {
+    const keys = apiAad(row.id);
+    return {
+      ...row,
+      variables: this.codec.decodeVariables(row.variables, keys.variables),
+      defaultHeaders: this.codec.decodeMap(row.defaultHeaders, keys.headers),
+    };
+  }
+
+  async listFor(environmentIds: readonly string[]): Promise<EnvironmentApiRow[]> {
+    if (environmentIds.length === 0) return [];
+    const rows = await this.db
+      .select()
+      .from(environmentApiSettings)
+      .where(this.scope(inArray(environmentApiSettings.environmentId, [...environmentIds])));
+    return rows.map((r) => this.decode(r));
+  }
+
+  async replaceFor(environmentId: string, values: readonly EnvironmentApiValues[]): Promise<void> {
+    await this.db
+      .delete(environmentApiSettings)
+      .where(this.scope(eq(environmentApiSettings.environmentId, environmentId)));
+    for (const v of values) {
+      const id = crypto.randomUUID();
+      const keys = apiAad(id);
+      await this.db.insert(environmentApiSettings).values({
+        id,
+        workspaceId: this.workspaceId(),
+        environmentId,
+        sourceId: v.sourceId,
+        baseUrl: v.baseUrl,
+        variables: this.codec.encodeVariables(v.variables, keys.variables),
+        defaultHeaders: this.codec.encodeMap(v.defaultHeaders, keys.headers),
+      });
+    }
   }
 }
