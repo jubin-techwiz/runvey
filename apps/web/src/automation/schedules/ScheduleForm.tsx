@@ -19,6 +19,7 @@ import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
 import { toast } from '@/components/Toaster.tsx';
 import { EnvironmentCheckFor, useRunEnvironment } from '@/environments/EnvironmentGaps.tsx';
+import { LearnMore } from '@/help/LearnMore.tsx';
 import { cn } from '@/lib/utils.ts';
 import { isProductionConfirm } from '@/runs/start-run.ts';
 import { clearPendingCron, peekPendingCron, useCronReceiver } from '@/tools/cron/cron-handoff.ts';
@@ -314,7 +315,7 @@ export function ScheduleForm({
               />
             </FormField>
           ) : null}
-          <div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
             <Button
               type="button"
               variant="outline"
@@ -323,6 +324,7 @@ export function ScheduleForm({
             >
               Open Cron Studio
             </Button>
+            <LearnMore topic="cron" about="cron expressions" />
           </div>
           <FormField
             label="Time zone"

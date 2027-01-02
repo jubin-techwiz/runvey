@@ -89,6 +89,20 @@ describe('environment settings', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('the secrets note links to its help section', async () => {
+    installFakeApi({});
+    await renderApp('/settings/environments');
+    const u = userEvent.setup();
+    await u.click(
+      (await within(main()).findAllByRole('button', { name: 'Add environment' }))[0] as HTMLElement,
+    );
+    const form = await screen.findByRole('form', { name: 'New environment' });
+    expect(within(form).getByRole('link', { name: 'Learn more about secrets' })).toHaveAttribute(
+      'href',
+      '/help/environments-and-secrets#secrets',
+    );
+  });
+
   it('adds an environment with a variable', async () => {
     const api = installFakeApi({
       'POST /api/environments': ({ body }) => ({

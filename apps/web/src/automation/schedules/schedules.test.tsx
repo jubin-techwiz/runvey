@@ -253,6 +253,16 @@ describe('new schedule', () => {
     expect(items[0]).toHaveTextContent('09:00');
   });
 
+  it('the cron field links to its help section', async () => {
+    server();
+    await renderApp('/automation/schedules/new');
+    const u = userEvent.setup();
+    await u.click(await within(main()).findByRole('radio', { name: 'Custom' }));
+    expect(
+      within(main()).getByRole('link', { name: 'Learn more about cron expressions' }),
+    ).toHaveAttribute('href', '/help/schedules#choose-when-it-runs');
+  });
+
   it('a custom expression the server rejects shows its reason and blocks Save', async () => {
     server();
     await renderApp('/automation/schedules/new');
