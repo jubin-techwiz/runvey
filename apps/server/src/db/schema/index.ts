@@ -1,5 +1,6 @@
 // Every table Runvey stores. Only db/ and repositories/ may import this (see test/architecture.test.ts).
 
+export * from './ai.ts';
 export * from './alert-channels.ts';
 export * from './api-definitions.ts';
 export * from './api-sources.ts';

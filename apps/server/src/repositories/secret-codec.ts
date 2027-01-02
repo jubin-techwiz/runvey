@@ -39,6 +39,14 @@ export class SecretCodec {
     }
   }
 
+  encodeString(value: string, aad: string): string {
+    return this.encodeValue(value, aad);
+  }
+
+  decodeString(value: string, aad: string): string {
+    return this.decodeValue(value, aad);
+  }
+
   encodeMap(m: StrMap, aad: string): StrMap {
     return Object.fromEntries(
       Object.entries(m).map(([k, v]) => [k, this.encodeValue(v, `${aad}:${k}`)]),

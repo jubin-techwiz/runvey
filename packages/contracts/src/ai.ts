@@ -205,7 +205,7 @@ export const UpdateWorkspaceAiSettingsRequest = z
   .object({ enabled: z.boolean() })
   .meta({ id: 'UpdateWorkspaceAiSettingsRequest' });
 export const UpdateWorkspaceAiCapRequest = z
-  .object({ monthlyTokenCap: z.number().int().positive().max(1e12).nullable() })
+  .object({ monthlyTokenCap: z.number().int().positive().max(2_000_000_000).nullable() })
   .meta({ id: 'UpdateWorkspaceAiCapRequest' });
 
 const Tokens = z.number().int().nonnegative();
