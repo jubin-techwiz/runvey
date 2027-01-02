@@ -270,3 +270,41 @@ describe('browser step editor', () => {
     expect(within(region).getByLabelText('Pacing')).toBeDisabled();
   });
 });
+
+describe('browser step editor and web apps', () => {
+  const QA = {
+    ...STAGING,
+    id: 'e4',
+    name: 'QA',
+    webApps: [{ name: 'shop', url: 'https://shop.example' }],
+  };
+
+  it('a Go to URL on a web app of the current environment offers its name', async () => {
+    const api = server({
+      'GET /api/environments': () => ({ body: { environments: [QA] } }),
+      'GET /api/preferences/environment': () => ({ body: { environmentId: 'e4' } }),
+    });
+    await renderApp('/tests/w1?kind=workflow');
+    const { u, region } = await openStep();
+    await u.click(within(region).getByRole('button', { name: /^1 · Go to/ }));
+    expect(
+      within(region).getByText('This is shop in QA. Use {{shop}} so it runs on every environment.'),
+    ).toBeInTheDocument();
+    await u.click(within(region).getByRole('button', { name: 'Use {{shop}}' }));
+    expect(within(region).getByLabelText('URL')).toHaveValue('{{shop}}/cart');
+    expect(within(region).queryByText(/This is shop in QA/)).toBeNull();
+    await u.click(within(main()).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved(api)).toBeDefined());
+    const browser = saved(api).steps[0]?.browser as { actions: { url?: string }[] };
+    expect(browser.actions[0]?.url).toBe('{{shop}}/cart');
+  });
+
+  it('no hint when the URL is on no web app of the current environment', async () => {
+    server();
+    await renderApp('/tests/w1?kind=workflow');
+    const { u, region } = await openStep();
+    await u.click(within(region).getByRole('button', { name: /^1 · Go to/ }));
+    expect(within(region).getByLabelText('URL')).toHaveValue('https://shop.example/cart');
+    expect(within(region).queryByRole('button', { name: /^Use \{\{/ })).toBeNull();
+  });
+});

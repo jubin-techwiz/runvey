@@ -38,6 +38,7 @@ import {
   STAGES,
   secretsToSave,
   stageProblem,
+  startWebApp,
 } from './review-state.ts';
 import { SaveStage } from './SaveStage.tsx';
 import { VariablesStage } from './VariablesStage.tsx';
@@ -119,7 +120,7 @@ function Wizard({
     }
     const workflow = await api('POST', '/workflows', {
       schema: Workflow,
-      body: buildWorkflow(state, state.environmentId),
+      body: buildWorkflow(state, state.environmentId, startWebApp(recording.startUrl, environment)),
       workspaceId,
     });
     void queryClient.invalidateQueries({ queryKey: ['tests', workspaceId] });
