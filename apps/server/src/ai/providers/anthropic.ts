@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { type AiModelInfo, PRESETS } from '@runvey/contracts';
 import type { DecryptedAiProvider } from '../../repositories/ai-provider-repository.ts';
+import { trimTrailingSlashes } from '../../util/text.ts';
 import { strictJsonSchema } from '../structured-output.ts';
 import { CallGuard } from './call-guard.ts';
 import { fromAnthropicModel } from './model-info.ts';
@@ -22,7 +23,7 @@ export const FALLBACK_MODELS = [
   'claude-fable-5-1',
 ];
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-const trimSlash = (u: string) => u.replace(/\/+$/, '');
+const trimSlash = trimTrailingSlashes;
 
 type Usage = {
   input_tokens?: number | null;

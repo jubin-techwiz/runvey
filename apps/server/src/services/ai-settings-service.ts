@@ -25,6 +25,7 @@ import { AiUsageRepository } from '../repositories/ai-usage-repository.ts';
 import { SecretCodec } from '../repositories/secret-codec.ts';
 import { WorkspaceAiSettingsRepository } from '../repositories/workspace-ai-settings-repository.ts';
 import type { Keyring } from '../security/encryption.ts';
+import { trimTrailingSlashes } from '../util/text.ts';
 
 const KEY_AGAIN = 'Enter the API key again';
 
@@ -33,7 +34,7 @@ function sameAddress(a: string, b: string): boolean {
   const norm = (u: string) => {
     try {
       const x = new URL(u.trim());
-      return `${x.protocol}//${x.host}${x.pathname.replace(/\/+$/, '')}`;
+      return `${x.protocol}//${x.host}${trimTrailingSlashes(x.pathname)}`;
     } catch {
       return u.trim();
     }
