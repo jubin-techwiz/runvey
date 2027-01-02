@@ -223,7 +223,7 @@ describe('explain this failure', () => {
     ).toBeInTheDocument();
     expect(calls.find((c) => c.path === '/api/ai/actions/explain-failure')?.body).toEqual({
       action: 'explain-failure',
-      subject: { runId: 'r48' },
+      subject: { runId: 'r48', stepIndex: 0 },
     });
   });
 
@@ -268,7 +268,7 @@ describe('explain this failure', () => {
     );
     expect(calls.filter((c) => c.path === '/api/ai/actions/explain-failure')[1]?.body).toEqual({
       action: 'explain-failure',
-      subject: { runId: 'r48' },
+      subject: { runId: 'r48', stepIndex: 0 },
       fresh: true,
     });
     const again = await within(main()).findByRole('region', { name: 'Why it failed' });

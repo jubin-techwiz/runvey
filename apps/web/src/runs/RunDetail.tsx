@@ -101,10 +101,16 @@ export function RunDetail({ run: stored }: { run: Run }) {
   const aiStatus = useAiStatus();
   // AI can't run here: the click explains why instead (buttons never silently disappear).
   const [explainBlocked, setExplainBlocked] = useState(false);
+  // The step to explain: the run's recorded failure, else its first failed step.
+  const failedStepIndex =
+    run.failure?.stepIndex ??
+    stored.steps.find((s) => s.status === 'failed' || s.status === 'error')?.index ??
+    0;
+  const explainSubject = { runId: run.id, stepIndex: failedStepIndex };
   const startExplain = () => {
     if (aiStatus.data && !aiStatus.data.available) return setExplainBlocked(true);
     setExplainBlocked(false);
-    explain.run({ runId: run.id });
+    explain.run(explainSubject);
   };
   // "Explain this failure" picked in the ✦ panel.
   const { requested, clearRequest } = useAiPanel();
@@ -450,7 +456,7 @@ export function RunDetail({ run: stored }: { run: Run }) {
           <ExplainResult
             run={run}
             state={explain}
-            onAskAgain={() => explain.run({ runId: run.id }, { fresh: true })}
+            onAskAgain={() => explain.run(explainSubject, { fresh: true })}
             onStop={explain.stop}
             canWrite={canWrite}
             onRunAgain={onRerun}
