@@ -187,11 +187,16 @@ export function TestCaseEditor({ test }: { test: TestCase }) {
                   <AssertionsEditor
                     value={assertions}
                     onChange={setAssertions}
-                    suggest={{
-                      stepRef: { testId: saved.id, stepId: null },
-                      runId: lastRunId,
-                      onSendOnce: runner.run,
-                    }}
+                    // Once the run history is in, so it never flashes "hasn't run yet".
+                    suggest={
+                      runs.isPending
+                        ? undefined
+                        : {
+                            stepRef: { testId: saved.id, stepId: null },
+                            runId: lastRunId,
+                            onSendOnce: runner.run,
+                          }
+                    }
                   />
                 </section>
               </fieldset>

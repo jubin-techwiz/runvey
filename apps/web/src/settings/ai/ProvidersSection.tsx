@@ -69,7 +69,13 @@ export function ProvidersSection() {
       );
   else
     body = (
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <section
+        aria-label="Providers, scrolls sideways"
+        // A keyboard can scroll it sideways on a narrow screen (WCAG 2.1.1).
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus
+        tabIndex={0}
+        className="overflow-x-auto rounded-lg border border-border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
         <table aria-label="Providers" className="w-full min-w-[40rem] text-left text-sm">
           <thead className="bg-surface text-xs text-muted-text">
             <tr>
@@ -128,7 +134,7 @@ export function ProvidersSection() {
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
     );
 
   return (

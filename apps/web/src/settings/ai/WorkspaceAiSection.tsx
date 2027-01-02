@@ -181,7 +181,13 @@ function UsageTable({ usage }: { usage: AiUsageSummary }) {
       {rows.length === 0 ? (
         <p className="text-sm text-muted-text">No AI calls this month yet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <section
+          aria-label="Usage this month, scrolls sideways"
+          // A keyboard can scroll it sideways on a narrow screen (WCAG 2.1.1).
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must take focus
+          tabIndex={0}
+          className="overflow-x-auto rounded-lg border border-border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
           <table aria-labelledby={headingId} className="w-full min-w-[32rem] text-left text-sm">
             <thead className="bg-surface text-xs text-muted-text">
               <tr>
@@ -220,7 +226,7 @@ function UsageTable({ usage }: { usage: AiUsageSummary }) {
               </tr>
             </tbody>
           </table>
-        </div>
+        </section>
       )}
     </div>
   );

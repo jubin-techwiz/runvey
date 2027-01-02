@@ -154,7 +154,7 @@ describe('suggest assertions', () => {
     await renderApp('/tests/t1?kind=test-case');
     await within(main()).findByRole('heading', { name: 'Get order' });
     const region = assertionsRegion();
-    expect(within(region).getByRole('button', { name: 'Send once' })).toBeInTheDocument();
+    expect(await within(region).findByRole('button', { name: 'Send once' })).toBeInTheDocument();
     expect(within(region).getByRole('button', { name: 'Suggest assertions' })).toBeDisabled();
     expect(
       within(region).getByText(

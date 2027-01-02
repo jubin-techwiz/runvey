@@ -314,7 +314,7 @@ export function RunDetail({ run: stored }: { run: Run }) {
                 to="/tests/$testId"
                 params={{ testId: run.refId }}
                 search={{ kind: run.kind }}
-                className="hover:underline"
+                className="inline-flex min-h-6 items-center hover:underline"
               >
                 {kindLabel(run.kind)}
               </Link>
