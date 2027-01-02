@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { testsQuery, useCurrentWorkspaceId, useEnvironments } from '@/api/queries.ts';
 import { KIND_WORD, noEnvironmentLabel } from '@/automation/schedules/ScheduleList.tsx';
 import { FormField } from '@/components/FormField.tsx';
+import { EnvironmentCheckFor, useRunEnvironment } from '@/environments/EnvironmentGaps.tsx';
 import { cn } from '@/lib/utils.ts';
 import { Button } from '@/ui/button.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
@@ -20,6 +21,8 @@ export function PipelineSnippet() {
   const [copied, setCopied] = useState(false);
   const target = tests.find((t) => t.id === targetId) ?? tests[0];
   const env = environments.find((e) => e.id === environmentId) ?? null;
+  const checkTarget = { kind: target?.kind ?? ('suite' as TestKind), id: target?.id ?? '' };
+  const runsOn = useRunEnvironment(checkTarget, environmentId, environments);
   const text = snippet(kind, {
     baseUrl: window.location.origin,
     target: target
@@ -55,6 +58,9 @@ export function PipelineSnippet() {
           </NativeSelect>
         </FormField>
       </div>
+      {target && runsOn !== undefined ? (
+        <EnvironmentCheckFor environment={runsOn} target={checkTarget} />
+      ) : null}
       <p className="text-sm text-muted-text">
         Add the token to your CI as a secret named{' '}
         <code className="font-mono text-text">RUNVEY_TOKEN</code>. Never paste it into the file.

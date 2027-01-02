@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type FakeHandler, installFakeApi, PERSONAL_WORKSPACE } from '@/test/fake-api.ts';
+import { LIVE, STAGING } from '@/test/fixtures.ts';
 import { renderApp } from '@/test/render.tsx';
 
 afterEach(() => localStorage.clear());
@@ -170,5 +171,55 @@ describe('CI tokens', () => {
     const code = within(panel).getByLabelText('Pipeline snippet');
     expect(code).toHaveTextContent("runvey-ci.sh suite 'Checkout smoke'");
     expect(code).toHaveTextContent('secrets.RUNVEY_TOKEN');
+  });
+});
+
+describe('the pipeline snippet and what its environment lacks', () => {
+  const FLOW = {
+    id: 'w1',
+    kind: 'workflow',
+    name: 'Admin refunds the order',
+    tags: [],
+    detail: '4 steps',
+    apiId: null,
+    lastRun: null,
+    updatedAt: '2026-12-27T00:00:00.000Z',
+  };
+  const WORKFLOW = {
+    id: 'w1',
+    name: 'Admin refunds the order',
+    description: '',
+    tags: [],
+    version: 1,
+    lastChange: null,
+    environmentId: 'e2',
+    variables: [],
+    steps: [],
+    createdAt: '2026-12-27T00:00:00.000Z',
+    updatedAt: '2026-12-27T00:00:00.000Z',
+  };
+  const nameGap = () => ({ body: { gaps: [{ kind: 'name', name: 'admin', uses: 1 }] } });
+
+  it("checks the chosen environment, or the test's own", async () => {
+    const api = server([], {
+      'GET /api/tests': () => ({ body: { tests: [FLOW], total: 1 } }),
+      'GET /api/environments': () => ({ body: { environments: [STAGING, LIVE] } }),
+      'GET /api/workflows/w1': () => ({ body: WORKFLOW }),
+      'GET /api/environments/e1/check': nameGap,
+      'GET /api/environments/e2/check': () => ({ body: { gaps: [] } }),
+    });
+    const panel = await openCi();
+    // Its own environment (Live) has everything.
+    await waitFor(() =>
+      expect(api.calls.map((c) => c.path)).toContain(
+        '/api/environments/e2/check?kind=workflow&id=w1',
+      ),
+    );
+    expect(within(panel).queryByText(/defines/)).toBeNull();
+    const u = userEvent.setup();
+    await u.selectOptions(within(panel).getByRole('combobox', { name: 'Environment' }), 'e1');
+    expect(
+      await within(panel).findByText('Nothing in Staging defines {{admin}}.'),
+    ).toBeInTheDocument();
   });
 });

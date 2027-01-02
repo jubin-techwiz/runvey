@@ -156,6 +156,7 @@ export function TestCaseEditor({ test }: { test: TestCase }) {
                 source: settings.environmentId ? 'item' : environment ? 'selected' : 'none',
                 kind: 'test-case',
                 onSettings: () => setTab('settings'),
+                target: { id: saved.id, version: saved.updatedAt },
               },
             })}
       />

@@ -7,6 +7,7 @@ import { api } from '@/api/client.ts';
 import { runsQuery, testQuery, testsQuery, useCurrentWorkspace } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
+import { EnvironmentCheckFor } from '@/environments/EnvironmentGaps.tsx';
 import { useCurrentEnvironment } from '@/environments/use-environment.ts';
 import { useDocumentTitle } from '@/lib/document-title.ts';
 import { RunBar } from '@/runs/RunBar.tsx';
@@ -124,9 +125,24 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
         running={runner.running}
         onSave={() => void save()}
         onRun={runner.run}
+        runOn={{
+          environment,
+          source: environment ? 'selected' : 'none',
+          kind: 'suite',
+          onSettings: () => {},
+        }}
       />
       <div className="grid gap-3 px-6 py-4">
         <FormAlert message={failure ?? runner.failure} />
+        <p className="text-sm text-muted-text">
+          Every member runs on the suite's environment; a member's own environment doesn't apply.
+        </p>
+        <EnvironmentCheckFor
+          environment={environment}
+          target={{ kind: 'suite', id: suite.id }}
+          version={saved.updatedAt}
+          panel
+        />
         {runner.runId ? <RunBar runId={runner.runId} stream={stream} /> : null}
         <Tabs defaultValue="members">
           <TabsList aria-label="Suite sections">

@@ -5,6 +5,7 @@ import { ChevronRight, Play, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useCurrentWorkspaceId } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
+import { EnvironmentCheckFor } from '@/environments/EnvironmentGaps.tsx';
 import { formatAgo, formatDuration } from '@/lib/format.ts';
 import { RunConfirmDialog } from '@/runs/RunConfirmDialog.tsx';
 import { startRun } from '@/runs/start-run.ts';
@@ -37,10 +38,12 @@ export function EditorHeader({
   onRun: () => void;
   // Where Run sends the test and why; onSettings opens the Settings tab where its own is set.
   runOn?: {
-    environment: { name: string } | null;
+    environment: { id: string; name: string } | null;
     source: EnvironmentSource;
     kind: TestKind;
     onSettings: () => void;
+    // The saved test, checked for what the environment lacks (version refetches after a save).
+    target?: { id: string; version: string };
   };
 }) {
   const lineId = useId();
@@ -94,8 +97,11 @@ function RunOn({
   source,
   kind,
   onSettings,
+  target,
 }: NonNullable<Parameters<typeof EditorHeader>[0]['runOn']> & { id: string }) {
   const own = source === 'item';
+  // A deleted own environment is refused at run time; there is nothing to check.
+  const checked = own && !environment ? undefined : source === 'none' ? null : environment;
   const settings = (label: string) => (
     <button
       type="button"
@@ -106,20 +112,29 @@ function RunOn({
     </button>
   );
   return (
-    <p id={id} className="text-xs text-muted-text">
-      {own && !environment ? (
-        <>
-          {runLine(environment, source, kind)} · {settings('choose another')}
-        </>
-      ) : environment && source !== 'none' ? (
-        <>
-          Runs on <strong className="font-semibold text-text">{environment.name}</strong> ·{' '}
-          {own ? settings(sourceLabel(source, kind)) : sourceLabel(source, kind)}
-        </>
-      ) : (
-        runLine(null, 'none', kind)
-      )}
-    </p>
+    <div className="grid justify-items-end gap-1 text-right">
+      <p id={id} className="text-xs text-muted-text">
+        {own && !environment ? (
+          <>
+            {runLine(environment, source, kind)} · {settings('choose another')}
+          </>
+        ) : environment && source !== 'none' ? (
+          <>
+            Runs on <strong className="font-semibold text-text">{environment.name}</strong> ·{' '}
+            {own ? settings(sourceLabel(source, kind)) : sourceLabel(source, kind)}
+          </>
+        ) : (
+          runLine(null, 'none', kind)
+        )}
+      </p>
+      {target && checked !== undefined ? (
+        <EnvironmentCheckFor
+          environment={checked}
+          target={{ kind, id: target.id }}
+          version={target.version}
+        />
+      ) : null}
+    </div>
   );
 }
 
