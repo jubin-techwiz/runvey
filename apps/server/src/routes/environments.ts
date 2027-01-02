@@ -1,5 +1,6 @@
 import {
   CreateEnvironmentRequest,
+  EnvironmentCheckQuery,
   type OkResponse,
   SelectedEnvironment,
   UpdateEnvironmentRequest,
@@ -8,6 +9,7 @@ import { type Request, Router } from 'express';
 import type { AuditSink } from '../auth/audit.ts';
 import { requireSignedIn } from '../auth/middleware.ts';
 import type { Db } from '../db/client.ts';
+import { checkEnvironment } from '../execution/environment-check.ts';
 import { parseBody } from '../middleware/validate.ts';
 import type { Keyring } from '../security/encryption.ts';
 import { EnvironmentService } from '../services/environment-service.ts';
@@ -33,6 +35,18 @@ export function environmentsRouter(deps: { db: Db; keyring: Keyring; audit: Audi
 
   router.patch('/environments/:id', async (req, res) => {
     res.json(await service.update(idOf(req), parseBody(UpdateEnvironmentRequest, req.body)));
+  });
+
+  // What the environment lacks for a test; "none" checks running with no environment.
+  router.get('/environments/:id/check', async (req, res) => {
+    const q = parseBody(EnvironmentCheckQuery, req.query);
+    const id = idOf(req);
+    const env = id === 'none' ? undefined : await service.forUse(id);
+    const inputs = (q.inputs ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    res.json(await checkEnvironment({ kind: q.kind, id: q.id }, env, deps, inputs));
   });
 
   router.post('/environments/:id/duplicate', async (req, res) => {

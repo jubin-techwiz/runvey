@@ -190,7 +190,9 @@ describe('browser steps', () => {
   it('navigate to {{shop}} opens the web app', async () => {
     await setUp();
     const environmentId = await withWebApp();
-    const id = await workflow([browserStep({ actions: [{ type: 'navigate', url: '{{shop}}/login' }] })]);
+    const id = await workflow([
+      browserStep({ actions: [{ type: 'navigate', url: '{{shop}}/login' }] }),
+    ]);
     const run = await finished(await start(id, { environmentId }));
     expect(run.steps[0].status).toBe('passed');
     expect(run.steps[0].browser.finalUrl).toBe(`${web.url}/login`);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TestKind } from './kinds.ts';
 
 // Hidden values are shown and sent back as this. Sending it back keeps the saved value.
 export const MASKED_VALUE = '***';
@@ -208,3 +209,37 @@ export const SelectedEnvironment = z
   .object({ environmentId: z.string().nullable() })
   .meta({ id: 'SelectedEnvironment' });
 export type SelectedEnvironment = z.infer<typeof SelectedEnvironment>;
+
+// What an environment lacks for a test, found before it runs. A warning: it never blocks a run.
+export const EnvironmentGap = z
+  .discriminatedUnion('kind', [
+    // An API the test calls by path that has no URL in this environment or of its own.
+    z.object({ kind: z.literal('api'), apiName: z.string(), uses: z.number().int() }),
+    // Two or more APIs would all go to the environment's one fallback URL.
+    z.object({
+      kind: z.literal('shared-fallback'),
+      apiNames: z.array(z.string()),
+      uses: z.number().int(),
+    }),
+    // A {{name}} in a URL that nothing defines.
+    z.object({ kind: z.literal('name'), name: z.string(), uses: z.number().int() }),
+    // A workflow variable or extract named like a web app, which hides it.
+    z.object({ kind: z.literal('hidden-web-app'), name: z.string(), by: z.string() }),
+  ])
+  .meta({ id: 'EnvironmentGap' });
+export type EnvironmentGap = z.infer<typeof EnvironmentGap>;
+
+export const EnvironmentCheck = z
+  .object({ gaps: z.array(EnvironmentGap) })
+  .meta({ id: 'EnvironmentCheck' });
+export type EnvironmentCheck = z.infer<typeof EnvironmentCheck>;
+
+// inputs: names the run will be given (comma-separated), so they count as defined.
+export const EnvironmentCheckQuery = z
+  .object({
+    kind: TestKind,
+    id: z.string().min(1).max(64),
+    inputs: z.string().max(13_000).optional(),
+  })
+  .meta({ id: 'EnvironmentCheckQuery' });
+export type EnvironmentCheckQuery = z.infer<typeof EnvironmentCheckQuery>;
