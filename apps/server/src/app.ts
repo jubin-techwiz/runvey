@@ -74,6 +74,7 @@ import { type LiveEventOptions, runsRouter } from './routes/runs.ts';
 import { schedulesRouter } from './routes/schedules.ts';
 import { screenshotsRouter } from './routes/screenshots.ts';
 import { testsRouter } from './routes/tests.ts';
+import { toolsRouter } from './routes/tools.ts';
 import { tryRouter } from './routes/try.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
@@ -88,7 +89,7 @@ import { serveWeb } from './web/serve-web.ts';
 
 // The routes mounted with a larger body parser after authorization (prefixes, as Express matches).
 const LARGE_BODY_PATH =
-  /^\/api\/(imports|try|test-cases|workflows|request-files|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
+  /^\/api\/(imports|try|test-cases|workflows|request-files|tools\/pdf|sources\/[^/]+\/reimport\/preview)(\/|$)/i;
 
 export type CreateAppOptions = {
   // The server's Chromium; one is made (and started only when needed) when omitted.
@@ -230,6 +231,8 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   // A test case's request body may be up to 10 MB; a workflow holds several requests.
   api.use('/test-cases', express.json({ limit: '11mb' }));
   api.use('/workflows', express.json({ limit: '32mb' }));
+  // A PDF source may be up to 2 MB (PDF_MAX_BYTES) plus JSON escaping.
+  api.use('/tools/pdf', express.json({ limit: '2.5mb' }));
   api.use(
     authRouter({
       db: opts.db.db,
@@ -402,6 +405,14 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
   api.use(homeRouter({ db: opts.db.db }));
+  api.use(
+    toolsRouter({
+      logger,
+      runner: aiRunner,
+      sessions: browserSessions,
+      pdfLimiter: new RateWindow({ max: 10, windowMs: 60_000 }),
+    }),
+  );
   api.use(helpRouter({ library: help, search: helpSearch, whatsNew: loadWhatsNew() }));
   opts.extend?.(api);
   api.use(apiNotFound);

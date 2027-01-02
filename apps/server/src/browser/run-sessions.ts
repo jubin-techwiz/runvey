@@ -18,7 +18,11 @@ export type RunBrowser = {
   activePage: Page;
 };
 
-export type ContextOptions = { serviceWorkers?: 'allow' | 'block' };
+export type ContextOptions = {
+  serviceWorkers?: 'allow' | 'block';
+  // Off only for pages Runvey renders itself (the PDF tool), never for runs.
+  javaScriptEnabled?: boolean;
+};
 
 const WEB = /^(https?|wss?|data|blob|about):/i;
 
@@ -32,6 +36,7 @@ export async function newBrowserContext(
   const context = await browser.newContext({
     viewport: VIEWPORT,
     serviceWorkers: options.serviceWorkers ?? 'block',
+    javaScriptEnabled: options.javaScriptEnabled ?? true,
     ignoreHTTPSErrors: false,
     acceptDownloads: false,
   });
