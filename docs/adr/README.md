@@ -22,3 +22,4 @@ Each record states a decision, why it was made and what it costs. Copy [template
 | [0016](0016-scheduler.md) | Schedules fire from polling ticks that claim a due run by compare-and-set and plan the next run from now; unattended runs never use the header's environment | Accepted | 2026-12-31 |
 | [0017](0017-ci-api-tokens.md) | A CI API token is stored as a hash, opens only `/api/ci`, has a read or run scope, and is checked on every request | Accepted | 2026-12-31 |
 | [0018](0018-service-environments.md) | Each environment gives every API its own URL and names its web apps; the fallback stays ahead of an API's own URL, three credential records, and the gap check warns, never blocks | Accepted | 2027-01-02 |
+| [0019](0019-ai-providers.md) | AI providers through the official Anthropic and OpenAI SDKs behind a narrow interface; every call is gated, redacted, bounded, delimited and validated on one path, and proposals apply only on a click | Accepted | 2027-01-02 |
