@@ -485,7 +485,12 @@ export function RunDetail({ run: stored }: { run: Run }) {
               browser={{
                 run,
                 nested:
-                  selected.path.length > 1 ? { parentStepId: parentStepId(selected.path) } : null,
+                  selected.path.length > 1
+                    ? {
+                        parentStepId: parentStepId(selected.path),
+                        parentIndex: selected.path[0] ?? 0,
+                      }
+                    : null,
                 workspaceId,
                 canWrite,
                 onRunAgain: onRerun,

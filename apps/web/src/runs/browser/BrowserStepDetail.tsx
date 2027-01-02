@@ -86,7 +86,7 @@ export function BrowserStepDetail({
   result: BrowserStepResult;
   run: Run;
   // For a step of a nested workflow: the id of the step in the run's workflow that runs it.
-  nested: { parentStepId: string | null } | null;
+  nested: { parentStepId: string | null; parentIndex: number } | null;
   workspaceId: string | null;
   canWrite: boolean;
   onRunAgain?: (() => void) | undefined;
@@ -231,6 +231,7 @@ export function BrowserStepDetail({
               step={step}
               log={fixing}
               workflowId={fixWorkflowId}
+              parentIndex={nested?.parentIndex}
               onRunAgain={onRunAgain}
               onClose={() => setFixing(null)}
             />

@@ -36,7 +36,7 @@ export function StepDetail({
   // What a browser step's detail needs: its run, and where in the run the step sits.
   browser?: {
     run: Run;
-    nested: { parentStepId: string | null } | null;
+    nested: { parentStepId: string | null; parentIndex: number } | null;
     workspaceId: string | null;
     canWrite: boolean;
     onRunAgain?: () => void;

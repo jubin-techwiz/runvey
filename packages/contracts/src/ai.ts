@@ -436,7 +436,10 @@ export const AiActionRequest = z
     }),
     z.object({
       action: z.literal('fix-selector'),
-      subject: z.object({ runId: Id, stepIndex: Index, actionIndex: Index }).strict(),
+      // parentIndex: for a step of a nested workflow, the run's step that ran that workflow.
+      subject: z
+        .object({ runId: Id, parentIndex: Index.optional(), stepIndex: Index, actionIndex: Index })
+        .strict(),
       fresh: Fresh,
     }),
     z.object({

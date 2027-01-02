@@ -334,6 +334,61 @@ describe('fix with AI', () => {
     );
   });
 
+  it('fix with AI on a step of a nested workflow names the step that ran it', async () => {
+    const outer = runDetail(
+      {
+        id: 'r60',
+        runNumber: 60,
+        refId: 'w2',
+        counts: { total: 2, passed: 1, failed: 1, skipped: 0 },
+        failure: { stepIndex: 1, stepName: 'Sign in', message: BROWSER.error },
+      },
+      [
+        runStep({ index: 0, stepId: 'o1', name: 'Warm up' }),
+        runStep({
+          index: 1,
+          stepId: 'o2',
+          name: 'Sign in',
+          type: 'workflow',
+          status: 'failed',
+          request: null,
+          response: null,
+          children: [BROWSER],
+        }),
+      ],
+    );
+    const { calls } = browserServer({
+      'GET /api/runs/r60': () => ({ body: outer }),
+      'GET /api/workflows/w2': () => ({
+        body: {
+          ...WORKFLOW,
+          id: 'w2',
+          name: 'Outer',
+          steps: [
+            { ...WORKFLOW.steps[0], id: 'o1' },
+            {
+              id: 'o2',
+              name: 'Sign in',
+              type: 'workflow',
+              enabled: true,
+              continueOnFailure: false,
+              workflowId: 'w1',
+            },
+          ],
+        },
+      }),
+    });
+    const user = userEvent.setup();
+    await renderApp('/runs/r60');
+    const table = await within(main()).findByRole('table', { name: 'Actions' });
+    await user.click(await within(table).findByRole('button', { name: 'Fix with AI' }));
+    await within(main()).findByRole('group', { name: /Other ways to find/ });
+    expect(calls.find((c) => c.path === '/api/ai/actions/fix-selector')?.body).toEqual({
+      action: 'fix-selector',
+      subject: { runId: 'r60', parentIndex: 1, stepIndex: 0, actionIndex: 1 },
+    });
+  });
+
   it('fix with AI after a change elsewhere', async () => {
     const theirs = {
       ...WORKFLOW,

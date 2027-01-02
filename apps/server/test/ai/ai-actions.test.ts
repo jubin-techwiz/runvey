@@ -194,6 +194,38 @@ describe('AI actions', () => {
     expect(sent()).toContain('button "Sign in"');
   }, 30_000);
 
+  it('Fix with AI finds a step inside a nested workflow', async () => {
+    await setUp();
+    const { workflowId } = await failingBrowserRun();
+    const outer = await owner
+      .post('/api/workflows')
+      .set(WS, team)
+      .send({
+        name: 'Outer',
+        steps: [
+          {
+            id: 'o1',
+            name: 'Open the site',
+            type: 'browser',
+            browser: { actions: [{ type: 'navigate', url: `${web.url}/login` }] },
+          },
+          { id: 'o2', name: 'Sign in', type: 'workflow', workflowId },
+        ],
+      })
+      .expect(201);
+    const run = await runOf('workflow', outer.body.id);
+    expect(run.status).toBe('failed');
+    fake().script('fix-selector', {
+      candidates: [{ selector: '#sign-in', reason: 'The button.' }],
+    });
+    await action('fix-selector', {
+      subject: { runId: run.id, parentIndex: 1, stepIndex: 0, actionIndex: 1 },
+    }).expect(200);
+    const ctx = sent();
+    expect(ctx).toContain('click, failed, selector #sign-in-old');
+    expect(ctx).toContain('As saved: selector #sign-in-old; fallbacks .old-button');
+  }, 30_000);
+
   it('out-of-range references are dropped', async () => {
     await setUp();
     const { run } = await failingBrowserRun();

@@ -14,6 +14,7 @@ export function FixSelectorResult({
   step,
   log,
   workflowId,
+  parentIndex,
   onRunAgain,
   onClose,
 }: {
@@ -22,6 +23,8 @@ export function FixSelectorResult({
   log: BrowserActionLog;
   // The workflow the step belongs to (a nested workflow's own, for its steps).
   workflowId: string;
+  // For a step of a nested workflow: the index of the run's step that ran it.
+  parentIndex?: number | undefined;
   onRunAgain: (() => void) | undefined;
   onClose: () => void;
 }) {
@@ -30,7 +33,12 @@ export function FixSelectorResult({
   const name = useId();
   const [chosen, setChosen] = useState(0);
   const [version, setVersion] = useState<number | null>(null);
-  const subject = { runId: run.id, stepIndex: step.index, actionIndex: log.index };
+  const subject = {
+    runId: run.id,
+    ...(parentIndex !== undefined ? { parentIndex } : {}),
+    stepIndex: step.index,
+    actionIndex: log.index,
+  };
   const ask = (fresh = false) => {
     setChosen(0);
     setVersion(null);

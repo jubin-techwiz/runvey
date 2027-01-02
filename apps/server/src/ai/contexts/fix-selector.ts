@@ -8,11 +8,19 @@ import { type BuiltContext, findStep } from './format.ts';
 
 export async function fixSelectorContext(
   deps: ContextDeps,
-  subject: { runId: string; stepIndex: number; actionIndex: number },
+  subject: {
+    runId: string;
+    parentIndex?: number | undefined;
+    stepIndex: number;
+    actionIndex: number;
+  },
 ): Promise<BuiltContext<FixSelectorProposal>> {
   const run = await new RunRepository(deps.db).get(subject.runId);
   if (!run) throw notFound('No such run.');
-  const step = findStep(run.steps, subject.stepIndex);
+  // A nested workflow's steps sit under the step that ran it.
+  const parent =
+    subject.parentIndex === undefined ? undefined : findStep(run.steps, subject.parentIndex);
+  const step = findStep(parent ? parent.children : run.steps, subject.stepIndex);
   const logged = step.browser?.actions[subject.actionIndex];
   if (!step.browser || !logged) throw notFound("This action isn't in the step.");
   const parts = [
@@ -20,7 +28,12 @@ export async function fixSelectorContext(
   ];
   if (logged.error) parts.push(`Its error: ${logged.error}`);
   if (run.kind === 'workflow') {
-    const wf = await new WorkflowRepository(deps.db).get(run.refId);
+    const workflows = new WorkflowRepository(deps.db);
+    let wf = await workflows.get(run.refId);
+    if (parent) {
+      const runner = wf?.steps.find((s) => s.id === parent.stepId);
+      wf = runner?.type === 'workflow' ? await workflows.get(runner.workflowId) : undefined;
+    }
     const def = wf?.steps.find((s) => s.id === step.stepId);
     const saved = def?.type === 'browser' ? def.browser.actions[subject.actionIndex] : undefined;
     if (saved && 'selector' in saved) {
