@@ -1,0 +1,111 @@
+import type { AiFeature } from '@runvey/contracts';
+import {
+  AiCallError,
+  type AiCallInput,
+  type AiCallResult,
+  type AiProviderClient,
+  type AiStreamEvent,
+} from './types.ts';
+
+type Control =
+  { refuse: true } | { badJson: true } | { timeout: true } | { cutAfter: number; text?: string };
+export type FakeReply = string | Record<string, unknown> | Control;
+
+const CONTROL_KEYS = ['refuse', 'badJson', 'timeout', 'cutAfter'];
+const isControl = (r: FakeReply): r is Control =>
+  typeof r === 'object' && CONTROL_KEYS.some((k) => k in r);
+
+const REQUEST = { method: 'GET', url: '/health', pathParams: {}, query: {}, headers: {} };
+
+// What the fake answers when nothing is scripted: a valid proposal for each action.
+const DEFAULTS: Record<AiFeature, FakeReply> = {
+  chat: 'This is the test assistant. Nothing was sent to an AI provider.',
+  'provider-test': 'OK',
+  'explain-failure': {
+    summary: 'The response status was 500, not the 200 the assertion expects.',
+    category: 'app',
+    evidence: ['The step got status 500.'],
+    fixes: [{ description: 'Check the service logs for the failing request.' }],
+  },
+  'fix-selector': {
+    candidates: [
+      { selector: 'button[type="submit"]', reason: 'The only submit button on the page.' },
+    ],
+  },
+  'improve-recording': { edits: [] },
+  'review-workflow': { findings: [] },
+  'generate-tests': {
+    drafts: [
+      {
+        name: 'Health check answers 200',
+        request: REQUEST,
+        assertions: [{ type: 'status', op: 'equals', expected: 200 }],
+      },
+    ],
+  },
+  'suggest-assertions': { assertions: [] },
+};
+
+const tokens = (s: string) => Math.ceil(s.length / 4);
+
+// A provider for tests and e2e runs (RUNVEY_AI_FAKE=1): it answers from a script, records what it
+// was sent, and never touches the network. The server refuses to start with it in production.
+export class FakeProvider implements AiProviderClient {
+  private readonly scripts = new Map<AiFeature, FakeReply[]>();
+  lastInput: AiCallInput | undefined;
+  calls = 0;
+
+  // Queues one answer for the feature's next call.
+  script(feature: AiFeature, reply: FakeReply): void {
+    this.scripts.set(feature, [...(this.scripts.get(feature) ?? []), reply]);
+  }
+
+  reset(): void {
+    this.scripts.clear();
+    this.lastInput = undefined;
+    this.calls = 0;
+  }
+
+  private next(input: AiCallInput): FakeReply {
+    this.lastInput = input;
+    this.calls++;
+    const feature = input.feature ?? 'chat';
+    const queued = this.scripts.get(feature);
+    return queued?.length ? (queued.shift() as FakeReply) : DEFAULTS[feature];
+  }
+
+  private usage(input: AiCallInput, text: string): AiCallResult {
+    const sent = input.system + input.messages.map((m) => m.content).join('');
+    return { text, inputTokens: tokens(sent), outputTokens: tokens(text), cachedInputTokens: 0 };
+  }
+
+  async complete(input: AiCallInput): Promise<AiCallResult> {
+    let done: AiCallResult | undefined;
+    for await (const ev of this.stream(input)) if ('done' in ev) done = ev.done;
+    return done as AiCallResult;
+  }
+
+  async *stream(input: AiCallInput): AsyncIterable<AiStreamEvent> {
+    const reply = this.next(input);
+    if (isControl(reply)) {
+      if ('refuse' in reply)
+        throw new AiCallError('ai_refused', 'The model declined this request.');
+      if ('timeout' in reply)
+        throw new AiCallError('ai_timeout', 'The AI provider did not answer in time.');
+      if ('badJson' in reply) {
+        yield { done: this.usage(input, '{"summary": "cut off') };
+        return;
+      }
+      const text = reply.text ?? String(DEFAULTS.chat);
+      yield { delta: text.slice(0, reply.cutAfter) };
+      throw new AiCallError('ai_provider_error', 'The connection closed mid-answer.', 502);
+    }
+    const text = typeof reply === 'string' ? reply : JSON.stringify(reply);
+    for (const part of text.match(/\S+\s*|\s+/g) ?? []) yield { delta: part };
+    yield { done: this.usage(input, text) };
+  }
+
+  async listModels(): Promise<string[]> {
+    return ['fake-model'];
+  }
+}
