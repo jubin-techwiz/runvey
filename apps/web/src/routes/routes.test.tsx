@@ -73,7 +73,7 @@ describe('routes', () => {
       within(main()).getByRole('heading', { level: 1, name: 'Cron Studio' }),
     ).toBeInTheDocument();
     expect(
-      within(main()).getByRole('heading', { name: 'Cron Studio is coming soon' }),
+      await within(main()).findByRole('heading', { name: 'Cron Studio is coming soon' }),
     ).toBeInTheDocument();
   });
 

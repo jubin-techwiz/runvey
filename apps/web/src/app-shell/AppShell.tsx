@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { CommandPalette, SearchButton } from '@/command/CommandPalette.tsx';
 import { HelpSheet } from '@/help/HelpSheet.tsx';
 import { useHotkey } from '@/lib/hotkeys.ts';
+import { ToolDialog } from '@/tools/ToolDialog.tsx';
 import { AiPanel } from './AiPanel.tsx';
 import { ALL_NAV, type NavItem } from './nav-items.ts';
 import { useRememberAppLocation } from './SettingsNav.tsx';
@@ -39,6 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AiPanel />
       <HelpSheet onShowShortcuts={() => setShortcutsOpen(true)} />
       <CommandPalette />
+      <ToolDialog />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </div>
   );

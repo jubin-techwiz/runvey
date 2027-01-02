@@ -4,8 +4,11 @@ import { apiQuery, useCurrentWorkspaceId } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { FormAlert } from '@/components/FormField.tsx';
+import { CopyAsCode } from '@/tools/snippets/CopyAsCode.tsx';
+import { snippetFromDraft } from '@/tools/snippets/from-draft.ts';
 import { Button } from '@/ui/button.tsx';
 import { Skeleton } from '@/ui/skeleton.tsx';
+import { endpointDraft } from './endpoint-draft.ts';
 import { MethodBadge } from './MethodBadge.tsx';
 
 const typeOf = (schema: unknown) =>
@@ -20,6 +23,7 @@ export function EndpointInspector({
   onClose,
   onTry,
   onCreateTest,
+  baseUrl,
 }: {
   id: string;
   label: string;
@@ -28,6 +32,8 @@ export function EndpointInspector({
   onTry?: (() => void) | undefined;
   // Left out for viewers, who cannot create tests.
   onCreateTest?: (() => void) | undefined;
+  // Joined to the path for "Copy as code".
+  baseUrl?: string | null | undefined;
 }) {
   const workspaceId = useCurrentWorkspaceId();
   const endpoint = useQuery(apiQuery(workspaceId, id));
@@ -130,6 +136,7 @@ export function EndpointInspector({
                 Create test
               </Button>
             ) : null}
+            <CopyAsCode request={() => snippetFromDraft(endpointDraft(e), baseUrl)} />
             <ComingSoonAction label="Generate tests" />
           </div>
         </>

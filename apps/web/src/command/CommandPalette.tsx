@@ -8,6 +8,7 @@ import { useHelp } from '@/help/help-state.tsx';
 import { useHotkey } from '@/lib/hotkeys.ts';
 import { modKeyLabel } from '@/lib/platform.ts';
 import { useTheme } from '@/theme/ThemeProvider.tsx';
+import { useOpenTool } from '@/tools/tool-dialog-state.tsx';
 import {
   CommandDialog,
   CommandEmpty,
@@ -43,6 +44,7 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const help = useHelp();
+  const openTool = useOpenTool();
   const helpSearch = useHelpSearch(query);
   const hits = helpSearch.q === query.trim() ? (helpSearch.data?.hits ?? []) : [];
 
@@ -52,6 +54,7 @@ export function CommandPalette() {
     setOpen(false);
     setQuery('');
     if (item.kind === 'navigate') void navigate({ to: item.to });
+    else if (item.kind === 'tool') openTool(item.toolId);
     else if (item.kind === 'ai') toggleAi();
     else if (item.kind === 'help') help.setOpen(true);
     else setPreference(item.theme);

@@ -6,6 +6,7 @@ import { TOOLS } from '@/tools/registry.ts';
 
 export type CommandItem =
   | { kind: 'navigate'; id: string; label: string; icon: LucideIcon; to: string; shortcut?: string }
+  | { kind: 'tool'; id: string; label: string; icon: LucideIcon; toolId: string }
   | { kind: 'ai'; id: string; label: string; icon: LucideIcon }
   | { kind: 'help'; id: string; label: string; icon: LucideIcon }
   | { kind: 'theme'; id: string; label: string; icon: LucideIcon; theme: ThemePreference };
@@ -30,11 +31,11 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
   {
     heading: 'Tools',
     items: TOOLS.map((t) => ({
-      kind: 'navigate',
+      kind: 'tool',
       id: `tool-${t.id}`,
       label: t.name,
       icon: Wrench,
-      to: `/tools/${t.id}`,
+      toolId: t.id,
     })),
   },
   {

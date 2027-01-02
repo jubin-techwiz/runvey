@@ -205,6 +205,7 @@ function ApiDetail({ source }: { source: ApiSource }) {
             onClose={() => go({ tab: 'endpoints' })}
             onTry={canWrite ? () => go({ tab: 'try', endpoint: inspected.id }) : undefined}
             onCreateTest={canWrite ? () => void createTest(inspected) : undefined}
+            baseUrl={baseUrl}
           />
         ) : null}
       </div>
