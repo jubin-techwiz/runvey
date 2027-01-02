@@ -169,11 +169,11 @@ describe('recorder save stage and web apps', () => {
     const table = within(main()).getByRole('table', { name: 'How URLs are saved' });
     expect(
       within(table).getByRole('row', {
-        name: /Go to https:\/\/shop.example\/cart \{\{shop\}\}\/cart/,
+        name: /Go to https:\/\/shop\.example\/cart \{\{shop\}\}\/cart/,
       }),
     ).toBeInTheDocument();
     expect(
-      within(table).getByRole('row', { name: /https:\/\/pay.example.net\/checkout As recorded/ }),
+      within(table).getByRole('row', { name: /https:\/\/pay\.example\.net\/checkout As recorded/ }),
     ).toBeInTheDocument();
     await u.click(within(main()).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(created(api)).toBeDefined());
