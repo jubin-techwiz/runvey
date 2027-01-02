@@ -1,8 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
-import { Wrench } from 'lucide-react';
-import { EmptyState } from '@/components/EmptyState.tsx';
-import { PageHeader } from '@/components/PageHeader.tsx';
 import { findTool } from '@/tools/registry.ts';
+import { ToolPage } from '@/tools/ToolFrame.tsx';
 
 export const Route = createFileRoute('/tools/$toolId')({
   loader: ({ params }) => {
@@ -10,15 +8,10 @@ export const Route = createFileRoute('/tools/$toolId')({
     if (!tool) throw notFound();
     return tool;
   },
-  component: ToolPage,
+  component: ToolRoute,
 });
 
-function ToolPage() {
+function ToolRoute() {
   const tool = Route.useLoaderData();
-  return (
-    <>
-      <PageHeader title={tool.name} />
-      <EmptyState icon={Wrench} title={`${tool.name} is coming soon`} body={tool.description} />
-    </>
-  );
+  return <ToolPage key={tool.id} tool={tool} />;
 }

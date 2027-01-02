@@ -65,9 +65,11 @@ describe('AppShell', () => {
     vi.useRealTimers();
   });
 
-  it('question mark opens shortcuts', async () => {
+  it('the shortcuts dialog lists the go-to keys', async () => {
     await renderShell('/');
     fireEvent.keyDown(document.body, { key: '?', shiftKey: true });
+    const sheet = await screen.findByRole('dialog', { name: 'Help' });
+    await userEvent.click(within(sheet).getByRole('button', { name: /Keyboard shortcuts/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     const row = within(dialog).getByText('Go to Runs').closest('tr');
     expect(row).not.toBeNull();
@@ -95,12 +97,20 @@ describe('focus returns after an overlay closes', () => {
     await closeWithEscapeAndExpectFocus(opener, 'AI assistant');
   });
 
+  it('Help sheet', async () => {
+    await renderShell('/');
+    const opener = screen.getByRole('button', { name: 'Help' });
+    await userEvent.click(opener);
+    await closeWithEscapeAndExpectFocus(opener, 'Help');
+  });
+
   it('shortcuts dialog', async () => {
     await renderShell('/');
     const opener = screen.getByRole('button', { name: 'Help' });
     await userEvent.click(opener);
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Keyboard shortcuts' }));
-    // The menu item that opened it is gone, so focus goes back to the menu's button.
+    const sheet = await screen.findByRole('dialog', { name: 'Help' });
+    await userEvent.click(within(sheet).getByRole('button', { name: /Keyboard shortcuts/ }));
+    // The sheet that opened it is gone, so focus goes back to the Help button.
     await closeWithEscapeAndExpectFocus(opener, 'Keyboard shortcuts');
   });
 

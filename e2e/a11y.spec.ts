@@ -11,7 +11,7 @@ import { readState } from './state.ts';
 // Pages with an id, filled from what the journeys left: the imported API, the M2 test case and
 // its failed run, the M3a run of a browser step, the M3b workflow and its resumed run, and the
 // M4a schedule (Automation's Schedules tab is in PAGES; its other tabs are here), and the M4a.5
-// environment and suite, and M4b's AI settings and explained run. Home, Tests and Runs have
+// environment and suite, M4b's AI settings and explained run, and M4c's help article and tools. Home, Tests and Runs have
 // data by now too.
 const WITH_ID: Record<string, () => string> = {
   '/apis/:id': () => `/apis/${readState().apiId}`,
@@ -32,6 +32,14 @@ const WITH_ID: Record<string, () => string> = {
   // M4b: Settings → AI with the journey's provider, and the run AI explained.
   '/settings/ai': () => '/settings/ai',
   '/runs/:explainedRunId': () => `/runs/${readState().explainedRunId}`,
+  // M4c: a help article with sections, and every tool's own page (Diff Studio is in PAGES).
+  '/help/schedules': () => '/help/schedules',
+  '/tools/cron-studio': () => '/tools/cron-studio',
+  '/tools/base64': () => '/tools/base64',
+  '/tools/code-snippet-generator': () => '/tools/code-snippet-generator',
+  '/tools/content-rewriter': () => '/tools/content-rewriter',
+  '/tools/document-converter': () => '/tools/document-converter',
+  '/tools/html-ftl-viewer': () => '/tools/html-ftl-viewer',
 };
 
 for (const theme of THEMES) {
@@ -72,6 +80,30 @@ for (const theme of THEMES) {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'AI assistant' }).click();
     await expect(page.getByRole('dialog', { name: 'AI assistant' })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  // The Help sheet over a page, with For this page and What's new filled in.
+  test(`no serious a11y violations: Help sheet (${theme})`, async ({ page }) => {
+    await useStoredTheme(page, theme);
+    await page.goto('/automation');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.keyboard.press('?');
+    const sheet = page.getByRole('dialog', { name: 'Help' });
+    await expect(sheet.getByRole('region', { name: 'For this page' })).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  // A tool as a dialog over a page, as ⌘K opens it.
+  test(`no serious a11y violations: tool dialog (${theme})`, async ({ page }) => {
+    await useStoredTheme(page, theme);
+    await page.goto('/runs');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+k');
+    const palette = page.getByRole('dialog', { name: 'Search Runvey' });
+    await palette.getByRole('combobox').fill('Cron Studio');
+    await palette.getByRole('option', { name: 'Cron Studio' }).click();
+    await expect(page.getByRole('dialog', { name: 'Cron Studio' })).toBeVisible();
     await expectNoSeriousA11yViolations(page);
   });
 

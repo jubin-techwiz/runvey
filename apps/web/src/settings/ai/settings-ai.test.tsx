@@ -97,6 +97,14 @@ describe('settings → AI', () => {
     expect(within(nav).getByRole('link', { name: 'AI' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('the data notice links to what is sent', async () => {
+    aiServer();
+    await renderApp('/settings/ai');
+    expect(
+      await within(main()).findByRole('link', { name: 'Learn more about what AI is sent' }),
+    ).toHaveAttribute('href', '/help/ai-features#what-is-sent');
+  });
+
   it('an instance admin adds an Ollama provider without a key', async () => {
     const { calls } = aiServer({ providers: [] });
     const user = userEvent.setup();

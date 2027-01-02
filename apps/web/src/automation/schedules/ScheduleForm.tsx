@@ -19,8 +19,11 @@ import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert, FormField } from '@/components/FormField.tsx';
 import { toast } from '@/components/Toaster.tsx';
 import { EnvironmentCheckFor, useRunEnvironment } from '@/environments/EnvironmentGaps.tsx';
+import { LearnMore } from '@/help/LearnMore.tsx';
 import { cn } from '@/lib/utils.ts';
 import { isProductionConfirm } from '@/runs/start-run.ts';
+import { clearPendingCron, peekPendingCron, useCronReceiver } from '@/tools/cron/cron-handoff.ts';
+import { useOpenTool } from '@/tools/tool-dialog-state.tsx';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -103,11 +106,18 @@ export function ScheduleForm({
   const [kind, setKind] = useState<TestKind>(schedule?.target.kind ?? 'suite');
   const [targetId, setTargetId] = useState(schedule?.target.id ?? '');
   const [environmentId, setEnvironmentId] = useState(schedule?.environmentId ?? '');
+  // An expression handed over from Cron Studio, for a new schedule.
+  const [incoming] = useState(() => (schedule ? null : peekPendingCron()));
+  useEffect(() => {
+    if (incoming) clearPendingCron();
+  }, [incoming]);
   const [preset, setPreset] = useState<PresetId | 'custom'>(
-    schedule ? presetOf(schedule.cron) : DEFAULT_PRESET,
+    schedule ? presetOf(schedule.cron) : incoming ? presetOf(incoming.expr) : DEFAULT_PRESET,
   );
-  const [customCron, setCustomCron] = useState(schedule?.cron ?? '');
-  const [timezone, setTimezone] = useState(schedule?.timezone ?? browserTimeZone());
+  const [customCron, setCustomCron] = useState(schedule?.cron ?? incoming?.expr ?? '');
+  const [timezone, setTimezone] = useState(
+    schedule?.timezone ?? incoming?.zone ?? browserTimeZone(),
+  );
   const [overlap, setOverlap] = useState<ScheduleOverlap>(schedule?.overlap ?? 'skip');
   const [catchUp, setCatchUp] = useState<ScheduleCatchUp>(schedule?.catchUp ?? 'skip');
   const [channelIds, setChannelIds] = useState<string[]>(schedule?.notify.channelIds ?? []);
@@ -122,6 +132,13 @@ export function ScheduleForm({
   const cron =
     preset === 'custom' ? customCron : (PRESETS.find((p) => p.id === preset)?.cron ?? '');
   const preview = usePreview(cron, timezone);
+  const openTool = useOpenTool();
+  // Cron Studio, opened over this form, hands its expression back here.
+  useCronReceiver((pick) => {
+    setPreset(presetOf(pick.expr));
+    setCustomCron(pick.expr);
+    setTimezone(pick.zone);
+  });
   const zoneOk = isTimeZone(timezone);
   const targets = useQuery(testsQuery(workspaceId, { kind, pageSize: 100 })).data?.tests ?? [];
   const target = targets.find((t) => t.id === targetId);
@@ -298,6 +315,17 @@ export function ScheduleForm({
               />
             </FormField>
           ) : null}
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openTool('cron-studio', { expr: cron, zone: timezone })}
+            >
+              Open Cron Studio
+            </Button>
+            <LearnMore topic="cron" about="cron expressions" />
+          </div>
           <FormField
             label="Time zone"
             hint="Starts at your browser's zone. Times follow daylight saving in this zone."

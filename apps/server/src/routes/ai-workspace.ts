@@ -1,9 +1,15 @@
-import { ChatRequest, type OkResponse, UpdateWorkspaceAiSettingsRequest } from '@runvey/contracts';
+import {
+  ChatRequest,
+  HelpAskRequest,
+  type OkResponse,
+  UpdateWorkspaceAiSettingsRequest,
+} from '@runvey/contracts';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 import type { ChatService } from '../ai/chat.ts';
 import { toHttpError, type WarnLogger } from '../ai/errors.ts';
 import { requireSignedIn } from '../auth/middleware.ts';
 import { requireWorkspace } from '../context/request-context.ts';
+import type { HelpAskService } from '../help/help-ask.ts';
 import { parseBody } from '../middleware/validate.ts';
 import type { AiSettingsService } from '../services/ai-settings-service.ts';
 
@@ -11,6 +17,7 @@ import type { AiSettingsService } from '../services/ai-settings-service.ts';
 export function aiWorkspaceRouter(deps: {
   ai: AiSettingsService;
   chat: ChatService;
+  helpAsk: HelpAskService;
   logger?: WarnLogger | undefined;
 }): Router {
   const { ai } = deps;
@@ -39,22 +46,15 @@ export function aiWorkspaceRouter(deps: {
     const body = parseBody(ChatRequest, req.body);
     const userId = requireSignedIn(res).user.id;
     const turn = await deps.chat.open(ws(), userId, body);
-    const controller = new AbortController();
-    // The client went away (res, not req: a request's close fires once its body is read).
-    res.on('close', () => {
-      if (!res.writableEnded) controller.abort();
-    });
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-store',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    res.flushHeaders();
-    await deps.chat.stream(turn, controller.signal, (e) => {
-      if (!res.writableEnded) res.write(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`);
-    });
-    res.end();
+    await streamEvents(res, (signal, emit) => deps.chat.stream(turn, signal, emit));
+  });
+
+  // Ask AI in the Help mode: answers only from the help articles, streamed the same way.
+  router.post('/ai/help/ask', async (req, res) => {
+    const body = parseBody(HelpAskRequest, req.body);
+    const userId = requireSignedIn(res).user.id;
+    const turn = await deps.helpAsk.open(ws(), userId, body);
+    await streamEvents(res, (signal, emit) => deps.helpAsk.stream(turn, signal, emit));
   });
 
   const ok: OkResponse = { ok: true };
@@ -83,4 +83,29 @@ export function aiWorkspaceRouter(deps: {
     next(toHttpError(err, { logger: deps.logger }));
   });
   return router;
+}
+
+type SseEvent = { event: string; data: unknown };
+
+// Server-sent events over a POST. The call is aborted when the client goes away (res, not req: a
+// request's close fires once its body is read).
+async function streamEvents<E extends SseEvent>(
+  res: Response,
+  run: (signal: AbortSignal, emit: (e: E) => void) => Promise<void>,
+): Promise<void> {
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders();
+  await run(controller.signal, (e) => {
+    if (!res.writableEnded) res.write(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`);
+  });
+  res.end();
 }

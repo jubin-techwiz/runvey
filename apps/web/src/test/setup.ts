@@ -31,6 +31,35 @@ vi.mock('@/workflows/history/VersionDiff.tsx', async () => {
   };
 });
 
+// Diff Studio's editable diff editor: two text boxes in tests.
+vi.mock('@/tools/diff/DiffEditor.tsx', async () => {
+  const { createElement, Fragment } = await import('react');
+  type Props = {
+    original: string;
+    modified: string;
+    originalLabel: string;
+    modifiedLabel: string;
+    readOnly?: boolean;
+    onChange?: (side: 'original' | 'modified', text: string) => void;
+  };
+  return {
+    default: (p: Props) =>
+      createElement(
+        Fragment,
+        null,
+        ...(['original', 'modified'] as const).map((side) =>
+          createElement('textarea', {
+            key: side,
+            'aria-label': side === 'original' ? p.originalLabel : p.modifiedLabel,
+            value: side === 'original' ? p.original : p.modified,
+            readOnly: p.readOnly ?? false,
+            onChange: (e: { target: { value: string } }) => p.onChange?.(side, e.target.value),
+          }),
+        ),
+      ),
+  };
+});
+
 // jsdom lacks the layout APIs that cmdk, Radix and React Flow call; stub them for tests only.
 // React Flow shows a node once it has been measured, so the observer reports each element as it
 // starts watching it, and sizes come from inline styles (React Flow's testing guide).

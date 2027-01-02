@@ -1,0 +1,14 @@
+{
+  "collections": [
+    { "key": "getting-started", "title": "Getting started", "order": 1 },
+    { "key": "apis-and-tests", "title": "APIs and tests", "order": 2 },
+    { "key": "workflows", "title": "Workflows", "order": 3 },
+    { "key": "browser-testing", "title": "Browser testing", "order": 4 },
+    { "key": "runs-and-results", "title": "Runs and results", "order": 5 },
+    { "key": "automation", "title": "Automation", "order": 6 },
+    { "key": "environments", "title": "Environments", "order": 7 },
+    { "key": "ai", "title": "AI", "order": 8 },
+    { "key": "administration", "title": "Administration", "order": 9 },
+    { "key": "tools", "title": "Tools", "order": 10 }
+  ]
+}

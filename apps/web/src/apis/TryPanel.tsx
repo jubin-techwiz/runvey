@@ -1,5 +1,5 @@
 import type { ApiDefinition, Environment, TryRequest } from '@runvey/contracts';
-import { requestBodyText, TryResponse } from '@runvey/contracts';
+import { TryResponse } from '@runvey/contracts';
 import { Send, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { api } from '@/api/client.ts';
@@ -9,42 +9,14 @@ import { FormAlert } from '@/components/FormField.tsx';
 import { formatBytes, formatDuration } from '@/lib/format.ts';
 import { cn } from '@/lib/utils.ts';
 import { RequestEditor } from '@/requests/RequestEditor.tsx';
-import {
-  displayUrl,
-  EMPTY_FORM,
-  type RequestDraft,
-  specFromDraft,
-} from '@/requests/request-draft.ts';
+import { displayUrl, type RequestDraft, specFromDraft } from '@/requests/request-draft.ts';
 import { RunConfirmDialog } from '@/runs/RunConfirmDialog.tsx';
 import { isProductionConfirm } from '@/runs/start-run.ts';
 import { Button } from '@/ui/button.tsx';
 import { Kbd } from '@/ui/kbd.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs.tsx';
+import { endpointDraft } from './endpoint-draft.ts';
 import { ResponseViewer } from './ResponseViewer.tsx';
-
-// The spec's example body, or a sample built from its schema.
-const exampleBody = (e: ApiDefinition | null) => requestBodyText(e?.requestBody) ?? '';
-
-const exampleText = (v: unknown) =>
-  v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v);
-
-// The endpoint's request, with its examples filled in.
-const initialDraft = (e: ApiDefinition | null): RequestDraft => ({
-  method: e?.method ?? 'GET',
-  url: e?.path ?? '',
-  pathParams: Object.fromEntries(
-    (e?.parameters ?? [])
-      .filter((p) => p.in === 'path')
-      .map((p) => [p.name, exampleText(p.example)]),
-  ),
-  query: (e?.parameters ?? [])
-    .filter((p) => p.in === 'query' && p.required)
-    .map((p) => ({ name: p.name, value: exampleText(p.example) })),
-  headers: [],
-  bodyMode: exampleBody(e) ? 'text' : 'none',
-  body: exampleBody(e),
-  form: EMPTY_FORM,
-});
 
 // Sends one request through the server (with the selected environment's variables, headers and
 // credentials) and shows the answer. Nothing is saved; a test case keeps a request.
@@ -56,7 +28,7 @@ export function TryPanel({
   environment: Environment | null;
 }) {
   const workspaceId = useCurrentWorkspaceId();
-  const [draft, setDraft] = useState<RequestDraft>(() => initialDraft(endpoint));
+  const [draft, setDraft] = useState<RequestDraft>(() => endpointDraft(endpoint));
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -128,6 +100,7 @@ export function TryPanel({
           value={draft}
           onChange={setDraft}
           urlError={urlError}
+          baseUrl={environment?.baseUrl}
           action={
             <Button type="submit" className="mt-6" disabled={sending}>
               <Send aria-hidden="true" />

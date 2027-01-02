@@ -170,6 +170,13 @@ export {
   StartCiRunRequest,
 } from './ci.ts';
 export {
+  CRON_MAX_LENGTH,
+  CRON_MAX_ZONE_LENGTH,
+  CRON_NICKNAMES,
+  type CronParser,
+  cronRuleProblem,
+} from './cron-rule.ts';
+export {
   CreateEnvironmentRequest,
   Environment,
   EnvironmentApi,
@@ -190,6 +197,29 @@ export {
 } from './environments.ts';
 export { ErrorCode, ErrorEnvelope } from './errors.ts';
 export { HealthResponse, ReadyResponse } from './health.ts';
+export {
+  HELP_ASK_MAX_HISTORY,
+  HELP_ASK_MAX_QUESTION,
+  HelpArticle,
+  HelpArticleSummary,
+  HelpArticleType,
+  type HelpAskEvent,
+  HelpAskRequest,
+  HelpCitation,
+  HelpCollection,
+  HelpIndex,
+  HelpScreen,
+  HelpSearchHit,
+  HelpSearchResponse,
+  PDF_MAX_BYTES,
+  PdfRequest,
+  REWRITE_MAX_BYTES,
+  RewriteLength,
+  RewriteRequest,
+  RewriteResponse,
+  RewriteTone,
+  WhatsNew,
+} from './help.ts';
 export { RunStatus, StepStatus, TestKind } from './kinds.ts';
 export { buildOpenApiDocument, type OpenApiDocument } from './openapi.ts';
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, passwordProblem } from './password-rules.ts';

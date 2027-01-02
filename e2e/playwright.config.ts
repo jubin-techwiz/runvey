@@ -111,10 +111,23 @@ export default defineConfig({
         storageState: OWNER_STATE,
       },
     },
+    // The M4c journey: help for the page, Ask AI answered by the fake provider, and one job in
+    // each of the seven ⌘K tools. It leaves nothing the page checks need.
+    {
+      name: 'journey-m4c',
+      testMatch: /m4c\.spec\.ts/,
+      dependencies: ['journey-m4b'],
+      retries: 0,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
     {
       name: 'chromium-desktop',
-      testIgnore: [/m(1|2|3a|3b|4a|4a5|4b)\.spec\.ts/, /nightly\//],
-      dependencies: ['journey-m4b'],
+      testIgnore: [/m(1|2|3a|3b|4a|4a5|4b|4c)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4c'],
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 800 },
@@ -123,8 +136,8 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testIgnore: [/m(1|2|3a|3b|4a|4a5|4b)\.spec\.ts/, /nightly\//],
-      dependencies: ['journey-m4b'],
+      testIgnore: [/m(1|2|3a|3b|4a|4a5|4b|4c)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4c'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },

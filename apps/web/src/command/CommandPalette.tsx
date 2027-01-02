@@ -1,10 +1,14 @@
+import type { HelpSearchHit } from '@runvey/contracts';
 import { useNavigate } from '@tanstack/react-router';
-import { Search } from 'lucide-react';
+import { BookOpen, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useAiPanel } from '@/app-shell/ai-panel-state.tsx';
+import { useHelpSearch } from '@/help/api.ts';
+import { useHelp } from '@/help/help-state.tsx';
 import { useHotkey } from '@/lib/hotkeys.ts';
 import { modKeyLabel } from '@/lib/platform.ts';
 import { useTheme } from '@/theme/ThemeProvider.tsx';
+import { useOpenTool } from '@/tools/tool-dialog-state.tsx';
 import {
   CommandDialog,
   CommandEmpty,
@@ -15,7 +19,7 @@ import {
   CommandShortcut,
 } from '@/ui/command.tsx';
 import { Kbd } from '@/ui/kbd.tsx';
-import { COMMAND_GROUPS, type CommandItem as Item } from './command-items.ts';
+import { COMMAND_GROUPS, HELP_GROUP, type CommandItem as Item } from './command-items.ts';
 import { useCommandPalette } from './palette-state.tsx';
 
 export function SearchButton() {
@@ -39,6 +43,10 @@ export function CommandPalette() {
   const { setPreference } = useTheme();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const help = useHelp();
+  const openTool = useOpenTool();
+  const helpSearch = useHelpSearch(query);
+  const hits = helpSearch.q === query.trim() ? (helpSearch.data?.hits ?? []) : [];
 
   useHotkey('mod+k', () => setOpen(!open), { allowInInputs: true });
 
@@ -46,8 +54,19 @@ export function CommandPalette() {
     setOpen(false);
     setQuery('');
     if (item.kind === 'navigate') void navigate({ to: item.to });
+    else if (item.kind === 'tool') openTool(item.toolId);
     else if (item.kind === 'ai') toggleAi();
+    else if (item.kind === 'help') help.setOpen(true);
     else setPreference(item.theme);
+  };
+  const openHit = (hit: HelpSearchHit) => {
+    setOpen(false);
+    setQuery('');
+    void navigate({
+      to: '/help/$articleId',
+      params: { articleId: hit.articleId },
+      ...(hit.anchor ? { hash: hit.anchor } : {}),
+    });
   };
 
   return (
@@ -58,7 +77,7 @@ export function CommandPalette() {
         if (!v) setQuery('');
       }}
       title="Search Runvey"
-      description="Search pages, tools and actions, then press Enter."
+      description="Search pages, tools, actions and help, then press Enter."
       showCloseButton={false}
       className="bg-surface-raised"
       // Opened by hotkey as often as by button, so there is no single trigger:
@@ -99,6 +118,25 @@ export function CommandPalette() {
             })}
           </CommandGroup>
         ))}
+        {hits.length ? (
+          <CommandGroup heading={HELP_GROUP}>
+            {hits.map((hit) => (
+              <CommandItem
+                key={`${hit.articleId}#${hit.anchor ?? ''}`}
+                // The server already matched these; the query in the value keeps them listed.
+                value={`${HELP_GROUP} ${query} ${hit.articleId} ${hit.anchor ?? ''}`}
+                onSelect={() => openHit(hit)}
+              >
+                <BookOpen className="size-4" aria-hidden="true" />
+                <span>
+                  {hit.sectionTitle
+                    ? `${hit.articleTitle} — ${hit.sectionTitle}`
+                    : hit.articleTitle}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
       </CommandList>
     </CommandDialog>
   );

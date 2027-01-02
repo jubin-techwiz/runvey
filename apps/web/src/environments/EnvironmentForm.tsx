@@ -10,6 +10,7 @@ import { environmentsQuery, selectedEnvironmentQuery } from '@/api/queries.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { CheckboxField, FormAlert, FormField } from '@/components/FormField.tsx';
 import { toast } from '@/components/Toaster.tsx';
+import { LearnMore } from '@/help/LearnMore.tsx';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -461,7 +462,7 @@ export function EnvironmentForm({
           <KeyValueEditor form={form} kind="variables" disabled={!canEdit} />
           <p className="text-xs text-muted-text">
             Secrets are encrypted at rest and never shown again. Saving without replacing keeps the
-            stored value.
+            stored value. <LearnMore topic="secrets" about="secrets" />
           </p>
         </section>
 

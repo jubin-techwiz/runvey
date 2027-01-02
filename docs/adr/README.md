@@ -23,3 +23,8 @@ Each record states a decision, why it was made and what it costs. Copy [template
 | [0017](0017-ci-api-tokens.md) | A CI API token is stored as a hash, opens only `/api/ci`, has a read or run scope, and is checked on every request | Accepted | 2026-12-31 |
 | [0018](0018-service-environments.md) | Each environment gives every API its own URL and names its web apps; the fallback stays ahead of an API's own URL, three credential records, and the gap check warns, never blocks | Accepted | 2027-01-02 |
 | [0019](0019-ai-providers.md) | AI providers through the official Anthropic and OpenAI SDKs behind a narrow interface; every call is gated, redacted, bounded, delimited and validated on one path, and proposals apply only on a click | Accepted | 2027-01-02 |
+| [0020](0020-help-center.md) | Help articles ship with the product, are searched by keyword per section, and Ask AI answers only from them in its own endpoint and panel mode; the knowledge base is a later milestone | Accepted | 2027-01-02 |
+| [0021](0021-cron-studio.md) | Cron Studio explains and previews cron in the browser, and its "Works in Runvey schedules" badge is the server's own rule | Accepted | 2027-01-02 |
+| [0022](0022-base64-tool.md) | Base64 works on bytes in the browser with no dependency; binary shows as hex, images only from `blob:` URLs | Accepted | 2027-01-02 |
+| [0023](0023-diff-studio-json-repair.md) | Diff Studio compares text, JSON and JSON paths in the browser with a lossless parser, and repairs JSON locally; AI repair is deferred | Accepted | 2027-01-02 |
+| [0024](0024-pdf-rendering.md) | PDFs are printed by the image's Chromium with JavaScript and the network off, taking a browser-session slot | Accepted | 2027-01-02 |

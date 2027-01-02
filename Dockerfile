@@ -54,7 +54,8 @@ RUN node node_modules/playwright-core/cli.js install --with-deps --no-shell chro
 COPY --from=build /repo/apps/web/dist ./web
 # The pipeline script, served at /api/ci/runvey-ci.sh.
 COPY --from=build /repo/scripts/runvey-ci.sh ./scripts/runvey-ci.sh
-COPY LICENSE ./
+# Release notes for Help → What's new.
+COPY CHANGELOG.md LICENSE ./
 USER 10001:10001
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \

@@ -41,6 +41,9 @@ Runvey uses these words, and only these, in its interface and documentation.
 | **AI provider** | A service that runs the AI model Runvey uses, such as Anthropic, OpenRouter or a local Ollama, set up by an instance admin in Settings → AI with a base URL, a key if needed and a model. The default provider serves every workspace. |
 | **Proposal** | What an AI feature answers with: an explanation, a selector, edits, assertions, findings or draft tests. A proposal never changes a test by itself; it applies only when you click Apply, Accept, Add or Create. |
 | **AI usage** | The record of each AI call: the workspace, feature, model and tokens in and out. Settings → AI shows this month's usage, and an instance admin can cap a workspace's monthly tokens. |
+| **Help article** | A page of Runvey's help, shipped with the product so it matches the running version. The Help sheet (`?`) shows the articles for the page you're on; the Help Center lists them all. |
+| **Help mode** | The ✦ panel's second mode, beside the assistant: **Ask AI** answers how-to questions only from the help articles, cites them, and says so when they don't cover a question. It sees nothing from the workspace and saves nothing. |
+| **Tool** | A utility opened from ⌘K, such as Diff Studio or Cron Studio. It opens as a dialog over the page, and has its own address (`/tools/<id>`) for links. Nothing typed into a tool is stored. |
 | **Workspace** | A private or shared space that holds tests, runs, APIs, environments and settings, with its own members and roles. |
 | **API** | A description of a service you test, imported from an OpenAPI, Swagger or Postman definition. It lists the service's endpoints. |
 | **Endpoint** | One operation of an API: a method and a path, such as `GET /pets/{petId}`, with its parameters, request body and responses. |

@@ -211,12 +211,16 @@ export const AiFeature = z.enum([
   'generate-tests',
   'suggest-assertions',
   'provider-test',
+  'help-ask',
+  'content-rewrite',
 ]);
 export type AiFeature = z.infer<typeof AiFeature>;
 export type AiEffort = 'low' | 'medium' | 'high';
 export const AI_EFFORT: Record<AiFeature, AiEffort> = {
   chat: 'low',
   'provider-test': 'low',
+  'help-ask': 'low',
+  'content-rewrite': 'low',
   'explain-failure': 'medium',
   'fix-selector': 'medium',
   'suggest-assertions': 'medium',

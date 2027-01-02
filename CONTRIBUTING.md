@@ -17,6 +17,7 @@ There is no CLA.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(web): …`, `fix(server): …`, `docs: …`.
 - Branches are named `{type}/{scope}/{description}`, for example `feat/web/command-palette`.
 - Open a pull request against `main`. A pull request merges only when the `CI OK` check is green.
+- A user-visible change updates its help article in the same pull request. See [the help articles' guide](apps/server/help/README.md).
 
 ## Local checks
 

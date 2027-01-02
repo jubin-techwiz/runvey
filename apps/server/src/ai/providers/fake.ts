@@ -45,6 +45,8 @@ const DEFAULTS: Record<AiFeature, FakeReply> = {
     ],
   },
   'suggest-assertions': { assertions: [] },
+  'help-ask': 'Open **Automation** and choose **New schedule** [1].',
+  'content-rewrite': 'This is the rewritten text from the test provider.',
 };
 
 const tokens = (s: string) => Math.ceil(s.length / 4);

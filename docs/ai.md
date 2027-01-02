@@ -6,7 +6,9 @@ Runvey can use an AI model to help where you work:
 - **Improve with AI**, when you save a recording;
 - **Suggest assertions**, on a test case;
 - **Review this workflow** and **Generate tests**, in the ✦ panel;
-- a chat in the ✦ panel (⌘J or Ctrl+J) that knows the page you're on.
+- a chat in the ✦ panel (⌘J or Ctrl+J) that knows the page you're on;
+- **Ask AI**, the ✦ panel's Help mode, which answers how-to questions only from Runvey's help articles;
+- the **Content Rewriter** tool in ⌘K.
 
 An AI answer never changes a test by itself. Each one is a proposal that you apply with a click.
 
@@ -36,7 +38,7 @@ The default model for Anthropic is `claude-opus-5-5`. Pick a smaller model, such
 
 | Feature | Effort |
 |---|---|
-| Chat | low |
+| Chat, Ask AI, Content Rewriter | low |
 | Explain, fix selector, suggest assertions | medium |
 | Review, generate tests, improve recording | high |
 
@@ -60,6 +62,8 @@ For each request, Runvey sends the provider a system prompt for the feature and 
 | Suggest assertions | The step's request and its last real response |
 | Review this workflow | The workflow version's steps and settings |
 | Generate tests | The endpoint's definition and examples, the names of the tests it already has, and the names (not values) of the environments' variables and web apps |
+| Ask AI | The help sections search found for the question (at most 6), the page's label, the Runvey version, the question and up to 6 earlier questions and answers. Nothing from the workspace. If search finds nothing, no request is sent |
+| Content Rewriter | The text to rewrite (at most 8 KB), the tone and the length |
 | Chat | Your messages, and, unless you tick "Don't use this page", a summary of the page's object |
 
 Before anything leaves, Runvey:
@@ -75,3 +79,7 @@ Redaction removes what Runvey knows or can recognise. A secret with an ordinary 
 - **Usage:** each call records the feature, the model and its tokens. Settings → AI shows this month's usage by feature. Rows older than 13 months are deleted.
 - **Timeouts:** a call fails after 30 seconds with no answer, or 5 minutes in all. You can stop any answer while it streams.
 - **API tokens** (for CI) can't use AI.
+- **Ask AI:** a question is at most 1,000 characters; each earlier answer sent with it is cut to 4 KB. Each person can ask 20 questions in 15 minutes. Questions and answers aren't stored; the conversation lives in the browser tab until **New question**.
+- **Content Rewriter:** text up to 8 KB. Neither the text nor the result is stored.
+
+Both count towards the workspace's monthly token cap, and Settings → AI lists them as **Ask AI (help)** and **Content Rewriter**.

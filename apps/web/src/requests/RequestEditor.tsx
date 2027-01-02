@@ -1,6 +1,8 @@
 import type { HttpMethod } from '@runvey/contracts';
 import { type ReactNode, useId, useState } from 'react';
 import { FormField } from '@/components/FormField.tsx';
+import { CopyAsCode } from '@/tools/snippets/CopyAsCode.tsx';
+import { snippetFromDraft } from '@/tools/snippets/from-draft.ts';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -28,11 +30,14 @@ export function RequestEditor({
   onChange,
   urlError,
   action,
+  baseUrl,
 }: {
   value: RequestDraft;
   onChange: (next: RequestDraft) => void;
   urlError?: string | null;
   action?: ReactNode;
+  // Joined to a relative URL for "Copy as code"; {{variables}} stay as written.
+  baseUrl?: string | null | undefined;
 }) {
   const set = (patch: Partial<RequestDraft>) => onChange({ ...value, ...patch });
   const paths = pathParamNames(value.url).length;
@@ -65,6 +70,7 @@ export function RequestEditor({
           </FormField>
         </div>
         {action}
+        <CopyAsCode className="mt-6" request={() => snippetFromDraft(value, baseUrl)} />
       </div>
       <Tabs defaultValue="path">
         <TabsList aria-label="Request">

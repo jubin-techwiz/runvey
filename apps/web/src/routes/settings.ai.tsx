@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Info } from 'lucide-react';
 import { useCurrentWorkspace, useSignedInUser } from '@/api/queries.ts';
+import { LearnMore } from '@/help/LearnMore.tsx';
 import { ProvidersSection } from '@/settings/ai/ProvidersSection.tsx';
 import { WorkspaceAiSection } from '@/settings/ai/WorkspaceAiSection.tsx';
 import { canManageWorkspace, isInstanceAdmin } from '@/settings/permissions.ts';
@@ -22,7 +23,9 @@ function AiSettingsPage() {
     <SettingsPage title="AI" description="AI help in runs, tests and the ✦ panel.">
       <p className="flex items-start gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm text-text">
         <Info className="mt-0.5 size-4 shrink-0 text-muted-text" aria-hidden="true" />
-        <span>{AI_DATA_NOTICE}</span>
+        <span>
+          {AI_DATA_NOTICE} <LearnMore topic="aiData" about="what AI is sent" />
+        </span>
       </p>
       {admin ? <ProvidersSection /> : null}
       {!workspace ? (

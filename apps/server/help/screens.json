@@ -1,0 +1,59 @@
+[
+  { "route": "/", "tab": null, "articles": ["home", "first-test"] },
+  { "route": "/apis/import", "tab": null, "articles": ["import-an-api"] },
+  { "route": "/apis", "tab": null, "articles": ["apis", "import-an-api"] },
+  { "route": "/apis/$apiId", "tab": "try", "articles": ["try-a-request", "apis"] },
+  { "route": "/apis/$apiId", "tab": "changes", "articles": ["reimport-an-api", "apis"] },
+  { "route": "/apis/$apiId", "tab": "tests", "articles": ["apis", "test-cases"] },
+  {
+    "route": "/apis/$apiId",
+    "tab": null,
+    "articles": ["apis", "try-a-request", "reimport-an-api"]
+  },
+  { "route": "/automation", "tab": "alerts", "articles": ["alerts", "schedules"] },
+  { "route": "/automation", "tab": "ci", "articles": ["ci"] },
+  { "route": "/automation", "tab": null, "articles": ["schedules", "alerts", "ci"] },
+  {
+    "route": "/automation/schedules/new",
+    "tab": null,
+    "articles": ["schedules", "cron-studio", "alerts"]
+  },
+  {
+    "route": "/automation/schedules/$scheduleId",
+    "tab": null,
+    "articles": ["schedules", "alerts"]
+  },
+  { "route": "/help/ask", "tab": null, "articles": ["ask-ai"] },
+  { "route": "/help", "tab": null, "articles": ["help-center", "ask-ai"] },
+  { "route": "/help/c/$key", "tab": null, "articles": ["help-center"] },
+  { "route": "/help/$articleId", "tab": null, "articles": ["help-center", "ask-ai"] },
+  { "route": "/runs", "tab": null, "articles": ["runs", "how-a-run-works"] },
+  {
+    "route": "/runs/$runId",
+    "tab": null,
+    "articles": ["read-a-run", "browser-step-failed", "selector-no-longer-matches"]
+  },
+  { "route": "/settings", "tab": null, "articles": ["profile"] },
+  { "route": "/settings/about", "tab": null, "articles": ["about"] },
+  {
+    "route": "/settings/ai",
+    "tab": null,
+    "articles": ["ai-settings", "ai-unavailable", "ai-features"]
+  },
+  {
+    "route": "/settings/environments",
+    "tab": null,
+    "articles": ["manage-environments", "environments-and-secrets"]
+  },
+  { "route": "/settings/members", "tab": null, "articles": ["members"] },
+  { "route": "/settings/profile", "tab": null, "articles": ["profile"] },
+  { "route": "/settings/workspace", "tab": null, "articles": ["workspaces"] },
+  { "route": "/tests/record", "tab": null, "articles": ["record-a-browser-test", "browser-steps"] },
+  { "route": "/tests", "tab": null, "articles": ["tests", "first-test"] },
+  {
+    "route": "/tests/$testId",
+    "tab": null,
+    "articles": ["test-cases", "workflows", "suites", "variables-and-extracts"]
+  },
+  { "route": "/tools/$toolId", "tab": null, "articles": ["tools"] }
+]
