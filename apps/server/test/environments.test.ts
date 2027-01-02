@@ -501,6 +501,52 @@ describe('environment settings for each API, and web apps', () => {
       .expect(200);
   });
 
+  it('a row variable that moves a templated URL counts as where credentials go', async () => {
+    const team = await owner.post('/api/workspaces').send({ name: 'Payments QA' }).expect(201);
+    const teamPets = (
+      await owner
+        .post('/api/imports')
+        .set(WS, team.body.id)
+        .send({ content: spec('Pets', 'pets.example.test') })
+        .expect(201)
+    ).body.sourceId as string;
+    const editor = await invitePerson(t, owner, 'eddie', {
+      workspaceId: team.body.id,
+      role: 'editor',
+    });
+    // The fallback URL is templated, and the environment holds a secret it sends there.
+    const env = await owner
+      .post('/api/environments')
+      .set(WS, team.body.id)
+      .send({
+        ...staging,
+        baseUrl: 'https://{{host}}/v1',
+        variables: [
+          { name: 'host', value: 'staging.example.test', secret: false },
+          { name: 'apiKey', value: 'sk-staging-0001', secret: true },
+        ],
+      })
+      .expect(201);
+    const row = (variables: object[]) => ({
+      apis: [{ sourceId: teamPets, baseUrl: '', defaultHeaders: {}, variables }],
+    });
+    const patch = (who: typeof owner, send: object) =>
+      who.patch(`/api/environments/${env.body.id}`).set(WS, team.body.id).send(send);
+    // A row with no URL of its own uses the fallback, so its host would move Pets' requests and
+    // the environment's apiKey to another host.
+    await patch(
+      editor.agent,
+      row([{ name: 'host', value: 'attacker.example.test', secret: false }]),
+    ).expect(403);
+    // A row variable the URLs don't use is the editor's to set.
+    await patch(editor.agent, row([{ name: 'limit', value: '10', secret: false }])).expect(200);
+    // An admin may move it.
+    await patch(
+      owner,
+      row([{ name: 'host', value: 'pets.staging.example.test', secret: false }]),
+    ).expect(200);
+  });
+
   it('an environment without rows reads as before', async () => {
     const env = await owner.post('/api/environments').send(staging).expect(201);
     expect(env.body.apis).toEqual([]);

@@ -105,29 +105,54 @@ const holdsSecrets = (row: EnvironmentRow, apis: readonly EnvironmentApiRow[]) =
 const STALE =
   'Someone saved this environment after you opened it. Reload it to see their changes, then make yours again.';
 
-// Per-API base URLs and web app URLs are destinations too.
+// Per-API base URLs and web app URLs are destinations too. At run time a request's values are the
+// environment's (its web apps among them) with its API's row on top, so a row variable can move a
+// templated URL for that API: each row's URLs are resolved with its variables as well.
 const destinations = (e: {
   baseUrl?: string | null | undefined;
   trustedHosts?: readonly string[] | undefined;
   variables: ReadonlyArray<{ name: string; value: string }>;
-  apis: ReadonlyArray<{ sourceId: string; baseUrl: string }>;
+  apis: ReadonlyArray<{
+    sourceId: string;
+    baseUrl: string;
+    variables: ReadonlyArray<{ name: string; value: string }>;
+  }>;
   webApps: readonly WebApp[];
 }) => {
-  const vars = Object.fromEntries(e.variables.map((v) => [v.name, v.value]));
+  const vars: Record<string, string> = Object.fromEntries([
+    ...e.variables.map((v) => [v.name, v.value]),
+    ...e.webApps.map((w) => [w.name, w.url]),
+  ]);
   const hosts = e.trustedHosts ? [...e.trustedHosts].sort() : [];
   const apiUrls = e.apis
     .filter((a) => a.baseUrl !== '')
     .map((a) => `${a.sourceId} ${a.baseUrl}`)
     .sort();
   const appUrls = e.webApps.map((w) => w.url).sort();
+  const shared = [e.baseUrl ?? '', ...hosts, ...appUrls].filter((h) => h !== '');
+  const resolve = (list: readonly string[], ctx: Record<string, string>) =>
+    list.map((h) => interpolateString(h, ctx));
+  const resolved = resolve(shared, vars);
+  // Only a row whose own URL is set, or whose variables move a shared URL, adds anything, so an
+  // editor can still add a row that sends nowhere new.
+  const byApi = e.apis
+    .flatMap((a) => {
+      const ctx = { ...vars, ...Object.fromEntries(a.variables.map((v) => [v.name, v.value])) };
+      const own = a.baseUrl === '' ? [] : resolve([a.baseUrl], ctx);
+      const moved = resolve(shared, ctx);
+      const moves = moved.some((h, i) => h !== resolved[i]);
+      return own.length || moves
+        ? [`${a.sourceId} ${[...own, ...(moves ? moved : [])].join(' ')}`]
+        : [];
+    })
+    .sort();
   return {
     baseUrl: e.baseUrl ?? null,
     trustedHosts: hosts,
     apis: apiUrls,
     webApps: appUrls,
-    resolved: [e.baseUrl ?? '', ...hosts, ...e.apis.map((a) => a.baseUrl), ...appUrls].map((h) =>
-      interpolateString(h, vars),
-    ),
+    resolved,
+    byApi,
   };
 };
 
