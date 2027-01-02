@@ -89,8 +89,9 @@ function blocksOf(text: string, article: boolean): Block[] {
 }
 
 // Inline: `code`, ![alt](src), [text](url), **bold**, *em* / _em_. First match wins, left to right.
+// A citation "[1]" (Ask AI) is matched last, and drawn only when the caller resolves it.
 const INLINE =
-  /`([^`\n]+)`|!\[([^\]\n]*)\]\([^)\n]*\)|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\b_([^_\n]+)_\b/g;
+  /`([^`\n]+)`|!\[([^\]\n]*)\]\([^)\n]*\)|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\b_([^_\n]+)_\b|\[(\d{1,2})\](?!\()/g;
 
 const safeUrl = (url: string) => {
   try {
@@ -104,7 +105,9 @@ const safeUrl = (url: string) => {
 // A path inside Runvey ("/help/install#start"), for article links.
 const appPath = (url: string) => (/^\/(?!\/)[^\s]*$/.test(url) ? url : null);
 
-function inline(text: string, article = false): ReactNode[] {
+type Cite = (n: number) => ReactNode | null;
+
+function inline(text: string, article = false, cite?: Cite): ReactNode[] {
   const out: ReactNode[] = [];
   let last = 0;
   let key = 0;
@@ -112,8 +115,11 @@ function inline(text: string, article = false): ReactNode[] {
     const at = m.index ?? 0;
     if (at > last) out.push(text.slice(last, at));
     last = at + m[0].length;
-    const [, code, alt, linkText, url, bold, em, em2] = m;
-    if (code !== undefined) out.push(<code key={key++}>{code}</code>);
+    const [, code, alt, linkText, url, bold, em, em2, citation] = m;
+    if (citation !== undefined) {
+      const drawn = cite?.(Number(citation));
+      out.push(drawn ? <Fragment key={key++}>{drawn}</Fragment> : m[0]);
+    } else if (code !== undefined) out.push(<code key={key++}>{code}</code>);
     else if (alt !== undefined) out.push(alt);
     else if (linkText !== undefined && url !== undefined) {
       const path = article ? appPath(url) : null;
@@ -144,26 +150,36 @@ function inline(text: string, article = false): ReactNode[] {
           linkText
         ),
       );
-    } else if (bold !== undefined) out.push(<strong key={key++}>{inline(bold, article)}</strong>);
+    } else if (bold !== undefined)
+      out.push(<strong key={key++}>{inline(bold, article, cite)}</strong>);
     else if (em !== undefined || em2 !== undefined)
-      out.push(<em key={key++}>{inline(em ?? em2 ?? '', article)}</em>);
+      out.push(<em key={key++}>{inline(em ?? em2 ?? '', article, cite)}</em>);
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
 
-function withBreaks(text: string, article: boolean): ReactNode[] {
+function withBreaks(text: string, article: boolean, cite?: Cite): ReactNode[] {
   return text.split('\n').map((line, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: lines of one paragraph never reorder.
     <Fragment key={i}>
       {i > 0 ? <br /> : null}
-      {inline(line, article)}
+      {inline(line, article, cite)}
     </Fragment>
   ));
 }
 
 // anchors: a help article's `##` section anchors, from the server, in order (its heading ids).
-export function SafeMarkdown({ text, anchors }: { text: string; anchors?: readonly string[] }) {
+// cite: draws an Ask AI citation "[n]" (a link to its section); null leaves the text as it is.
+export function SafeMarkdown({
+  text,
+  anchors,
+  cite,
+}: {
+  text: string;
+  anchors?: readonly string[];
+  cite?: Cite;
+}) {
   const article = anchors !== undefined;
   let section = 0;
   return (
@@ -185,7 +201,7 @@ export function SafeMarkdown({ text, anchors }: { text: string; anchors?: readon
               <code className="bg-transparent p-0">{b.text}</code>
             </pre>
           );
-        if (b.kind === 'p') return <p key={i}>{withBreaks(b.text, article)}</p>;
+        if (b.kind === 'p') return <p key={i}>{withBreaks(b.text, article, cite)}</p>;
         if (b.kind === 'h2' || b.kind === 'h3')
           return b.kind === 'h2' ? (
             <h2
@@ -231,7 +247,7 @@ export function SafeMarkdown({ text, anchors }: { text: string; anchors?: readon
         return (
           <List key={i} className={List === 'ul' ? 'list-disc pl-5' : 'list-decimal pl-5'}>
             {b.items.map((item, j) => (
-              <li key={j}>{inline(item, article)}</li>
+              <li key={j}>{inline(item, article, cite)}</li>
             ))}
           </List>
         );

@@ -10,6 +10,7 @@ import { ReviewFindings } from '@/ai/proposals/ReviewFindings.tsx';
 import { useAiStatus } from '@/ai/use-ai-status.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert } from '@/components/FormField.tsx';
+import { AskView } from '@/help/AskView.tsx';
 import { useHotkey } from '@/lib/hotkeys.ts';
 import { useRestoreFocus } from '@/lib/restore-focus.ts';
 import { Button } from '@/ui/button.tsx';
@@ -37,7 +38,7 @@ export function AiPanel() {
 }
 
 function PanelBody() {
-  const { subject, requestAction } = useAiPanel();
+  const { subject, requestAction, mode, setMode, setAskItems } = useAiPanel();
   const status = useAiStatus();
   // Review and Generate show their results here; Explain runs on the run page.
   const [view, setView] = useState<'chat' | 'history' | 'review-workflow' | 'generate-tests'>(
@@ -72,6 +73,7 @@ function PanelBody() {
         <FormAlert message={formErrorMessage(status.error)} />
       </div>
     );
+  else if (mode === 'help') body = <AskView status={status.data} />;
   else if (!status.data.available)
     body = (
       <div className="p-4">
@@ -161,7 +163,31 @@ function PanelBody() {
           Ask about the page you're on. Prompts go to the instance's AI provider with secrets
           removed.
         </SheetDescription>
-        {status.data?.available ? (
+        <fieldset className="flex overflow-hidden rounded-md border border-border">
+          <legend className="sr-only">Mode</legend>
+          {(['assistant', 'help'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              aria-pressed={mode === m}
+              onClick={() => setMode(m)}
+              className={
+                mode === m
+                  ? 'min-h-6 bg-surface-hover px-2 text-xs font-semibold text-text'
+                  : 'min-h-6 px-2 text-xs text-muted-text hover:text-text'
+              }
+            >
+              {m === 'assistant' ? 'Assistant' : 'Help'}
+            </button>
+          ))}
+        </fieldset>
+        {status.data?.available && mode === 'help' ? (
+          <Button size="sm" variant="ghost" onClick={() => setAskItems(() => [])}>
+            <Plus aria-hidden="true" />
+            New question
+          </Button>
+        ) : null}
+        {status.data?.available && mode === 'assistant' ? (
           <>
             <Button
               size="sm"

@@ -1,10 +1,10 @@
 import { type AiMessage, type AiSubject, ErrorEnvelope, WORKSPACE_HEADER } from '@runvey/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCurrentWorkspaceId } from '@/api/queries.ts';
 import { Button } from '@/ui/button.tsx';
-import { Label } from '@/ui/label.tsx';
-import { Textarea } from '@/ui/textarea.tsx';
+import { Composer } from './Composer.tsx';
+import { MessageList } from './MessageList.tsx';
 import { readSse } from './read-sse.ts';
 import { SafeMarkdown } from './SafeMarkdown.tsx';
 
@@ -42,8 +42,6 @@ export function ChatView({
 }) {
   const workspaceId = useCurrentWorkspaceId();
   const queryClient = useQueryClient();
-  const inputId = useId();
-  const hintId = useId();
   const [items, setItems] = useState<Item[]>(
     () =>
       initial?.messages.map((m) => ({
@@ -59,14 +57,9 @@ export function ChatView({
   const [announce, setAnnounce] = useState('');
   const conversationId = useRef<string | undefined>(initial?.conversationId);
   const controller = useRef<AbortController | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: follow the newest text as it streams.
-  useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: 'end' });
-  }, [items]);
 
   const patch = (id: string, change: (i: Item) => Item) =>
     setItems((all) => all.map((i) => (i.id === id ? change(i) : i)));
@@ -163,112 +156,70 @@ export function ChatView({
     void send(question.content);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit();
-    }
-  };
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {items.length === 0 ? (
+      <MessageList
+        items={items}
+        empty={
           <p className="text-sm text-muted-text">
             {subject
               ? 'Ask about what this page shows. The AI sees it with secrets removed.'
               : 'Ask about testing in Runvey.'}
           </p>
-        ) : (
-          <ol className="grid gap-4" aria-label="Conversation">
-            {items.map((item) => (
-              <li key={item.id}>
-                {item.role === 'user' ? (
-                  <p className="ml-8 rounded-lg bg-surface-hover px-3 py-2 text-sm whitespace-pre-wrap text-text">
-                    {item.content}
-                  </p>
-                ) : (
-                  <div className="grid gap-2">
-                    <span className="text-xs font-semibold text-primary">✦ AI</span>
-                    {item.content ? <SafeMarkdown text={item.content} /> : null}
-                    {!item.content && streaming && !item.error ? (
-                      <p className="text-sm text-muted-text">Thinking…</p>
-                    ) : null}
-                    {item.stopped ? <p className="text-xs text-muted-text">Stopped.</p> : null}
-                    {item.partial && !item.stopped && !item.error ? (
-                      <p className="text-xs text-muted-text">This reply was cut off.</p>
-                    ) : null}
-                    {item.error ? (
-                      <div
-                        role="alert"
-                        className="flex flex-wrap items-center gap-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-text"
-                      >
-                        <span className="flex-1">{item.error.message}</span>
-                        {UNAVAILABLE.has(item.error.code) ? null : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={streaming}
-                            onClick={() => retry(item.id)}
-                          >
-                            Try again
-                          </Button>
-                        )}
-                      </div>
-                    ) : null}
-                    {item.usage && provider ? (
-                      <p className="text-xs text-muted-text">
-                        {provider.label} · {provider.model} · {n(item.usage.inputTokens)} tokens in
-                        · {n(item.usage.outputTokens)} out
-                      </p>
-                    ) : null}
-                  </div>
+        }
+        renderAssistant={(item) => (
+          <div className="grid gap-2">
+            <span className="text-xs font-semibold text-primary">✦ AI</span>
+            {item.content ? <SafeMarkdown text={item.content} /> : null}
+            {!item.content && streaming && !item.error ? (
+              <p className="text-sm text-muted-text">Thinking…</p>
+            ) : null}
+            {item.stopped ? <p className="text-xs text-muted-text">Stopped.</p> : null}
+            {item.partial && !item.stopped && !item.error ? (
+              <p className="text-xs text-muted-text">This reply was cut off.</p>
+            ) : null}
+            {item.error ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-2 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-text"
+              >
+                <span className="flex-1">{item.error.message}</span>
+                {UNAVAILABLE.has(item.error.code) ? null : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={streaming}
+                    onClick={() => retry(item.id)}
+                  >
+                    Try again
+                  </Button>
                 )}
-              </li>
-            ))}
-          </ol>
+              </div>
+            ) : null}
+            {item.usage && provider ? (
+              <p className="text-xs text-muted-text">
+                {provider.label} · {provider.model} · {n(item.usage.inputTokens)} tokens in ·{' '}
+                {n(item.usage.outputTokens)} out
+              </p>
+            ) : null}
+          </div>
         )}
-        <div ref={bottom} />
-      </div>
+      />
       <div data-testid="ai-live" aria-live="polite" className="sr-only">
         {announce}
       </div>
-      <form
-        className="grid gap-2 border-t border-border p-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <Label htmlFor={inputId} className="sr-only">
-          Ask the AI
-        </Label>
-        <Textarea
-          ref={input}
-          id={inputId}
-          rows={3}
-          value={text}
-          readOnly={streaming}
-          aria-describedby={hintId}
-          placeholder={subject ? 'Ask about this page…' : 'Ask the AI…'}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        <div className="flex items-center gap-2">
-          <span id={hintId} className="flex-1 text-xs text-muted-text">
-            Enter to send · Shift+Enter for a new line · ⌘J closes
-          </span>
-          {streaming ? (
-            <Button type="button" variant="outline" onClick={() => controller.current?.abort()}>
-              Stop
-            </Button>
-          ) : (
-            <Button type="submit" disabled={text.trim() === ''}>
-              Send
-            </Button>
-          )}
-        </div>
-      </form>
+      <Composer
+        inputRef={input}
+        value={text}
+        onChange={setText}
+        onSubmit={submit}
+        disabled={text.trim() === ''}
+        streaming={streaming}
+        onStop={() => controller.current?.abort()}
+        label="Ask the AI"
+        placeholder={subject ? 'Ask about this page…' : 'Ask the AI…'}
+        hint="Enter to send · Shift+Enter for a new line · ⌘J closes"
+      />
     </div>
   );
 }

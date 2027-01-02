@@ -105,10 +105,9 @@ function ArticleBody({ article }: { article: HelpArticle }) {
             ))}
           </section>
         ) : null}
-        {/* Help mode arrives with Task 9; until then this opens the assistant. */}
         <button
           type="button"
-          onClick={() => ai.setOpen(true)}
+          onClick={() => ai.openHelpMode()}
           className="flex min-h-6 items-center gap-1 justify-self-start font-medium text-primary underline"
         >
           <Sparkles className="size-4" aria-hidden="true" />

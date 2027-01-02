@@ -188,11 +188,8 @@ export function HelpSheet({ onShowShortcuts }: { onShowShortcuts: () => void }) 
   const searchId = useId();
   useHotkey('shift+/', () => setOpen(true));
   const close = () => setOpen(false);
-  // Help mode arrives with Task 9; until then Ask AI opens the assistant.
-  const ask = () => {
-    close();
-    ai.setOpen(true);
-  };
+  // Ask AI in the panel's Help mode, with what was typed here as the question.
+  const ask = (question?: string) => ai.openHelpMode(question ?? query);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent
@@ -234,7 +231,7 @@ export function HelpSheet({ onShowShortcuts }: { onShowShortcuts: () => void }) 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={ask}
+              onClick={() => ask()}
               className="flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
             >
               <Sparkles className="size-4" aria-hidden="true" />
