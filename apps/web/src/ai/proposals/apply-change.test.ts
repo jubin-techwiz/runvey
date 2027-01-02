@@ -114,7 +114,7 @@ describe('applying an AI change to the newest version', () => {
   });
 
   it('refuses an assertion replacement past the end, or of another kind of check', () => {
-    const status = { type: 'status', op: 'equals', expected: 200 };
+    const status = { type: 'status', op: 'equals', expected: 200 } as const;
     const change = (replaceIndex: number) => ({
       kind: 'assertion' as const,
       stepId: 'a1',
