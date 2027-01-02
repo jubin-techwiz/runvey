@@ -38,6 +38,9 @@ Runvey uses these words, and only these, in its interface and documentation.
 | **Fallback base URL** | An environment's address for every API that has no URL of its own in that environment. An API's URL in the environment comes first, then the fallback, then the API's own URL. |
 | **Web app** | A site a browser step opens, named in an environment (`shop` at `https://qa.shop.example`). Steps write `{{shop}}/cart`, so the same workflow runs on every environment that names the web app. Its address is one of the environment's hosts, so the environment's passwords can be typed there. |
 | **Environment check** | What an environment lacks for a test, workflow or suite, shown before it runs: an API with no URL, APIs sharing the fallback URL, `{{names}}` nothing defines, and variables that hide a web app. It warns and never stops a run. |
+| **AI provider** | A service that runs the AI model Runvey uses, such as Anthropic, OpenRouter or a local Ollama, set up by an instance admin in Settings → AI with a base URL, a key if needed and a model. The default provider serves every workspace. |
+| **Proposal** | What an AI feature answers with: an explanation, a selector, edits, assertions, findings or draft tests. A proposal never changes a test by itself; it applies only when you click Apply, Accept, Add or Create. |
+| **AI usage** | The record of each AI call: the workspace, feature, model and tokens in and out. Settings → AI shows this month's usage, and an instance admin can cap a workspace's monthly tokens. |
 | **Workspace** | A private or shared space that holds tests, runs, APIs, environments and settings, with its own members and roles. |
 | **API** | A description of a service you test, imported from an OpenAPI, Swagger or Postman definition. It lists the service's endpoints. |
 | **Endpoint** | One operation of an API: a method and a path, such as `GET /pets/{petId}`, with its parameters, request body and responses. |

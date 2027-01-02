@@ -1,10 +1,10 @@
 import { Environment, type Environment as EnvironmentT } from '@runvey/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Network, Play, Save, Sparkles, TriangleAlert } from 'lucide-react';
+import { Check, Network, Play, Save, TriangleAlert } from 'lucide-react';
 import { type Dispatch, useId, useState } from 'react';
+import { ImproveSuggestions } from '@/ai/proposals/ImproveSuggestions.tsx';
 import { api } from '@/api/client.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
-import { ComingSoonAction } from '@/components/ComingSoonAction.tsx';
 import { CheckboxField, FormAlert, FormField } from '@/components/FormField.tsx';
 import { cn } from '@/lib/utils.ts';
 import { Button } from '@/ui/button.tsx';
@@ -50,6 +50,7 @@ export function SaveStage({
   dispatch,
   environments,
   startUrl,
+  recordingId,
   workspaceId,
   busy,
   onSave,
@@ -60,6 +61,7 @@ export function SaveStage({
   dispatch: Dispatch<ReviewAction>;
   environments: EnvironmentT[];
   startUrl: string;
+  recordingId: string;
   workspaceId: string | null;
   busy: boolean;
   onSave: () => void;
@@ -157,8 +159,8 @@ export function SaveStage({
           <Play aria-hidden="true" />
           Save & run
         </Button>
-        <ComingSoonAction label="Improve with AI" icon={Sparkles} />
       </div>
+      <ImproveSuggestions state={state} dispatch={dispatch} recordingId={recordingId} />
       <p className="text-xs text-muted-text">
         After saving, the recording and its typed values are deleted. The workflow keeps everything
         it needs.

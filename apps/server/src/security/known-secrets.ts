@@ -22,28 +22,48 @@ function looksLikeSecret(v: string): boolean {
 
 export class KnownSecrets {
   private readonly known = new Set<string>();
+  // The declared ones among them: when the set is full, sniffed values go first.
+  private readonly declared = new Set<string>();
+  private readonly maxValues: number | null;
+
+  // maxValues null: no cap, for a prompt that must be scrubbed of every stored secret.
+  constructor(opts: { maxValues?: number | null } = {}) {
+    this.maxValues = opts.maxValues === undefined ? MAX_VALUES : opts.maxValues;
+  }
 
   register(values: Iterable<unknown>): void {
-    for (const v of values) if (typeof v === 'string' && looksLikeSecret(v)) this.add(v);
+    for (const v of values) if (typeof v === 'string' && looksLikeSecret(v)) this.add(v, false);
   }
 
   // Values of variables marked secret: masked even when short or a plain word ("letmein").
   registerDeclared(values: Iterable<unknown>): void {
     for (const v of values)
       if (typeof v === 'string' && v.length >= MIN_DECLARED_LENGTH && v.length <= MAX_LENGTH)
-        this.add(v);
+        this.add(v, true);
   }
 
-  private add(v: string): void {
+  private add(v: string, declared: boolean): void {
     if (isTemplateOrRedacted(v)) return;
     this.known.delete(v);
     this.known.add(v);
-    if (this.known.size > MAX_VALUES) this.known.delete(this.known.values().next().value as string);
+    if (declared) this.declared.add(v);
+    if (this.maxValues === null || this.known.size <= this.maxValues) return;
+    // The oldest sniffed value, else the oldest of all.
+    let drop: string | undefined;
+    for (const k of this.known) {
+      if (!this.declared.has(k)) {
+        drop = k;
+        break;
+      }
+    }
+    drop ??= this.known.values().next().value as string;
+    this.known.delete(drop);
+    this.declared.delete(drop);
   }
 
   // Takes on every value another set registered (one request's secrets into the whole run's).
   absorb(other: KnownSecrets): void {
-    for (const v of other.known) this.add(v);
+    for (const v of other.known) this.add(v, other.declared.has(v));
   }
 
   // Replaces every registered value in a JSON-safe value. Returns the input itself when nothing matched.

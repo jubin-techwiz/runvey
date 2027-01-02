@@ -2,7 +2,14 @@ import type { RunAlert, RunListQuery, RunStatus } from '@runvey/contracts';
 import { and, asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { currentContext } from '../context/request-context.ts';
 import { type Db, rowsOf } from '../db/client.ts';
-import { apiDefinitions, runCounters, runSteps, runs, users } from '../db/schema/index.ts';
+import {
+  aiResults,
+  apiDefinitions,
+  runCounters,
+  runSteps,
+  runs,
+  users,
+} from '../db/schema/index.ts';
 import { likeContains, withoutNul } from '../util/text.ts';
 import { WorkspaceRepository } from './workspace-repository.ts';
 
@@ -120,6 +127,57 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
       .where(this.scope(eq(runs.id, id)))
       .limit(1);
     return rows[0] ? RunRepository.flat(rows[0]) : undefined;
+  }
+
+  // The latest passed top-level run of the same test or workflow, started before `before`.
+  async previousPassing(refId: string, before: Date): Promise<RunWithSteps | undefined> {
+    const [row] = await this.db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        this.scope(
+          eq(runs.refId, refId),
+          eq(runs.status, 'passed'),
+          isNull(runs.parentRunId),
+          sql`${runs.createdAt} < ${before}`,
+        ),
+      )
+      .orderBy(desc(runs.createdAt))
+      .limit(1);
+    return row ? this.get(row.id) : undefined;
+  }
+
+  // The newest finished top-level run of a test or workflow.
+  async latestFor(refId: string): Promise<RunWithSteps | undefined> {
+    const [row] = await this.db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(
+        this.scope(
+          eq(runs.refId, refId),
+          isNull(runs.parentRunId),
+          sql`${runs.status} in ${FINISHED}`,
+        ),
+      )
+      .orderBy(desc(runs.createdAt))
+      .limit(1);
+    return row ? this.get(row.id) : undefined;
+  }
+
+  // AI results about runs go with the runs (spec M4b §5.7).
+  private async dropAiResults(deleted: DeletedRun[]): Promise<DeletedRun[]> {
+    if (deleted.length === 0) return deleted;
+    await this.db.delete(aiResults).where(
+      and(
+        eq(aiResults.workspaceId, this.workspaceId()),
+        eq(aiResults.subjectKind, 'run'),
+        inArray(
+          aiResults.subjectId,
+          deleted.map((d) => d.id),
+        ),
+      ),
+    );
+    return deleted;
   }
 
   async get(id: string): Promise<RunWithSteps | undefined> {
@@ -285,7 +343,9 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
           and (id in (select id from doomed) or parent_run_id in (select id from doomed))
         returning id, screenshot_count`,
     );
-    return rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) }));
+    return this.dropAiResults(
+      rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) })),
+    );
   }
 
   // Deletes a run with its member runs and steps; [] when it isn't in this workspace.
@@ -297,7 +357,9 @@ export class RunRepository extends WorkspaceRepository<typeof runs> {
         where workspace_id = ${ws} and (id = ${id} or parent_run_id = ${id})
         returning id, screenshot_count`,
     );
-    return rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) }));
+    return this.dropAiResults(
+      rows.map((r) => ({ id: r.id, screenshotCount: Number(r.screenshot_count) })),
+    );
   }
 
   // Numbers the run's next screenshot (1, 2, 3…), or null once it has `max`.

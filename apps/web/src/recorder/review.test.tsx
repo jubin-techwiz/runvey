@@ -99,10 +99,7 @@ describe('recording review', () => {
     const api = server();
     const u = await toReview(api);
     await toSave(u);
-    expect(within(main()).getByRole('button', { name: 'Improve with AI' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    expect(within(main()).getByRole('button', { name: 'Improve with AI' })).toBeEnabled();
     await u.click(within(main()).getByRole('button', { name: 'Save & run' }));
     await waitFor(() => expect(u.router.state.location.pathname).toBe('/runs/r9'));
     expect(api.calls.find((c) => c.method === 'POST' && c.path === '/api/runs')?.body).toEqual({

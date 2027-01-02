@@ -61,7 +61,9 @@ jobs:
   check:
     name: Lint, types, tests, build
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A safety net, about twice a normal run (lint, types, every suite, then the server suite again
+    # on Postgres 16, then the build: 11-14 minutes).
+    timeout-minutes: 25
     services:
       # The oldest supported Postgres: server tests run against it as well as against PGlite.
       postgres:

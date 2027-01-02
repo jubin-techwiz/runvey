@@ -1,7 +1,7 @@
 import { Workflow } from '@runvey/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Braces, List, MousePointerClick, Network, Plus, Route, Shuffle } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, isApiError } from '@/api/client.ts';
 import {
   apisQuery,
@@ -77,10 +77,13 @@ export function WorkflowEditor({
   workflow,
   view = 'list',
   onView,
+  focusStep,
 }: {
   workflow: Workflow;
   view?: WorkflowView;
   onView?: (view: WorkflowView) => void;
+  // A step to select, from a link to it.
+  focusStep?: string;
 }) {
   const workspace = useCurrentWorkspace();
   const workspaceId = workspace?.id ?? null;
@@ -95,6 +98,10 @@ export function WorkflowEditor({
     workflow.variables.map((v) => ({ ...v })),
   );
   const [selectedId, setSelectedId] = useState<string | null>(workflow.steps[0]?.id ?? null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow the link's step only.
+  useEffect(() => {
+    if (focusStep && workflow.steps.some((s) => s.id === focusStep)) setSelectedId(focusStep);
+  }, [focusStep]);
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState('steps');
   const [failure, setFailure] = useState<string | null>(null);

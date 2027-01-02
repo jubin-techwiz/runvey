@@ -98,10 +98,23 @@ export default defineConfig({
         storageState: OWNER_STATE,
       },
     },
+    // The M4b journey: the fake AI provider explains the schedule's failed run and fixes a broken
+    // selector, and the ✦ panel answers about the run; it leaves that run for the page checks.
+    {
+      name: 'journey-m4b',
+      testMatch: /m4b\.spec\.ts/,
+      dependencies: ['journey-m4a5'],
+      retries: 0,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
     {
       name: 'chromium-desktop',
-      testIgnore: [/m(1|2|3a|3b|4a|4a5)\.spec\.ts/, /nightly\//],
-      dependencies: ['journey-m4a5'],
+      testIgnore: [/m(1|2|3a|3b|4a|4a5|4b)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4b'],
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 800 },
@@ -110,8 +123,8 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testIgnore: [/m(1|2|3a|3b|4a|4a5)\.spec\.ts/, /nightly\//],
-      dependencies: ['journey-m4a5'],
+      testIgnore: [/m(1|2|3a|3b|4a|4a5|4b)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4b'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },

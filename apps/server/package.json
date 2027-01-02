@@ -16,6 +16,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@electric-sql/pglite": "0.6.4",
     "@runvey/contracts": "workspace:*",
     "croner": "11.2.1",
@@ -25,6 +26,7 @@
     "jsonpath-plus": "11.3.0",
     "multer": "2.5.0",
     "nodemailer": "11.4.1",
+    "openai": "7.83.0",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-http": "11.0.0",

@@ -286,6 +286,9 @@ export const BrowserStepResult = z
     networkDropped: z.number().int().nonnegative(),
     console: z.array(BrowserConsoleEntry),
     screenshots: z.array(BrowserScreenshot),
+    // The page's accessibility snapshot when an action failed (form values masked). Absent on
+    // passing steps and on runs stored before M4b.
+    failureSnapshot: z.string().optional(),
   })
   .meta({ id: 'BrowserStepResult' });
 export type BrowserStepResult = z.infer<typeof BrowserStepResult>;

@@ -4,6 +4,10 @@ import path from 'node:path';
 import express, { type Express, Router } from 'express';
 import type { DestinationStream } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { AiActionService } from './ai/actions.ts';
+import { ChatService } from './ai/chat.ts';
+import { FakeProvider, loadFakeAnswers } from './ai/providers/fake.ts';
+import { AiRunner } from './ai/run-ai.ts';
 import { type AlertDeliveryOptions, ScheduleAlerts } from './alerts/alerting.ts';
 import { type Mailer, noMailer, smtpMailer } from './alerts/mailer.ts';
 import { PreviewRunner } from './api-draft/preview-run.ts';
@@ -44,6 +48,9 @@ import { type RecorderOptions, RecorderService } from './recorder/recorder-servi
 import { recordingLiveSource } from './recorder/recording-live-view.ts';
 import { SessionRepository } from './repositories/session-repository.ts';
 import { WorkspaceDirectory } from './repositories/workspace-directory.ts';
+import { aiActionsRouter } from './routes/ai-actions.ts';
+import { aiInstanceRouter } from './routes/ai-instance.ts';
+import { aiWorkspaceRouter } from './routes/ai-workspace.ts';
 import { alertChannelsRouter } from './routes/alert-channels.ts';
 import { apiDraftsRouter } from './routes/api-drafts.ts';
 import { apiTokensRouter } from './routes/api-tokens.ts';
@@ -65,7 +72,9 @@ import { testsRouter } from './routes/tests.ts';
 import { tryRouter } from './routes/try.ts';
 import { workspacesRouter } from './routes/workspaces.ts';
 import type { Keyring } from './security/encryption.ts';
+import { createGuardedFetch } from './security/guarded-fetch.ts';
 import { createNetGuard } from './security/net-guard.ts';
+import { AiSettingsService } from './services/ai-settings-service.ts';
 import { EnvironmentService } from './services/environment-service.ts';
 import { RequestFileService } from './services/request-file-service.ts';
 import { TestLibraryService } from './services/test-library-service.ts';
@@ -118,6 +127,8 @@ export type CreateAppOptions = {
   ciRetention?: { keepRuns: number };
   // Called after a scheduled run is recorded on its schedule (tests watch it).
   onScheduledRunFinished?: ScheduledRunFinished;
+  // The scripted AI provider used when RUNVEY_AI_FAKE=1; a fresh one when omitted.
+  aiFake?: FakeProvider;
 };
 
 function packageVersion(): string {
@@ -340,6 +351,38 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
   api.use(apiTokensRouter({ db: opts.db.db, audit, now: clock }));
+  const aiFake = env.RUNVEY_AI_FAKE
+    ? (opts.aiFake ??
+      new FakeProvider(env.RUNVEY_AI_FAKE_SCRIPT ? loadFakeAnswers(env.RUNVEY_AI_FAKE_SCRIPT) : {}))
+    : undefined;
+  const aiSettings = new AiSettingsService({
+    db: opts.db.db,
+    keyring: opts.keyring,
+    fetch: createGuardedFetch(guard),
+    audit,
+    now: clock,
+    ...(aiFake ? { fake: aiFake } : {}),
+  });
+  api.use(aiInstanceRouter({ ai: aiSettings, directory, logger }));
+  const aiRunner = new AiRunner({ db: opts.db.db, keyring: opts.keyring, settings: aiSettings });
+  api.use(
+    aiWorkspaceRouter({
+      logger,
+      ai: aiSettings,
+      chat: new ChatService({ db: opts.db.db, runner: aiRunner }),
+    }),
+  );
+  api.use(
+    aiActionsRouter({
+      logger,
+      actions: new AiActionService({
+        db: opts.db.db,
+        keyring: opts.keyring,
+        recorder,
+        runner: aiRunner,
+      }),
+    }),
+  );
   api.use(homeRouter({ db: opts.db.db }));
   opts.extend?.(api);
   api.use(apiNotFound);
@@ -348,6 +391,9 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
   app.locals.scheduler = scheduler;
   app.locals.alerts = alerts;
   app.locals.runs = runs;
+  // The AI gate and, with RUNVEY_AI_FAKE=1, the fake provider tests script.
+  app.locals.aiSettings = aiSettings;
+  app.locals.aiFake = aiFake;
   // The API router, for the test that every route is in the permission table.
   app.locals.apiRouter = api;
   // Uploaded request files; index.ts sweeps the unreferenced ones.

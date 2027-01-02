@@ -10,6 +10,7 @@ import type { Page } from 'playwright-core';
 import type { KnownSecrets } from '../security/known-secrets.ts';
 import { ActionFailed, type BrowserRunState, runActions } from './actions.ts';
 import { runBrowserExtracts } from './extracts.ts';
+import { captureFailureSnapshot } from './failure-snapshot.ts';
 import type { NetworkCaptures } from './network-captures.ts';
 import { NetworkRecorder, type RecordedEntry } from './network-recorder.ts';
 import { CANCELLED, type RunSessions } from './run-sessions.ts';
@@ -201,6 +202,7 @@ export async function executeBrowserStep(
         ),
     };
 
+    let failureSnapshot: string | undefined;
     const outcome = await runActions(op.actions, run, {
       pacing: input.pacing ?? op.settings.pacing,
       timeoutMs: op.settings.timeoutMs ?? deps.timeoutMs,
@@ -223,12 +225,16 @@ export async function executeBrowserStep(
         current = i;
         show(); // a popup switch, or a closed popup, moved the run to another page
       },
-      onFailure: (i) =>
-        capture(browser.activePage, {
+      onFailure: async (i) => {
+        const shot = await capture(browser.activePage, {
           name: `Action ${i + 1} failed`,
           kind: 'failure',
           actionIndex: i,
-        }),
+        });
+        // The first failure's page is the one worth explaining.
+        failureSnapshot ??= await captureFailureSnapshot(browser.activePage);
+        return shot;
+      },
       ...(op.settings.captureActionScreenshots
         ? {
             onPassed: (i: number) =>
@@ -280,6 +286,7 @@ export async function executeBrowserStep(
       networkDropped: op.settings.recordNetwork ? log.dropped : 0,
       console: log.console,
       screenshots,
+      ...(failureSnapshot !== undefined ? { failureSnapshot } : {}),
     };
     return {
       status: cancelled ? 'error' : outcome.error ? 'failed' : 'passed',

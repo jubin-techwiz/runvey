@@ -1,4 +1,7 @@
 import {
+  AiProviderList,
+  AiStatus,
+  AiUsageSummary,
   AlertChannelList,
   ApiDefinition,
   ApiList,
@@ -27,6 +30,7 @@ import {
   Workflow,
   WorkflowVersion,
   WorkflowVersions,
+  WorkspaceAiSettings,
   WorkspaceList,
 } from '@runvey/contracts';
 import { queryOptions, useQuery } from '@tanstack/react-query';
@@ -220,6 +224,36 @@ export const apiTokensQuery = (workspaceId: string | null) =>
     queryKey: ['api-tokens', workspaceId],
     queryFn: ({ signal }) =>
       api('GET', '/api-tokens', { schema: ApiTokenList, workspaceId, signal }),
+  });
+
+// AI: the instance's providers (instance admins), and the workspace's status, switch and usage.
+export const aiProvidersQuery = queryOptions({
+  queryKey: ['ai', 'providers'],
+  queryFn: ({ signal }) =>
+    api('GET', '/instance/ai/providers', { schema: AiProviderList, workspaceId: null, signal }),
+});
+
+export const aiStatusQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['ai', 'status', workspaceId],
+    queryFn: ({ signal }) => api('GET', '/ai/status', { schema: AiStatus, workspaceId, signal }),
+    enabled: workspaceId !== null,
+  });
+
+export const aiSettingsQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['ai', 'settings', workspaceId],
+    queryFn: ({ signal }) =>
+      api('GET', '/ai/settings', { schema: WorkspaceAiSettings, workspaceId, signal }),
+    enabled: workspaceId !== null,
+  });
+
+export const aiUsageQuery = (workspaceId: string | null) =>
+  queryOptions({
+    queryKey: ['ai', 'usage', workspaceId],
+    queryFn: ({ signal }) =>
+      api('GET', '/ai/usage', { schema: AiUsageSummary, workspaceId, signal }),
+    enabled: workspaceId !== null,
   });
 
 // tz: minutes east of UTC, so "today" on Home is the browser's day.

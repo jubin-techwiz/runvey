@@ -11,6 +11,7 @@ const GROUPS = [
       { to: '/settings/workspace', label: 'General' },
       { to: '/settings/members', label: 'Members' },
       { to: '/settings/environments', label: 'Environments' },
+      { to: '/settings/ai', label: 'AI' },
     ],
   },
   { label: 'Runvey', items: [{ to: '/settings/about', label: 'About' }] },

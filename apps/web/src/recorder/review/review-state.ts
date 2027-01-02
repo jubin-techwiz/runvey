@@ -3,6 +3,8 @@ import {
   type BrowserExtract,
   type CreateWorkflowRequest,
   type Environment,
+  type ImproveEdit,
+  MAX_FALLBACKS,
   matchWebApp,
   type RecordingReview,
   toWebAppValue,
@@ -10,6 +12,7 @@ import {
   type WebApp,
 } from '@runvey/contracts';
 import {
+  type ActionDraft,
   type BrowserDraft,
   browserFromDraft,
   draftFromBrowser,
@@ -46,6 +49,8 @@ export type ReviewState = {
   // Recorded passwords the person chose to save to that environment, or not, by name. A name with
   // no choice is saved when the environment doesn't define it yet.
   secretChoices: Record<string, boolean>;
+  // The actions as sent for AI suggestions (as shown), and the keys AI edits have touched since.
+  ai: { sent: ActionDraft[]; touched: string[] } | null;
 };
 
 export type ReviewAction =
@@ -57,7 +62,9 @@ export type ReviewAction =
   | { type: 'extract'; id: string; kept: boolean }
   | { type: 'assertion'; id: string; kept: boolean }
   | { type: 'environment'; environmentId: string | null }
-  | { type: 'secret'; name: string; save: boolean };
+  | { type: 'secret'; name: string; save: boolean }
+  | { type: 'aiSent'; sent: ActionDraft[] }
+  | { type: 'aiEdit'; edit: ImproveEdit };
 
 const typedValue = (a: BrowserAction) =>
   a.type === 'fill' || a.type === 'type' ? a.value : undefined;
@@ -92,6 +99,7 @@ export function initReview(
     assertions: Object.fromEntries(review.assertions.map((a) => [a.id, a.detected])),
     environmentId,
     secretChoices: {},
+    ai: null,
   };
 }
 
@@ -382,6 +390,100 @@ export function reviewReducer(s: ReviewState, a: ReviewAction): ReviewState {
       return { ...s, environmentId: a.environmentId, secretChoices: {} };
     case 'secret':
       return { ...s, secretChoices: { ...s.secretChoices, [a.name]: a.save } };
+    case 'aiSent':
+      return { ...s, ai: { sent: a.sent, touched: [] } };
+    case 'aiEdit':
+      return applyImproveEdit(s, a.edit);
+  }
+}
+
+// --- AI suggestions: edits to the actions, by their index in the list that was sent ---
+
+const stable = (v: unknown): string =>
+  JSON.stringify(v, (_k, x) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      : x,
+  );
+
+// Whether the actions changed by hand since they were sent: an untouched action edited, removed
+// or added. Accepted AI edits don't count, so the rest of the suggestions still apply.
+export function aiSuggestionsStale(s: ReviewState, sent: ActionDraft[]): boolean {
+  const touched = new Set(s.ai?.touched ?? []);
+  const now = new Map(bakedDraft(s).actions.map((a) => [a.key, a.action]));
+  for (const a of sent) {
+    if (touched.has(a.key)) continue;
+    const current = now.get(a.key);
+    if (!current || stable(current) !== stable(a.action)) return true;
+  }
+  const sentKeys = new Set(sent.map((a) => a.key));
+  for (const key of now.keys()) if (!sentKeys.has(key) && !touched.has(key)) return true;
+  return false;
+}
+
+const aiKey = () => `ai-${crypto.randomUUID().slice(0, 8)}`;
+
+// One AI edit made to the draft, or the state unchanged when the edit is stale or points at an
+// action that isn't there. Pure.
+export function applyImproveEdit(s: ReviewState, e: ImproveEdit): ReviewState {
+  const ai = s.ai;
+  if (!ai || aiSuggestionsStale(s, ai.sent)) return s;
+  const actions = s.draft.actions;
+  const keyAt = (i: number) => ai.sent[i]?.key;
+  const at = (key: string | undefined) => (key ? actions.findIndex((a) => a.key === key) : -1);
+  const done = (next: ActionDraft[], keys: string[]): ReviewState => ({
+    ...s,
+    draft: { ...s.draft, actions: next },
+    ai: { ...ai, touched: [...ai.touched, ...keys] },
+  });
+
+  switch (e.kind) {
+    case 'remove': {
+      const keys = e.indexes.map(keyAt);
+      if (keys.some((k) => at(k) === -1)) return s;
+      const drop = new Set(keys as string[]);
+      return done(
+        actions.filter((a) => !drop.has(a.key)),
+        [...drop],
+      );
+    }
+    case 'merge': {
+      const keys = [...new Set(e.indexes.map(keyAt))];
+      const positions = keys.map(at);
+      if (keys.length < 2 || positions.some((p) => p === -1)) return s;
+      // The last one holds the final value; it takes the first one's place.
+      const first = Math.min(...positions);
+      const kept = actions[Math.max(...positions)];
+      if (!kept) return s;
+      const group = new Set(keys as string[]);
+      const next = actions.flatMap((a, i) => (i === first ? [kept] : group.has(a.key) ? [] : [a]));
+      return done(next, keys as string[]);
+    }
+    case 'replace-selector': {
+      const key = keyAt(e.index);
+      const i = at(key);
+      const item = actions[i];
+      if (!key || !item || !('selector' in item.action)) return s;
+      const old = item.action.selector;
+      const rest = (item.action.fallbackSelectors ?? []).filter(
+        (f) => f !== e.selector && f !== old,
+      );
+      const action = {
+        ...item.action,
+        selector: e.selector,
+        fallbackSelectors: [old, ...rest].slice(0, MAX_FALLBACKS),
+      };
+      return done(
+        actions.map((a, j) => (j === i ? { ...a, action } : a)),
+        [key],
+      );
+    }
+    case 'add-action': {
+      const i = at(keyAt(e.after));
+      if (i === -1) return s;
+      const added: ActionDraft = { key: aiKey(), action: e.action };
+      return done([...actions.slice(0, i + 1), added, ...actions.slice(i + 1)], [added.key]);
+    }
   }
 }
 

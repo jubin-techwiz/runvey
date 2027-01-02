@@ -1,4 +1,5 @@
 import { createDocument } from 'zod-openapi';
+import { aiPaths } from './ai-paths.ts';
 import { alertsPaths } from './alerts-paths.ts';
 import { apiDraftsPaths } from './api-drafts-paths.ts';
 import { apiTokensPaths } from './api-tokens-paths.ts';
@@ -32,6 +33,7 @@ export function buildOpenApiDocument(opts: { version: string }): OpenApiDocument
       ...recordingsPaths,
       ...apiDraftsPaths,
       ...schedulesPaths,
+      ...aiPaths,
       ...alertsPaths,
       ...apiTokensPaths,
       ...ciPaths,

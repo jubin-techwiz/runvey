@@ -1,4 +1,5 @@
 import type { BrowserStepResult, RunStep } from '@runvey/contracts';
+import { maskFormValues } from '../browser/failure-snapshot.ts';
 import type { KnownSecrets } from '../security/known-secrets.ts';
 import { isSensitiveName, REDACTED } from '../security/redact.ts';
 import { toCurl } from './curl.ts';
@@ -20,6 +21,9 @@ function maskBrowser(result: BrowserStepResult): BrowserStepResult {
       ...(e.requestHeaders ? { requestHeaders: redactByName(e.requestHeaders) } : {}),
       ...(e.responseHeaders ? { responseHeaders: redactByName(e.responseHeaders) } : {}),
     })),
+    ...(result.failureSnapshot !== undefined
+      ? { failureSnapshot: maskFormValues(result.failureSnapshot) }
+      : {}),
   };
 }
 

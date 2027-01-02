@@ -19,6 +19,7 @@ import { EndpointTable } from '@/apis/EndpointTable.tsx';
 import { ReimportDialog, requestPreview } from '@/apis/ReimportDialog.tsx';
 import { TestsUsing } from '@/apis/TestsUsing.tsx';
 import { TryPanel } from '@/apis/TryPanel.tsx';
+import { usePageSubject } from '@/app-shell/ai-panel-state.tsx';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { EmptyState } from '@/components/EmptyState.tsx';
 import { ErrorState } from '@/components/ErrorState.tsx';
@@ -155,6 +156,17 @@ function ApiDetail({ source }: { source: ApiSource }) {
   const baseFrom = environment?.baseUrl ? `from ${environment.name}` : 'from the definition';
   const summaryOf = (id: string | undefined) => endpoints.data?.apis.find((a) => a.id === id);
   const inspected = tab === 'endpoints' ? summaryOf(endpointId) : undefined;
+  const chosen = summaryOf(endpointId);
+  usePageSubject(
+    chosen
+      ? {
+          kind: 'api',
+          id: chosen.id,
+          label: `${chosen.method} ${chosen.path}`,
+          operationId: chosen.operationId ?? `${chosen.method} ${chosen.path}`,
+        }
+      : null,
+  );
 
   let endpointBody: ReactNode;
   if (endpoints.isPending) endpointBody = <Skeleton className="h-64 w-full" />;
