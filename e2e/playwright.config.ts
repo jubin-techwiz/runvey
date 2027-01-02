@@ -85,10 +85,23 @@ export default defineConfig({
         storageState: OWNER_STATE,
       },
     },
+    // The M4a.5 journey: one environment reaching two services and a web app, a duplicate with a
+    // dead URL, and the gap warning; it leaves the suite and Staging for the page checks.
+    {
+      name: 'journey-m4a5',
+      testMatch: /m4a5\.spec\.ts/,
+      dependencies: ['journey-m4a'],
+      retries: 0,
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 1280, height: 800 },
+        storageState: OWNER_STATE,
+      },
+    },
     {
       name: 'chromium-desktop',
-      testIgnore: [/m(1|2|3a|3b|4a)\.spec\.ts/, /nightly\//],
-      dependencies: ['journey-m4a'],
+      testIgnore: [/m(1|2|3a|3b|4a|4a5)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4a5'],
       use: {
         browserName: 'chromium',
         viewport: { width: 1280, height: 800 },
@@ -97,8 +110,8 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testIgnore: [/m(1|2|3a|3b|4a)\.spec\.ts/, /nightly\//],
-      dependencies: ['journey-m4a'],
+      testIgnore: [/m(1|2|3a|3b|4a|4a5)\.spec\.ts/, /nightly\//],
+      dependencies: ['journey-m4a5'],
       use: {
         browserName: 'chromium',
         viewport: { width: 390, height: 844 },

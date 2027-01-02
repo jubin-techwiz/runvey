@@ -10,8 +10,8 @@ import { readState } from './state.ts';
 
 // Pages with an id, filled from what the journeys left: the imported API, the M2 test case and
 // its failed run, the M3a run of a browser step, the M3b workflow and its resumed run, and the
-// M4a schedule (Automation's Schedules tab is in PAGES; its other tabs are here). Home,
-// Tests and Runs have data by now too.
+// M4a schedule (Automation's Schedules tab is in PAGES; its other tabs are here), and the M4a.5
+// environment and suite. Home, Tests and Runs have data by now too.
 const WITH_ID: Record<string, () => string> = {
   '/apis/:id': () => `/apis/${readState().apiId}`,
   '/tests/:id': () => `/tests/${readState().testId}`,
@@ -24,6 +24,10 @@ const WITH_ID: Record<string, () => string> = {
   '/automation?tab=ci': () => '/automation?tab=ci',
   '/automation/schedules/:id': () => `/automation/schedules/${readState().scheduleId}`,
   '/automation/schedules/new': () => '/automation/schedules/new',
+  // M4a.5: Staging's form with its API rows and web app, and the suite page warning it lacks Orders.
+  '/settings/environments?env=:staging': () =>
+    `/settings/environments?env=${readState().stagingEnvironmentId}`,
+  '/tests/:servicesSuiteId?kind=suite': () => `/tests/${readState().servicesSuiteId}?kind=suite`,
 };
 
 for (const theme of THEMES) {

@@ -202,7 +202,7 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
                           aria-label={`Move ${label} up`}
                           disabled={i === 0}
                           onClick={() => move(i, i - 1)}
-                          className="rounded-sm p-1 text-muted-text hover:text-text disabled:opacity-30"
+                          className="inline-flex size-6 items-center justify-center rounded-sm text-muted-text hover:text-text disabled:opacity-30"
                         >
                           <ArrowUp aria-hidden="true" className="size-3.5" />
                         </button>
@@ -211,7 +211,7 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
                           aria-label={`Move ${label} down`}
                           disabled={i === members.length - 1}
                           onClick={() => move(i, i + 1)}
-                          className="rounded-sm p-1 text-muted-text hover:text-text disabled:opacity-30"
+                          className="inline-flex size-6 items-center justify-center rounded-sm text-muted-text hover:text-text disabled:opacity-30"
                         >
                           <ArrowDown aria-hidden="true" className="size-3.5" />
                         </button>
@@ -219,7 +219,7 @@ export function SuiteEditor({ suite }: { suite: Suite }) {
                           type="button"
                           aria-label={`Remove ${label}`}
                           onClick={() => setMembers(members.filter((_, j) => j !== i))}
-                          className="rounded-sm p-1 text-muted-text hover:text-text"
+                          className="inline-flex size-6 items-center justify-center rounded-sm text-muted-text hover:text-text"
                         >
                           <Trash2 aria-hidden="true" className="size-3.5" />
                         </button>

@@ -20,6 +20,9 @@ export type RunState = {
   resumedRunId?: string;
   // Left by the M4a journey: the schedule it created and ran now.
   scheduleId?: string;
+  // Left by the M4a.5 journey: the suite on several services and the environment it lacks a URL in.
+  servicesSuiteId?: string;
+  stagingEnvironmentId?: string;
 };
 
 export function readState(): RunState {

@@ -115,3 +115,36 @@ export async function startApiServer(): Promise<{ url: string; close: () => Prom
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
+
+// A second service on its own port, for the service-environments journey: GET /orders answers
+// two orders. Its definition names no server, so only an environment can say where it is.
+export const ORDERS_DEFINITION = JSON.stringify({
+  openapi: '3.1.0',
+  info: { title: 'Orders', version: '1.0.0' },
+  paths: {
+    '/orders': {
+      get: {
+        operationId: 'listOrders',
+        summary: 'List orders',
+        responses: { '200': { description: 'The orders' } },
+      },
+    },
+  },
+});
+
+export async function startOrdersServer(): Promise<{ url: string; close: () => Promise<void> }> {
+  const server = http.createServer((req, res) => {
+    const path = new URL(req.url ?? '/', 'http://x').pathname;
+    if (req.method === 'GET' && path === '/orders')
+      return json(res, 200, [
+        { id: 'A-10482', total: 12 },
+        { id: 'A-10483', total: 30 },
+      ]);
+    json(res, 404, { message: 'Not found' });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
