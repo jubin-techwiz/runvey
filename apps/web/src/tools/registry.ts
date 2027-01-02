@@ -24,7 +24,7 @@ export const TOOLS: readonly Tool[] = [
     id: 'cron-studio',
     name: 'Cron Studio',
     description: 'Build, explain and preview cron expressions.',
-    load: soon,
+    load: () => import('./cron/CronTool.tsx'),
   },
   {
     id: 'base64',
