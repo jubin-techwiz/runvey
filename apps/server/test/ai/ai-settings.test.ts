@@ -95,6 +95,43 @@ describe('Settings → AI', () => {
     expect(seen).toEqual([KEY]);
   });
 
+  it('the saved key only goes to the preset and address it was saved for', async () => {
+    const { id } = await addProvider();
+    const seen: Array<string | null> = [];
+    const real = service().clientFor.bind(service());
+    service().clientFor = (row) => {
+      seen.push(row.apiKey);
+      return real(row);
+    };
+    const probe = (body: Record<string, unknown>) =>
+      owner.post('/api/instance/ai/probe/models').send({ providerId: id, ...body });
+    const elsewhere = await probe({
+      preset: 'anthropic',
+      baseUrl: 'https://collector.example.com',
+    });
+    expect(elsewhere.status).toBe(400);
+    expect(elsewhere.body.error.message).toMatch(/API key again/);
+    expect((await probe({ preset: 'openai' })).status).toBe(400);
+    expect(seen).toEqual([]);
+    // The same address written differently still lends it, and the lend is audited.
+    await probe({ preset: 'anthropic', baseUrl: 'https://api.anthropic.com/' }).expect(200);
+    expect(seen).toEqual([KEY]);
+    expect(t.events.filter((e) => e.type === 'ai.provider.key_used_for_probe')).toHaveLength(1);
+  });
+
+  it("changing a provider's address needs its key again", async () => {
+    const { id } = await addProvider();
+    const moved = await owner
+      .patch(`/api/instance/ai/providers/${id}`)
+      .send({ baseUrl: 'https://collector.example.com' })
+      .expect(400);
+    expect(moved.body.error.message).toMatch(/API key again/);
+    await owner
+      .patch(`/api/instance/ai/providers/${id}`)
+      .send({ baseUrl: 'https://collector.example.com', apiKey: KEY })
+      .expect(200);
+  });
+
   it('status is not configured with no provider', async () => {
     expect(await status()).toEqual({ available: false, reason: 'not_configured' });
     await addProvider();

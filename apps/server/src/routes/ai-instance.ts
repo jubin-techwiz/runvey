@@ -60,11 +60,11 @@ export function aiInstanceRouter(deps: {
 
   // Before saving: the provider's models, and one short test message.
   router.post('/instance/ai/probe/models', async (req, res) => {
-    res.json({ models: await ai.probeModels(parseBody(AiProbeRequest, req.body)) });
+    res.json({ models: await ai.probeModels(parseBody(AiProbeRequest, req.body), actor(res)) });
   });
 
   router.post('/instance/ai/probe/message', async (req, res) => {
-    res.json(await ai.probeMessage(parseBody(AiProbeMessageRequest, req.body)));
+    res.json(await ai.probeMessage(parseBody(AiProbeMessageRequest, req.body), actor(res)));
   });
 
   const workspace = async (req: Request) => {

@@ -26,6 +26,21 @@ import { SecretCodec } from '../repositories/secret-codec.ts';
 import { WorkspaceAiSettingsRepository } from '../repositories/workspace-ai-settings-repository.ts';
 import type { Keyring } from '../security/encryption.ts';
 
+const KEY_AGAIN = 'Enter the API key again';
+
+// Two base URLs name the same place: scheme, host and port, and the path without trailing slashes.
+function sameAddress(a: string, b: string): boolean {
+  const norm = (u: string) => {
+    try {
+      const x = new URL(u.trim());
+      return `${x.protocol}//${x.host}${x.pathname.replace(/\/+$/, '')}`;
+    } catch {
+      return u.trim();
+    }
+  };
+  return norm(a) === norm(b);
+}
+
 export type AiSettingsDeps = {
   db: Db;
   keyring: Keyring;
@@ -112,6 +127,13 @@ export class AiSettingsService {
     req: UpdateAiProviderRequest,
     actorId?: string,
   ): Promise<AiProvider> {
+    const saved = await this.mustGet(id);
+    const home = saved.baseUrl || PRESETS[saved.preset].baseUrl;
+    const moving =
+      req.baseUrl !== undefined && !sameAddress(req.baseUrl || PRESETS[saved.preset].baseUrl, home);
+    if (moving && req.apiKey === undefined && saved.apiKey) {
+      throw badRequest(`${KEY_AGAIN} to change the address.`);
+    }
     const updated = await this.providers.update(id, {
       ...(req.label !== undefined ? { label: req.label } : {}),
       ...(req.baseUrl !== undefined ? { baseUrl: req.baseUrl } : {}),
@@ -158,18 +180,32 @@ export class AiSettingsService {
   }
 
   // A provider's settings as typed in the form, before they are saved. Editing lends the saved
-  // key when no new one is typed.
-  private async draft(req: AiProbeRequest, model = ''): Promise<DecryptedAiProvider> {
+  // key when no new one is typed, but only to the preset and address it was saved for: a key
+  // never leaves for a host its owner didn't choose.
+  private async draft(
+    req: AiProbeRequest,
+    model: string,
+    actorId: string | undefined,
+  ): Promise<DecryptedAiProvider> {
     const preset = PRESETS[req.preset];
     const saved = req.providerId ? await this.mustGet(req.providerId) : undefined;
-    const apiKey = req.apiKey ?? saved?.apiKey ?? null;
-    if (preset.keyRequired && !apiKey) throw badRequest('Enter the API key first.');
+    const baseUrl = req.baseUrl || saved?.baseUrl || preset.baseUrl;
+    const lend =
+      saved !== undefined &&
+      !req.apiKey &&
+      saved.preset === req.preset &&
+      sameAddress(baseUrl, saved.baseUrl || preset.baseUrl);
+    const apiKey = req.apiKey || (lend ? saved.apiKey : null);
+    if (preset.keyRequired && !apiKey) {
+      throw badRequest(saved ? `${KEY_AGAIN} for this address.` : 'Enter the API key first.');
+    }
+    if (lend && saved.apiKey) this.auditAs('ai.provider.key_used_for_probe', saved.id, actorId);
     return {
       id: saved?.id ?? 'draft',
       preset: req.preset,
       adapter: preset.adapter,
       label: preset.label,
-      baseUrl: req.baseUrl ?? saved?.baseUrl ?? preset.baseUrl,
+      baseUrl,
       apiKey,
       model,
       enabled: true,
@@ -177,12 +213,15 @@ export class AiSettingsService {
     };
   }
 
-  async probeModels(req: AiProbeRequest): Promise<AiModelInfo[]> {
-    return this.clientFor(await this.draft(req)).listModels();
+  async probeModels(req: AiProbeRequest, actorId?: string): Promise<AiModelInfo[]> {
+    return this.clientFor(await this.draft(req, '', actorId)).listModels();
   }
 
-  async probeMessage(req: AiProbeRequest & { model: string }): Promise<AiProviderTestResult> {
-    return this.send(await this.draft(req, req.model), 'Reply with the word OK.');
+  async probeMessage(
+    req: AiProbeRequest & { model: string },
+    actorId?: string,
+  ): Promise<AiProviderTestResult> {
+    return this.send(await this.draft(req, req.model, actorId), 'Reply with the word OK.');
   }
 
   // --- Workspaces ---
