@@ -39,6 +39,9 @@ import { RequestRunner } from './execution/request-runner.ts';
 import { RunEventHub } from './execution/run-events.ts';
 import { RunService } from './execution/run-service.ts';
 import { type ScheduledRunFinished, Scheduler } from './execution/scheduler.ts';
+import { helpDir, loadHelp } from './help/help-content.ts';
+import { HelpSearch } from './help/help-search.ts';
+import { loadWhatsNew } from './help/whats-new.ts';
 import { attachLiveSockets } from './live/live-socket.ts';
 import { RunLiveViews, runLiveSource } from './live/run-live-view.ts';
 import { createLogger } from './logger.ts';
@@ -59,6 +62,7 @@ import { catalogRouter } from './routes/catalog.ts';
 import { ciRouter } from './routes/ci.ts';
 import { environmentsRouter } from './routes/environments.ts';
 import { healthRouter } from './routes/health.ts';
+import { helpRouter } from './routes/help.ts';
 import { homeRouter } from './routes/home.ts';
 import { importsRouter } from './routes/imports.ts';
 import { openApiRouter } from './routes/openapi.ts';
@@ -129,6 +133,8 @@ export type CreateAppOptions = {
   onScheduledRunFinished?: ScheduledRunFinished;
   // The scripted AI provider used when RUNVEY_AI_FAKE=1; a fresh one when omitted.
   aiFake?: FakeProvider;
+  // The help articles folder; apps/server/help (the shipped one) when omitted. Tests pass fixtures.
+  helpDir?: string;
 };
 
 function packageVersion(): string {
@@ -384,6 +390,10 @@ export function createApp(env: Env, opts: CreateAppOptions): Express {
     }),
   );
   api.use(homeRouter({ db: opts.db.db }));
+  const help = loadHelp(opts.helpDir ?? helpDir());
+  for (const problem of help.problems) logger.warn({ problem }, 'Help article problem');
+  const helpSearch = new HelpSearch(help.sections);
+  api.use(helpRouter({ library: help, search: helpSearch, whatsNew: loadWhatsNew() }));
   opts.extend?.(api);
   api.use(apiNotFound);
   app.use('/api', api);
