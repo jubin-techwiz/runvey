@@ -9,8 +9,14 @@ import {
   useState,
 } from 'react';
 
-// What the page shows, for the ✦ panel's context chip, like "Run 48 · Checkout flow".
-export type PageSubject = AiSubject & { label: string };
+// What the page shows, for the ✦ panel's context chip, like "Run 48 · Checkout flow". A
+// workflow adds its version and step ids (for Review), an endpoint its operation (for Generate).
+export type PageSubject = AiSubject & {
+  label: string;
+  version?: number;
+  stepIds?: string[];
+  operationId?: string;
+};
 
 type AiPanelState = {
   open: boolean;
@@ -56,9 +62,19 @@ export function usePageSubject(subject: PageSubject | null): void {
   const kind = subject?.kind;
   const id = subject?.id;
   const label = subject?.label;
+  const version = subject?.version;
+  const operationId = subject?.operationId;
+  const steps = subject?.stepIds?.join(' ');
   useEffect(() => {
     if (kind === undefined || id === undefined || label === undefined) return;
-    setSubject({ kind, id, label });
+    setSubject({
+      kind,
+      id,
+      label,
+      ...(version !== undefined ? { version } : {}),
+      ...(operationId !== undefined ? { operationId } : {}),
+      ...(steps !== undefined ? { stepIds: steps ? steps.split(' ') : [] } : {}),
+    });
     return () => setSubject(null);
-  }, [kind, id, label, setSubject]);
+  }, [kind, id, label, version, operationId, steps, setSubject]);
 }

@@ -158,7 +158,14 @@ function ApiDetail({ source }: { source: ApiSource }) {
   const inspected = tab === 'endpoints' ? summaryOf(endpointId) : undefined;
   const chosen = summaryOf(endpointId);
   usePageSubject(
-    chosen ? { kind: 'api', id: chosen.id, label: `${chosen.method} ${chosen.path}` } : null,
+    chosen
+      ? {
+          kind: 'api',
+          id: chosen.id,
+          label: `${chosen.method} ${chosen.path}`,
+          operationId: chosen.operationId ?? `${chosen.method} ${chosen.path}`,
+        }
+      : null,
   );
 
   let endpointBody: ReactNode;

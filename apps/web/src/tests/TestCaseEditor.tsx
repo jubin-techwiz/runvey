@@ -184,7 +184,15 @@ export function TestCaseEditor({ test }: { test: TestCase }) {
                   <h2 id="tc-assertions" className="text-sm font-semibold">
                     Assertions <span className="font-normal text-muted-text">All must pass</span>
                   </h2>
-                  <AssertionsEditor value={assertions} onChange={setAssertions} />
+                  <AssertionsEditor
+                    value={assertions}
+                    onChange={setAssertions}
+                    suggest={{
+                      stepRef: { testId: saved.id, stepId: null },
+                      runId: lastRunId,
+                      onSendOnce: runner.run,
+                    }}
+                  />
                 </section>
               </fieldset>
               {lastRunId ? (

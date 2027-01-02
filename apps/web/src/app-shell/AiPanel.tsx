@@ -1,10 +1,12 @@
-import type { AiConversationDetail } from '@runvey/contracts';
+import type { AiConversationDetail, AiFeature } from '@runvey/contracts';
 import { History, Plus, Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { AiUnavailable } from '@/ai/AiUnavailable.tsx';
 import { ChatView } from '@/ai/ChatView.tsx';
 import { ConversationList } from '@/ai/ConversationList.tsx';
 import { ACTION_LABELS, actionsFor } from '@/ai/page-context.ts';
+import { GenerateTests } from '@/ai/proposals/GenerateTests.tsx';
+import { ReviewFindings } from '@/ai/proposals/ReviewFindings.tsx';
 import { useAiStatus } from '@/ai/use-ai-status.ts';
 import { formErrorMessage } from '@/auth/form-errors.ts';
 import { FormAlert } from '@/components/FormField.tsx';
@@ -37,7 +39,10 @@ export function AiPanel() {
 function PanelBody() {
   const { subject, requestAction } = useAiPanel();
   const status = useAiStatus();
-  const [view, setView] = useState<'chat' | 'history'>('chat');
+  // Review and Generate show their results here; Explain runs on the run page.
+  const [view, setView] = useState<'chat' | 'history' | 'review-workflow' | 'generate-tests'>(
+    'chat',
+  );
   // A new chat remounts the chat view; an opened conversation seeds it.
   const [chatKey, setChatKey] = useState(0);
   const [opened, setOpened] = useState<AiConversationDetail | null>(null);
@@ -45,7 +50,12 @@ function PanelBody() {
   const checkboxId = useId();
   // Another page's object is used again until it's turned off.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the object changes.
-  useEffect(() => setUsePage(true), [subject?.kind, subject?.id]);
+  useEffect(() => {
+    setUsePage(true);
+    setView((v) => (v === 'review-workflow' || v === 'generate-tests' ? 'chat' : v));
+  }, [subject?.kind, subject?.id]);
+  const pick = (f: AiFeature) =>
+    f === 'review-workflow' || f === 'generate-tests' ? setView(f) : requestAction(f);
 
   const newChat = () => {
     setOpened(null);
@@ -68,6 +78,16 @@ function PanelBody() {
         <AiUnavailable status={status.data} />
       </div>
     );
+  else if (view === 'review-workflow' && subject?.kind === 'workflow')
+    body = (
+      <ReviewFindings
+        workflowId={subject.id}
+        version={subject.version ?? 1}
+        stepNumbers={Object.fromEntries((subject.stepIds ?? []).map((id, i) => [id, i + 1]))}
+      />
+    );
+  else if (view === 'generate-tests' && subject?.kind === 'api')
+    body = <GenerateTests apiId={subject.id} operationId={subject.operationId ?? subject.label} />;
   else if (view === 'history')
     body = (
       <ConversationList
@@ -112,7 +132,7 @@ function PanelBody() {
             {actions.length ? (
               <div className="flex flex-wrap gap-2">
                 {actions.map((f) => (
-                  <Button key={f} size="sm" variant="outline" onClick={() => requestAction(f)}>
+                  <Button key={f} size="sm" variant="outline" onClick={() => pick(f)}>
                     <Sparkles aria-hidden="true" />
                     {ACTION_LABELS[f]}
                   </Button>

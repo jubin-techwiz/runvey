@@ -228,6 +228,7 @@ function Wizard({
           dispatch={dispatch}
           environments={environments.data?.environments ?? []}
           startUrl={recording.startUrl}
+          recordingId={recording.id}
           workspaceId={workspaceId}
           busy={busy}
           onSave={() => void save(false)}

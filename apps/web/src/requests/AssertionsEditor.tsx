@@ -1,5 +1,9 @@
 import type { Assertion } from '@runvey/contracts';
 import { Plus, Trash2 } from 'lucide-react';
+import {
+  SuggestAssertions,
+  type SuggestAssertionsProps,
+} from '@/ai/proposals/SuggestAssertions.tsx';
 import { Button } from '@/ui/button.tsx';
 import { Input } from '@/ui/input.tsx';
 import { NativeSelect } from '@/ui/native-select.tsx';
@@ -76,9 +80,12 @@ export function AssertionsEditor({
   rowLabel = 'Assertion',
   addLabel = 'Add assertion',
   emptyText = 'No assertions: the test passes whenever the request gets an answer.',
+  suggest,
 }: {
   value: AssertionDraft[];
   onChange: (next: AssertionDraft[]) => void;
+  // "Suggest assertions" with AI, from the step's last real response.
+  suggest?: SuggestAssertionsProps | undefined;
   // Names each row's controls ("Assertion 2 check"), so two editors on one page stay apart.
   rowLabel?: string;
   addLabel?: string;
@@ -181,6 +188,12 @@ export function AssertionsEditor({
           {addLabel}
         </Button>
       </div>
+      {suggest ? (
+        <SuggestAssertions
+          {...suggest}
+          onAdd={(added) => onChange([...value, ...added.map(draftFromAssertion)])}
+        />
+      ) : null}
     </div>
   );
 }
