@@ -54,3 +54,24 @@ describe('cron', () => {
     ]);
   });
 });
+
+describe('cronProblem with croner (the table Cron Studio shares)', () => {
+  it.each([
+    ['*/5 * * * *', undefined],
+    ['0 9 ? * MON', undefined],
+    ['@daily', undefined],
+    [
+      '@every',
+      '"@every" is not a known shortcut. Use @hourly, @daily, @weekly, @monthly or @yearly.',
+    ],
+    ['0 0 31 2 *', 'This never runs (for example, 31 February).'],
+    [
+      '1 2 3',
+      'Use 5 fields: minute, hour, day of month, month, day of week (for example "30 2 * * 1-5").',
+    ],
+    ['', 'A cron expression is required.'],
+    ['61 * * * *', 'Not a valid cron expression: Invalid value for minute: 61'],
+  ])('%j', (expr, message) => {
+    expect(cronProblem(expr, 'Europe/London')).toBe(message);
+  });
+});

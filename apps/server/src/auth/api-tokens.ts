@@ -12,6 +12,7 @@ import { asSystem, requireWorkspace } from '../context/request-context.ts';
 import type { Db } from '../db/client.ts';
 import { badRequest, HttpError, notFound, rateLimited } from '../errors.ts';
 import { type ApiTokenListRow, ApiTokenRepository } from '../repositories/api-token-repository.ts';
+import { RateWindow } from '../util/rate-window.ts';
 import type { AuditSink } from './audit.ts';
 
 // API tokens: "rv_pat_" and 43 URL-safe characters (256 random bits). Only the SHA-256 is stored,
@@ -73,31 +74,6 @@ export const requireScope =
     next();
   };
 
-// Invalid tokens per address in a sliding window, in memory, pruned as it is read.
-class FailureWindow {
-  private readonly seen = new Map<string, number[]>();
-
-  // Records one failure; the seconds to wait when the address is over the limit.
-  fail(address: string, now: number): number | undefined {
-    const recent = (this.seen.get(address) ?? []).filter((t) => now - t < FAILURES.windowMs);
-    if (recent.length >= FAILURES.max) {
-      this.seen.set(address, recent);
-      const oldest = recent[0] ?? now;
-      return Math.max(1, Math.ceil((oldest + FAILURES.windowMs - now) / 1000));
-    }
-    recent.push(now);
-    this.seen.set(address, recent);
-    if (this.seen.size > 10_000) this.prune(now);
-    return undefined;
-  }
-
-  private prune(now: number) {
-    for (const [address, times] of this.seen) {
-      if (times.every((t) => now - t >= FAILURES.windowMs)) this.seen.delete(address);
-    }
-  }
-}
-
 // Reads `Authorization: Bearer …` on /api/ci requests. A valid token runs the request as its
 // workspace (authorize does that, from res.locals.token); an invalid one is 401, or 429 once an
 // address has sent too many. Elsewhere, or without a Bearer header, the request goes on to the
@@ -105,7 +81,7 @@ class FailureWindow {
 export function tokenAuth(deps: { db: Db; now?: () => Date }): RequestHandler {
   const repo = new ApiTokenRepository(deps.db);
   const now = deps.now ?? (() => new Date());
-  const failures = new FailureWindow();
+  const failures = new RateWindow({ ...FAILURES, now: () => now().getTime() });
 
   return async (req, res, next) => {
     const header = req.headers.authorization;
@@ -116,8 +92,8 @@ export function tokenAuth(deps: { db: Db; now?: () => Date }): RequestHandler {
     const at = now();
     const found = TOKEN_RE.test(presented) ? await verify(repo, presented, at) : undefined;
     if (!found) {
-      const wait = failures.fail(req.ip ?? 'unknown', at.getTime());
-      if (wait !== undefined) {
+      const wait = failures.hit(req.ip ?? 'unknown');
+      if (wait !== null) {
         res.setHeader('Retry-After', String(wait));
         throw rateLimited('Too many invalid API tokens from this address. Try again later.');
       }
